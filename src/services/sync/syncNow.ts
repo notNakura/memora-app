@@ -22,6 +22,8 @@ export type SyncOutcome = {
   rejected: number;
   /** Spanish messages for the person (suspended or removed institutions). */
   notices: string[];
+  /** Attempts of this phone it discarded because their teacher voided them. */
+  voidedAttempts?: string[];
   /** Spanish message of the error that stopped the run. */
   error?: string;
 };
@@ -193,6 +195,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
       const applied = await applyPull(db, pull, userId);
       outcome.received += applied.received;
       applied.notices.forEach((notice) => notices.add(notice));
+      if (applied.voidedAttempts.length > 0) outcome.voidedAttempts = applied.voidedAttempts;
       cursor = pull.cursor;
     };
     await receive();

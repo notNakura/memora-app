@@ -65,6 +65,26 @@ async function replacedAttempt(db: SyncDatabase, row: SyncRow): Promise<string |
   return notices.attemptReplaced(own.title ?? 'una evaluación', row.finished_at !== null);
 }
 
+/**
+ * The attempt its teacher voided, when it is on this phone. With it goes the second one this phone started after it: the
+ * server refuses that one too. What the server has of a new attempt, its second included, is not touched.
+ */
+async function voidAttempt(db: SyncDatabase, attemptId: unknown, userId: number): Promise<string | null> {
+  const own = await db.getFirstAsync<{ assessment_id: number; attempt_number: number; title: string | null }>(
+    `SELECT t.assessment_id, t.attempt_number, a.title FROM attempt t LEFT JOIN assessment a ON a.assessment_id = t.assessment_id
+      WHERE t.attempt_id = ? AND t.student_id = ?`,
+    [toBindValue(attemptId), userId],
+  );
+  if (!own) return null;
+  const gone = await db.getAllAsync<{ attempt_id: string }>(
+    `SELECT attempt_id FROM attempt
+      WHERE attempt_id = ? OR (assessment_id = ? AND student_id = ? AND attempt_number > ? AND started_here = 1)`,
+    [toBindValue(attemptId), own.assessment_id, userId, own.attempt_number],
+  );
+  for (const { attempt_id: id } of gone) await discardAttempt(db, id);
+  return notices.attemptVoided(own.title ?? 'una evaluación');
+}
+
 const changesText = (n: number) => (n === 1 ? '1 cambio sin enviar' : `${n} cambios sin enviar`);
 
 export const notices = {
@@ -76,6 +96,8 @@ export const notices = {
     (discarded ? ` y descartamos ${changesText(discarded)}.` : '.'),
   attemptReplaced: (title: string, isFinished: boolean) =>
     `Ya habías empezado ${title} en otro teléfono. Vale ese intento, no el de este teléfono.${isFinished ? '' : ' Termínala allí.'}`,
+  attemptVoided: (title: string) =>
+    `Se anuló tu intento de ${title} y se descartaron sus respuestas. Tus repasos siguen guardados. Mira en Evaluar si puedes presentarla otra vez.`,
 };
 
 async function upsert(db: SyncDatabase, table: string, row: SyncRow) {
@@ -133,7 +155,7 @@ export async function applyPull(
   db: SyncDatabase,
   pull: PullResponse,
   userId: number,
-): Promise<{ received: number; notices: string[] }> {
+): Promise<{ received: number; notices: string[]; voidedAttempts: string[] }> {
   const tables = pull.tables ?? {};
   const before = new Map(
     (await db.getAllAsync<{ institution_id: number; name: string; status: string }>(
@@ -189,6 +211,16 @@ export async function applyPull(
       }
     }
 
+    // Not a table of the phone, and always before `attempt`: the new attempt may take the place of the voided one. The server
+    // sends it every time, but only the first one finds the attempt here.
+    const voidedAttempts: string[] = [];
+    for (const { attempt_id: id } of tables.voided_attempt ?? []) {
+      const voided = await voidAttempt(db, id, userId);
+      if (voided === null) continue;
+      voidedAttempts.push(String(id));
+      result.push(voided);
+    }
+
     // Upload tables the server also returns are merged, except records the phone still has to send (of any account).
     const stillPending = new Set(
       (await db.getAllAsync<{ table_name: string; record_id: string }>('SELECT table_name, record_id FROM pending_change', [])).map(
@@ -213,6 +245,6 @@ export async function applyPull(
       }
       if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending);
     }
-    return { received, notices: result };
+    return { received, notices: result, voidedAttempts };
   });
 }

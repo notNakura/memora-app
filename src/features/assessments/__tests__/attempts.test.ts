@@ -405,3 +405,94 @@ it('when the server refuses both attempts, it starts again from the first', asyn
 it('writes the clock', () => {
   expect([872_000, 59_001, 0, 3_900_000].map(clockText)).toEqual(['14:32', '1:00', '0:00', '1:05:00']);
 });
+
+const voided = (id: string) => ({ attempt_id: id, assessment_id: 1, attempt_number: 1 });
+const VOIDED = 'Este intento se anuló en tu sección y ya no cuenta.';
+
+it('a voided attempt leaves the phone with what it had to send, is told once, and the reviews stay', async () => {
+  addAssessment(node.raw, 1);
+  addAssessment(node.raw, 2);
+  const lost = await start();
+  const other = await start(1, 2);
+  await sync();
+  await lost.answer(5, 101, 102);
+  await other.answer(6, 201, 102);
+  await recordReview(node.db, { studentId: 3, cardId: 12, now: at(60), rating: 3, responseTimeMs: 4000, source: 'review' });
+  const { sent, outcome } = await sync(
+    (body) => body.changes.map((c) => (c.recordId.startsWith(lost.id) ? { id: c.id, status: 'rejected' as const, reason: VOIDED } : { id: c.id, status: 'applied' as const })),
+    { voided_attempt: [voided(lost.id)] },
+  );
+  expect(sent.map((c) => c.table)).toContain('review_log');
+  expect(outcome).toMatchObject({ voidedAttempts: [lost.id], notices: [expect.stringMatching(/^Se anuló tu intento de Evaluación 1 .*repasos siguen guardados/)] });
+  expect(outcome.error).toBeUndefined();
+  expect(node.all('SELECT attempt_id FROM attempt')).toEqual([{ attempt_id: other.id }]);
+  expect(answers()).toEqual([expect.objectContaining({ q: 201 })]);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  expect(node.all('SELECT card_id, is_synced FROM review_log')).toEqual([{ card_id: 12, is_synced: 1 }]);
+  expect(await lost.answer(70, 102, 111)).toBeNull();
+  expect(answers()).toHaveLength(1);
+
+  // The server repeats it in every download: neither told again nor in the way of the next attempt.
+  const next = await start(80);
+  expect(next.id).not.toBe(lost.id);
+  const again = await sync(accept, { voided_attempt: [voided(lost.id)] });
+  expect(again.sent.map((c) => c.recordId)).toEqual([next.id]);
+  expect(again.outcome.notices).toEqual([]);
+  expect((await next.open(81))?.canGoOn).toBe(true);
+});
+
+it('the new attempt of another phone comes with the voided one and takes its place, whatever the order', async () => {
+  addAssessment(node.raw, 1);
+  const lost = await start();
+  await lost.answer(5, 101, 102);
+  const next = { attempt_id: 'next', assessment_id: 1, student_id: 3, attempt_number: 1, started_at: '2026-12-20T15:10:00', finished_at: null, extra_time_sec: 0 };
+  const { outcome } = await sync(refuse(VOIDED), { attempt: [next], voided_attempt: [voided(lost.id)] });
+  expect(outcome.notices).toEqual([expect.stringMatching(/^Se anuló tu intento/)]);
+  expect(node.all('SELECT attempt_id FROM attempt')).toEqual([{ attempt_id: 'next' }]);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
+it('an attempt ended without a connection goes with its plan and its second one; the reviews of the plan stay, as on the server', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  const lost = await start();
+  await lost.answer(5, 101, 101);
+  await lost.answer(9, 102, 122);
+  await recordReview(node.db, { studentId: 3, cardId: 12, now: at(60), rating: 3, responseTimeMs: 4000, source: 'reinforcement' });
+  const second = await start(70);
+  const scope = { userId: 3, institutionId: 1, now: at(80) };
+  expect((await readResults(node.db, scope))[0].plan).toMatchObject({ done: 1, total: 1 });
+  // It is not in the list: the server only refuses it.
+  const { outcome } = await sync(
+    (body) => body.changes.map((c) => (/^(attempt|answer)$/.test(c.table) ? { id: c.id, status: 'rejected' as const, reason: VOIDED } : { id: c.id, status: 'applied' as const })),
+    { voided_attempt: [voided(lost.id)], reinforcement_plan: [], plan_card: [] },
+  );
+  expect(outcome.notices).toHaveLength(1);
+  expect(await second.open(81)).toBeNull();
+  for (const table of ['attempt', 'answer', 'reinforcement_plan', 'plan_card', 'pending_change']) expect(node.all(`SELECT * FROM ${table}`)).toEqual([]);
+  expect(await readResults(node.db, scope)).toEqual([]);
+  expect((await readAssessments(node.db, scope))[0]).toMatchObject({ phase: 'open', refusal: null });
+  expect(node.all('SELECT card_id, source, is_synced FROM review_log')).toEqual([{ card_id: 12, source: 'reinforcement', is_synced: 1 }]);
+});
+
+it('the two attempts of the new phone stay when the lost one had also made two', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  node.raw.exec('UPDATE assessment SET creates_plan = 0');
+  const lost = await start();
+  for (const question of [101, 102]) await lost.answer(5, question, null);
+  await start(10);
+  const row = { assessment_id: 1, student_id: 3, started_at: '2026-12-20T16:00:00', finished_at: '2026-12-20T16:10:00', extra_time_sec: 0 };
+  const attempt = [{ ...row, attempt_id: 'first', attempt_number: 1, mastery_pct: 50 }, { ...row, attempt_id: 'second', attempt_number: 2, mastery_pct: 100 }];
+  const twice = { attempt, voided_attempt: [voided(lost.id)] };
+  expect((await sync(refuse(VOIDED), twice)).outcome.notices).toEqual([expect.stringMatching(/^Se anuló tu intento/)]);
+  expect((await sync(accept, twice)).outcome.notices).toEqual([]);
+  expect(node.all('SELECT attempt_id FROM attempt ORDER BY attempt_number')).toEqual([{ attempt_id: 'first' }, { attempt_id: 'second' }]);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
+it('the attempt of another account of the phone is not discarded', async () => {
+  addAssessment(node.raw, 1);
+  node.raw.exec("PRAGMA foreign_keys = OFF; INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('theirs', 1, 4, '2026-12-20T15:00:00')");
+  const { outcome } = await sync(accept, { voided_attempt: [voided('theirs')] });
+  expect(outcome.notices).toEqual([]);
+  expect(node.all('SELECT attempt_id FROM attempt')).toEqual([{ attempt_id: 'theirs' }]);
+});
