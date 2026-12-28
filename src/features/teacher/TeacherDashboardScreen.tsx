@@ -17,11 +17,14 @@ type Props = {
   teacherName: string;
   onOpenSection: (sectionId: number) => void;
   onNewAssessment: () => void;
-  onReviewDecks: () => void;
+  /** Opens the decks waiting for endorsement in that section. */
+  onReviewDecks: (sectionId: number) => void;
+  /** Changes when the person is back on this tab: the counters may be old. */
+  visits?: number;
 };
 
-export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks }: Props) {
-  const { state, reload } = useLoad(() => client.sections());
+export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, visits }: Props) {
+  const { state, reload } = useLoad(() => client.sections(), visits);
   const [selected, setSelected] = useState<string | null>(null);
 
   const subjectOf = (sections: SectionSummary[]) =>
@@ -67,7 +70,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
                       </Text>
                       <Text style={t.onLight}>{current.pendingEndorsementCount === 1 ? 'Espera tu aval' : 'Esperan tu aval'}</Text>
                     </View>
-                    <Button3D label="Revisar" size="secondary" tone="dark" onPress={onReviewDecks} />
+                    <Button3D label="Revisar" size="secondary" tone="dark" onPress={() => onReviewDecks(current.sectionId)} />
                   </View>
                 </Card3D>
               ) : null}

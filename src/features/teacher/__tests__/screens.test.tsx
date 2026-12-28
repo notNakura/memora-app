@@ -27,7 +27,7 @@ describe('Panel docente (24)', () => {
     expect(screen.getByText('3 mazos de estudiantes')).toBeTruthy();
     expect(screen.getByText('Esperan tu aval')).toBeTruthy();
     await fireEvent.press(screen.getByText('REVISAR'));
-    expect(onReviewDecks).toHaveBeenCalled();
+    expect(onReviewDecks).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('NUEVA EVALUACIÓN'));
     expect(onNewAssessment).toHaveBeenCalled();
     await fireEvent.press(screen.getByText('VER SECCIÓN'));
