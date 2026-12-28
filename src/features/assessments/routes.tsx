@@ -1,4 +1,4 @@
-// Evaluar (12) and Presentar evaluación (13) connected to the session, the local database and Expo Router.
+// Evaluar (12), Presentar evaluación (13) and Resultados (14) connected to the session, the local database and Expo Router.
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
@@ -11,7 +11,9 @@ import { useInstitutionData } from '../shell/useInstitutionData';
 import { readAssessments } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
 import { settleAttempts, startAttempt } from './attempts';
+import { readResults } from './attemptResults';
 import { AttemptScreen } from './AttemptScreen';
+import { ResultsScreen } from './ResultsScreen';
 import { useAttempt } from './useAttempt';
 
 const REFUSED = {
@@ -35,7 +37,10 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
   const read = useCallback(
     async (database: SyncDatabase, now: Date) => {
       if (await settleAttempts(database, userId, now)) void requestSync();
-      return { assessments: await readAssessments(database, { userId, institutionId, now }) };
+      return {
+        assessments: await readAssessments(database, { userId, institutionId, now }),
+        results: await readResults(database, { userId, institutionId }),
+      };
     },
     [userId, institutionId],
   );
@@ -55,17 +60,47 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
       setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_OPENED);
     }
   };
-  return <AssessScreen state={state} onRetry={retry} onOpen={(id) => void start(id)} error={error} />;
+  return (
+    <AssessScreen
+      state={state}
+      onRetry={retry}
+      onOpen={(id) => void start(id)}
+      onOpenResult={(attemptId) => open(`/attempt/${attemptId}` as Href)}
+      error={error}
+    />
+  );
 }
 
+/** One attempt: its questions until it ends, and then its results. */
 export function AttemptRoute() {
-  const { user } = useSession();
+  const { user, activeInstitutionId } = useSession();
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
-  return user && attemptId ? <Attempt key={attemptId} userId={user.id} attemptId={attemptId} /> : null;
+  const institutionId = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) : null;
+  if (!user || !attemptId || institutionId === null) return null;
+  return <Attempt key={attemptId} userId={user.id} institutionId={institutionId} attemptId={attemptId} />;
 }
 
-function Attempt({ userId, attemptId }: { userId: number; attemptId: string }) {
+type AttemptProps = { userId: number; institutionId: number; attemptId: string };
+
+function Attempt({ userId, institutionId, attemptId }: AttemptProps) {
   const router = useRouter();
   const session = useAttempt(useSQLiteContext(), userId, attemptId);
-  return <AttemptScreen session={session} onExit={() => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href))} />;
+  const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
+  const { state } = session;
+  if (state.phase === 'ready' && state.attempt.isFinished && state.attempt.refusal === null) {
+    return <Results userId={userId} institutionId={institutionId} attemptId={attemptId} onExit={exit} />;
+  }
+  return <AttemptScreen session={session} onExit={exit} />;
+}
+
+function Results({ userId, institutionId, attemptId, onExit }: AttemptProps & { onExit: () => void }) {
+  const read = useCallback(
+    async (database: SyncDatabase) => {
+      const results = await readResults(database, { userId, institutionId });
+      return { result: results.find((r) => r.attemptId === attemptId) ?? null };
+    },
+    [userId, institutionId, attemptId],
+  );
+  const { state, retry } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus resultados. Intenta de nuevo.' });
+  return <ResultsScreen state={state} onRetry={retry} onExit={onExit} />;
 }

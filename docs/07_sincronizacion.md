@@ -79,3 +79,21 @@ servidor; un `error_report` sin enviar lleva un número negativo hasta recibir e
    - Si dos teléfonos gastan la misma congelación en días distintos, vale la del día más reciente. La racha del otro se
      corta en el día que ya no está congelado.
    - Una racha con fecha futura, por un reloj adelantado, se descarta al sincronizar.
+
+## Evaluaciones
+
+- **Orden de envío:** inicio del intento, una respuesta por pregunta y cierre. Los repasos del plan van después y el
+  segundo intento al final, así que todo puede llegar en una sola sincronización.
+- **Quién calcula:** el servidor califica al recibir el cierre, actualiza las tarjetas y crea el plan. Mientras tanto el
+  teléfono muestra el resultado y el plan que calcula con las mismas reglas (`docs/05_logica_fsrs.md`), sin guardarlos.
+  Al sincronizar vale lo del servidor.
+- **Avance del plan:** es la suma de lo que dice el servidor (`plan_card.is_completed`) y los repasos del plan hechos en
+  este teléfono, enviados o no, salvo los que el servidor rechazó.
+- **Segundo intento sin conexión:** el teléfono lo habilita con las mismas condiciones y el servidor las comprueba al
+  recibirlo. Si una pregunta fallada muestra una tarjeta inactiva y el intento no se ha calificado, el teléfono no sabe
+  qué tarjeta se repasa en su lugar: esa tarjeta llega al plan al sincronizar y el segundo intento espera hasta entonces.
+- **Otro teléfono:** un intento solo se continúa y se termina en el teléfono donde empezó. Los demás no escriben nada de
+  él. Sus respuestas no se descargan, pero sí su resultado y su plan, que se puede completar en cualquier teléfono.
+- **Excepciones:** se descargan con la evaluación. Un intento es válido si empezó antes del cierre que vale para esa
+  persona, aunque se envíe después (regla 2).
+- **Institución suspendida:** los resultados se consultan, pero no se empieza ni se repasa nada.
