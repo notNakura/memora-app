@@ -4,6 +4,7 @@ import { ApiError, type AuthApi, type MembershipRole, type Session, type User } 
 import type { ActiveInstitutionStore } from '../../../services/activeInstitutionStore';
 import type { OnboardingApi } from '../../../services/api/onboarding';
 import type { SignupChoice, SignupChoiceStore } from '../../../services/signupChoiceStore';
+import { registerSyncRunner } from '../../../services/sync/requestSync';
 import type { TokenStore } from '../../../services/tokenStore';
 import { SessionProvider, useSession } from '../session';
 
@@ -410,6 +411,51 @@ describe('SessionProvider · onboarding and joining', () => {
     expect(active.role).toBeNull();
     expect(ctx.activeInstitutionId).toBeNull();
     expect(ctx.activeRole).toBeNull();
+  });
+
+  describe('sync after joining (CU-04)', () => {
+    const joined = { ...verifiedUser, memberships: [adminMembership] };
+    let run: jest.Mock<Promise<unknown>, []>;
+    let unregister: () => void;
+    beforeEach(() => {
+      run = jest.fn(async () => undefined);
+      unregister = registerSyncRunner(run);
+    });
+    afterEach(() => unregister());
+
+    it('entering a section or an institution syncs right away', async () => {
+      await mountWith(fakeOnboarding({ joinSection: jest.fn(async () => ({ result: 'active' as const, user: joined })) }));
+      await screen.findByText('in:ana@unerg.edu.ve:v');
+
+      await act(async () => void (await ctx.joinSection('SK3A26')));
+      expect(run).toHaveBeenCalledTimes(1);
+      await act(async () => void (await ctx.joinInstitution('K7M2P9QA', 'teacher')));
+      expect(run).toHaveBeenCalledTimes(2);
+      await act(async () => void (await ctx.registerInstitution({ name: 'UNERG', type: 'university' })));
+      expect(run).toHaveBeenCalledTimes(3);
+    });
+
+    it('a request left to confirm does not sync', async () => {
+      await mountWith(fakeOnboarding());
+      await screen.findByText('in:ana@unerg.edu.ve:v');
+      await act(async () => void (await ctx.joinSection('SK3A26')));
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('neither a failed sync nor one that never ends affects the join', async () => {
+      await mountWith(fakeOnboarding({ joinSection: jest.fn(async () => ({ result: 'active' as const, user: joined })) }));
+      await screen.findByText('in:ana@unerg.edu.ve:v');
+      run.mockRejectedValueOnce(new Error('sin red')).mockReturnValueOnce(new Promise(() => undefined));
+
+      for (let i = 0; i < 2; i += 1) {
+        let result: unknown;
+        await act(async () => {
+          result = await ctx.joinSection('SK3A26');
+        });
+        expect(result).toBe('active');
+        expect(ctx.user?.memberships).toEqual([adminMembership]);
+      }
+    });
   });
 
   it('passes server errors through unchanged', async () => {

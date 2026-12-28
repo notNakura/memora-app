@@ -2,7 +2,8 @@
 import { randomUUID } from 'expo-crypto';
 
 export { recordChange, isInstitutionReadOnly, ReadOnlyInstitutionError, READ_ONLY_MESSAGE } from './recordChange';
-export { syncNow, onSyncFinished, type SyncOutcome, type SyncDeps } from './syncNow';
+export { syncNow, isSyncing, onSyncFinished, type SyncOutcome, type SyncDeps } from './syncNow';
+export { requestSync } from './requestSync';
 export { startAutoSync } from './scheduler';
 export { useAutoSync } from './useAutoSync';
 export type { SyncDatabase } from './database';

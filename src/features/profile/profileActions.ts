@@ -9,6 +9,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { User } from '../../services/api/client';
 import { profileApi as defaultProfileApi, type PreferencesPatch, type ProfileApi } from '../../services/api/profile';
+import { requestSync } from '../../services/sync/requestSync';
 import { useSession } from '../auth/session';
 
 export type ProfileActions = {
@@ -31,6 +32,8 @@ export function createProfileActions(
     leaveSection: async (sectionId) => {
       const { user } = await withAccess((token) => api.leaveSection(token, sectionId));
       await applyUser(user);
+      // Takes the decks of that section off the phone. Not awaited: the person already left.
+      void requestSync();
     },
   };
 }
