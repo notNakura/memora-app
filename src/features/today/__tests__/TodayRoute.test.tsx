@@ -67,6 +67,8 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
   expect(screen.getByRole('header', { name: /^Buen(os|as) (días|tardes|noches), Luisa$/ })).toBeTruthy();
   expect(screen.getByLabelText('Racha de 0 días')).toBeTruthy();
 
+  expect(screen.getByRole('button', { name: 'Avisos' })).toBeTruthy();
+
   const start = screen.getByRole('button', { name: 'Empezar' });
   await fireEvent.press(start);
   await fireEvent.press(start);

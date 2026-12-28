@@ -3,6 +3,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { useSession } from '../auth/session';
+import { NoticesButton } from '../notifications/NoticesButton';
 import { AcademicScreen } from './AcademicScreen';
 import { academicInstitutionFor, bindAcademicApi, createAccessRunner } from './academicClient';
 
@@ -27,6 +28,8 @@ export function AcademicRoute({ role }: { role: 'institution_admin' | 'area_admi
       client={client}
       roleLabel={ROLE_LABELS[role]}
       onOpenUsers={role === 'institution_admin' ? () => router.push(ADMIN_USERS) : undefined}
+      // The institution admin has it in Áreas (34), their first screen.
+      action={role === 'area_admin' ? <NoticesButton /> : undefined}
     />
   );
 }

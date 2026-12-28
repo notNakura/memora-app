@@ -1,7 +1,7 @@
 // Pantalla 24 · Panel docente (RF-24, RF-08, CU-07, CU-17): the teacher's sections as tabs, average
 // mastery per unit, decks waiting for endorsement and "Nueva evaluación" (screen 30).
 // Visual reference: design/pantallas_png/24_Panel_docente.png
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -21,9 +21,11 @@ type Props = {
   onReviewDecks: (sectionId: number) => void;
   /** Changes when the person is back on this tab: the counters may be old. */
   visits?: number;
+  /** At the right of the title. */
+  action?: ReactNode;
 };
 
-export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, visits }: Props) {
+export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, visits, action }: Props) {
   const { state, outdated, reload } = useLoad(() => client.sections(), visits);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -32,7 +34,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
   const title = state.status === 'ready' && state.data.length > 0 ? subjectOf(state.data).subjectName : 'Panel docente';
 
   return (
-    <TeacherFrame title={title} subtitle={`Prof. ${teacherName}`} inTabs>
+    <TeacherFrame title={title} subtitle={`Prof. ${teacherName}`} inTabs action={action}>
       <LoadGate state={state} onRetry={reload}>
         {(sections) => {
           if (sections.length === 0) {

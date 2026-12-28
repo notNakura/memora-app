@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
+import { NoticesButton } from '../notifications/NoticesButton';
 import { useProfileUser } from '../profile/profileActions';
 import type { User } from '../../services/api/client';
 import { TodayScreen } from './TodayScreen';
@@ -48,6 +49,7 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
       onJoinSection={() => open(JOIN_SECTION)}
       onOpenDeck={(deckId) => open(`/deck/${deckId}` as Href)}
       onOpenDecks={() => router.navigate(DECKS)}
+      action={<NoticesButton />}
     />
   );
 }

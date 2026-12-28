@@ -1,6 +1,6 @@
 // Pantalla 6 · Inicio del estudiante (CU-10, RF-13, RF-22, RF-59).
-// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio, avisos and progreso are not
-// here yet: each one comes with its own Issue.
+// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio and progreso are not here yet:
+// each one comes with its own Issue.
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,9 +30,11 @@ type Props = {
   onJoinSection: () => void;
   onOpenDeck: (deckId: number) => void;
   onOpenDecks: () => void;
+  /** At the right of the streak. */
+  action?: ReactNode;
 };
 
-export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks }: Props) {
+export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks, action }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -40,7 +42,10 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
           <LoadGate state={state} onRetry={onRetry}>
             {({ at, streakDays, exam, review, summary, decks, hasNoDecks }) => (
               <>
-                <StreakChip days={streakDays} />
+                <View style={styles.top}>
+                  <StreakChip days={streakDays} />
+                  {action}
+                </View>
                 <View>
                   <Header
                     title={greeting(at, user.firstNames)}
@@ -70,7 +75,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
 
 function StreakChip({ days }: { days: number }) {
   return (
-    <View accessible accessibilityLabel={`Racha de ${streakLabel(days)}`} style={styles.start}>
+    <View accessible accessibilityLabel={`Racha de ${streakLabel(days)}`}>
       <Surface3D tone="dark" depth={depth.button} radius={radius.pill} faceStyle={styles.streak}>
         <TodayIcon color={colors.amber} size={18} />
         <Text style={styles.streakText}>{streakLabel(days)}</Text>
@@ -183,7 +188,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: TAB_BAR_SPACE, alignItems: 'center' },
   column: { width: '100%', maxWidth: 560, gap: spacing.block },
-  start: { alignSelf: 'flex-start' },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   streak: { minHeight: sizes.minTouch, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, flexGrow: 0 },
   streakText: { fontFamily: fonts.displaySemi, fontSize: 15, color: colors.textOnDark },
   header: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, zIndex: 1 },
