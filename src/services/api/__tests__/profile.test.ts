@@ -9,7 +9,7 @@ beforeEach(() => {
 
 const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
-const headers = { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer tok' };
+const headers = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Authorization: 'Bearer tok' };
 const user = { id: 1 };
 
 describe('profileApi', () => {
@@ -28,7 +28,7 @@ describe('profileApi', () => {
     await expect(profileApi.leaveSection('tok', 12)).resolves.toEqual({ user });
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sections/12/leave`, {
       method: 'POST',
-      headers: { Accept: 'application/json', Authorization: 'Bearer tok' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' },
       body: undefined,
     });
   });
