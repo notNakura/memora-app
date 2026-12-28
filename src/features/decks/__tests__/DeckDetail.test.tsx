@@ -248,9 +248,27 @@ it('the personal exam date is saved, changed and removed without connection, and
   expect(fixture.all('SELECT * FROM deck_subscription')).toEqual([]);
 });
 
-it('removing the date of a deck added before it was assigned keeps it added', async () => {
+it('two taps on Quitar mi fecha do not leave a subscription', async () => {
+  online = false;
+  await saveExamDate(fixture.db, { userId: STUDENT, deckId: 1 }, inDays(5));
+  await show(1);
+  const link = screen.getByRole('link', { name: 'Quitar mi fecha' });
+  await settle(() => {
+    fireEvent.press(link);
+    fireEvent.press(link);
+  });
+  expect(fixture.all('SELECT * FROM deck_subscription')).toEqual([]);
+  expect(fixture.all('SELECT operation FROM pending_change ORDER BY change_id').at(-1)).toEqual({ operation: 'delete' });
+});
+
+it.each([
+  ['it was assigned', '2026-10-01T08:00:00', '2026-09-15T08:00:00', '2026-10-10T08:00:00'],
+  ['the person joined the section that already had it', '2026-10-10T08:00:00', '2026-10-20T08:00:00', '2026-10-01T08:00:00'],
+])('removing the date of a deck added before %s keeps it added', async (_case, addedAt, joinedAt, assignedAt) => {
   fixture.raw.exec(`PRAGMA foreign_keys = OFF;
-    INSERT INTO deck_subscription (student_id, deck_id, subscribed_at, exam_date) VALUES (3, 1, '2026-10-01T08:00:00', '${inDays(5)}');
+    UPDATE enrollment SET enrolled_at = '${joinedAt}' WHERE student_id = 3;
+    UPDATE deck_assignment SET assigned_at = '${assignedAt}' WHERE deck_id = 1;
+    INSERT INTO deck_subscription (student_id, deck_id, subscribed_at, exam_date) VALUES (3, 1, '${addedAt}', '${inDays(5)}');
     PRAGMA foreign_keys = ON;`);
   await saveExamDate(fixture.db, { userId: STUDENT, deckId: 1 }, null);
   expect(fixture.all('SELECT deck_id, exam_date FROM deck_subscription')).toEqual([{ deck_id: 1, exam_date: null }]);

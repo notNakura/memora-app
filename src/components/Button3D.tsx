@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { depth, radius, sizes, typography } from '../theme';
 import { tapFeedback } from './feedback';
@@ -11,6 +12,8 @@ type Props = {
   tone?: SurfaceTone;
   disabled?: boolean;
   accessibilityHint?: string;
+  /** Decorative, before the label. */
+  icon?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -21,6 +24,7 @@ export function Button3D({
   tone = 'white',
   disabled = false,
   accessibilityHint,
+  icon,
   style,
 }: Props) {
   const height = size === 'primary' ? sizes.buttonPrimary : sizes.buttonSecondary;
@@ -43,6 +47,7 @@ export function Button3D({
           pressed={pressed}
           faceStyle={[styles.face, { height, paddingHorizontal: size === 'primary' ? 24 : 20 }]}
         >
+          {icon}
           <Text
             style={[typography.button, { color: surfaceTones[tone].text }, size === 'secondary' && styles.small]}
           >
@@ -56,7 +61,7 @@ export function Button3D({
 
 const styles = StyleSheet.create({
   fullWidth: { alignSelf: 'stretch' },
-  face: { alignItems: 'center', justifyContent: 'center', flexGrow: 0 },
+  face: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', flexGrow: 0 },
   small: { fontSize: 15 },
   disabled: { opacity: 0.5 },
 });

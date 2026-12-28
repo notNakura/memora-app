@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { base3D, colors } from '../theme';
 
-export type SurfaceTone = 'white' | 'amber' | 'teal' | 'mint' | 'dark' | 'outline';
+export type SurfaceTone = 'white' | 'amber' | 'teal' | 'mint' | 'dark' | 'ink' | 'outline';
 
 export const surfaceTones: Record<SurfaceTone, { face: string; base: string; border?: string; text: string }> = {
   white: { face: colors.white, base: base3D.white, text: colors.textOnLight },
@@ -12,6 +12,8 @@ export const surfaceTones: Record<SurfaceTone, { face: string; base: string; bor
   teal: { face: colors.teal, base: base3D.teal, text: colors.textOnLight },
   mint: { face: colors.mint, base: base3D.mint, text: colors.textOnLight },
   dark: { face: colors.surface, base: base3D.surface, border: colors.surfaceEdge, text: colors.textOnDark },
+  /** Dark button on a light card. */
+  ink: { face: colors.appBackground, base: base3D.dark, text: colors.textOnDark },
   outline: { face: colors.appBackground, base: colors.textSecondaryOnDark, border: colors.white, text: colors.textOnDark },
 };
 

@@ -115,3 +115,11 @@ export function PencilIcon({ color, size = 24 }: IconProps) {
     </Svg>
   );
 }
+
+export function PlayIcon({ color, size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <Path d="M7 4l13 8-13 8z" />
+    </Svg>
+  );
+}

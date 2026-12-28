@@ -62,6 +62,11 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
    salvo las suspendidas (solo lectura).
 7. Si se está aplicando una descarga, la cola espera a que termine para no mezclar datos viejos y nuevos.
 
+**Resumen en Inicio (6):** son las mismas tarjetas de la cola. *Nuevas*: sin ningún repaso. *Difíciles*: con dificultad
+FSRS de 6 o más (empezaron en Otra vez o Difícil, o se olvidaron después) o marcadas como problemáticas. *De repaso*: las
+demás. El tiempo suma `avg_response_ms` de cada tarjeta, o el promedio del estudiante si la tarjeta no tiene; sin
+ningún promedio no se muestra.
+
 ## Modo examen
 
 Si el mazo tiene `deck_assignment.exam_date` o `deck_subscription.exam_date` en los próximos 14 días, usar una
@@ -71,6 +76,16 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
 
 `review_log.source = 'practice'`: se registra la respuesta pero **no** se actualiza `card_state`
 (`new_stability` y `new_difficulty` quedan nulos; el CHECK de la base de datos lo exige).
+
+## Racha
+
+- Sube una vez por día al guardar el primer repaso, en la misma transacción (`streak.last_activity_date` es el día local
+  del teléfono). La práctica libre no cuenta.
+- Se corta al pasar un día completo sin repasar, salvo que ese día esté congelado. Un día congelado conserva la racha,
+  pero no suma. `current_days` no baja solo: lo que se muestra se calcula con el día de hoy.
+- «Congelar mañana» (Ajustes, 23) gasta una congelación y guarda ese día en `last_freeze_date`. Si al final la persona
+  repasa ese día, la recupera.
+- Dos teléfonos: `docs/07_sincronizacion.md`, regla 5.
 
 ## Reto de dominio
 
