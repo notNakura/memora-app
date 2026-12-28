@@ -10,18 +10,21 @@ type Props = {
   description?: string;
   selected: boolean;
   onPress: () => void;
+  disabled?: boolean;
   /** radio: one of many. checkbox: independent toggle confirmed later with a button. */
   kind?: 'radio' | 'checkbox';
 };
 
-export function OptionRow({ title, description, selected, onPress, kind = 'radio' }: Props) {
+export function OptionRow({ title, description, selected, onPress, disabled, kind = 'radio' }: Props) {
   return (
     <Pressable
       accessibilityRole={kind}
       accessibilityState={{ checked: selected }}
+      disabled={disabled}
       accessibilityLabel={description ? `${title}. ${description}` : title}
       onPressIn={tapFeedback}
       onPress={onPress}
+      style={disabled && styles.disabled}
     >
       {({ pressed }) => (
         <Surface3D
@@ -56,6 +59,7 @@ export function OptionRow({ title, description, selected, onPress, kind = 'radio
 const INDICATOR = 20;
 
 const styles = StyleSheet.create({
+  disabled: { opacity: 0.5 },
   face: {
     flexDirection: 'row',
     alignItems: 'center',

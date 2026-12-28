@@ -7,7 +7,8 @@ import { Button3D } from '../../components/Button3D';
 import { ApiError } from '../../services/api/client';
 import { decksApi, withDeadline } from '../../services/api/decks';
 import {
-  type Draft, holdDraft, lastSyncOutcome, newRecordId, readDraft, releaseDraft, requestSync, saveDraft,
+  deleteDraft, deleteEdit, type Draft, holdDraft, lastSyncOutcome, newRecordId, readDraft, readEdit, releaseDraft, requestSync, saveDraft,
+  saveEdit,
 } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { typography } from '../../theme';
@@ -15,13 +16,15 @@ import { Sheet } from '../academic/parts';
 import { useSession } from '../auth/session';
 import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import {
-  deckChanges, type DeckForm, type FormScope, type FormSubject, fromDraft, type OwnDeck, readFormSubjects, readOwnDeck, rebase, toDraft,
+  deckChanges, type DeckForm, type FormCard, type FormScope, type FormSubject, fromDraft, type OwnDeck, readFormSubjects, readOwnDeck, rebase, recoverEdit,
+  type SavedEdit, toDraft,
 } from './deckForm';
 import { DeckFormScreen } from './DeckFormScreen';
 import { type SavedDeck, savedDeckHref } from './savedDeck';
 import { useDeckForm } from './useDeckForm';
 import { useDeckScope } from './useDeckScope';
 import { useLeaveGuard } from './useLeaveGuard';
+import { useSafetyCopy } from './useSafetyCopy';
 
 export const DRAFT_TEXTS = {
   gone: 'Ese borrador ya no está en este teléfono. Si se publicó, lo verás en Míos.',
@@ -31,6 +34,8 @@ export const EDIT_TEXTS = {
   offline: 'Para editar un mazo necesitas conexión a internet.',
   notSaved: 'No hay conexión: tus cambios siguen aquí, pero no se han guardado. Toca «Guardar cambios» cuando vuelva.',
   gone: 'No encontramos ese mazo entre los tuyos.',
+  cardsGone: 'Una tarjeta que corregiste se quitó del mazo desde otro teléfono. Quítala también aquí y guarda los demás cambios.',
+  cardGone: 'Esta tarjeta se quitó del mazo desde otro teléfono.',
 };
 
 const NO_SUBJECTS = {
@@ -98,7 +103,37 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
   );
   const finish = (saved: SavedDeck) => router.dismissTo(savedDeckHref(scope.role, saved));
   const result = useRef<SavedDeck>('published');
-  const keep = (form: DeckForm, publish: boolean) => saveDraft(db, scope, draftId, { deck: toDraft(form), publish, newId: newRecordId });
+  const write = (form: DeckForm, publish: boolean) => saveDraft(db, scope, draftId, { deck: toDraft(form), publish, newId: newRecordId });
+  /** The draft (null: there was none) the safety copy replaced; undefined while the person's own version is the one saved. */
+  const replaced = useRef<Draft | null>(undefined);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  const copy = useSafetyCopy({
+    unsaved: () => deck.unsaved(),
+    write: async (form) => {
+      const before = replaced.current === undefined ? await readDraft(db, scope, draftId) : replaced.current;
+      await write(form, false);
+      replaced.current = before;
+    },
+    undo: async () => {
+      const before = replaced.current;
+      if (before === null) await deleteDraft(db, scope.userId, draftId);
+      else if (before) await saveDraft(db, scope, draftId, { ...before, newId: newRecordId });
+      replaced.current = undefined;
+      // Closing the form publishes it, but it closed before it was back in the queue.
+      if (before?.publish && closed.current) void requestSync();
+    },
+  });
+  const keep = (form: DeckForm, publish: boolean) =>
+    copy.replace(async () => {
+      await write(form, publish);
+      replaced.current = undefined;
+    });
 
   // Saved on the phone first: neither closing the app nor a lost answer loses it or publishes it twice.
   const publish = async (form: DeckForm) => {
@@ -111,7 +146,7 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
     result.current = left ? 'queued' : 'published';
     return rejected;
   };
-  const deck = useDeckForm(initial, subjects, publish, draft && rejection(draft));
+  const deck = useDeckForm(initial, subjects, publish, { rejected: draft && rejection(draft) });
   const keepDraft = () =>
     deck.store(async (form) => {
       await keep(form, false);
@@ -125,6 +160,7 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
       deck={deck}
       lost="Puedes guardarlo como borrador en este teléfono y seguir después. Si sales sin guardar, se pierde lo que escribiste."
       onSaved={() => finish(result.current)}
+      copy={copy}
       onKeep={async () => (await keepDraft()) && (() => finish('draft'))}
     />
   );
@@ -133,12 +169,13 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
 type GuardedProps = Pick<Parameters<typeof DeckFormScreen>[0], 'role' | 'mode' | 'subjects' | 'deck'> & {
   lost: string;
   onSaved: () => void;
+  copy: ReturnType<typeof useSafetyCopy>;
   /** Saves it as a draft; resolves to how to leave, or false when it could not. */
   onKeep?: () => Promise<false | (() => void)>;
 };
 
 /** The form, which asks before leaving with changes that are not saved. */
-function GuardedForm({ lost, onSaved, onKeep, ...form }: GuardedProps) {
+function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   const goBack = useGoBack(form.role);
   const { asking, stay, leave } = useLeaveGuard(form.deck.dirty);
   const submit = async () => {
@@ -149,14 +186,19 @@ function GuardedForm({ lost, onSaved, onKeep, ...form }: GuardedProps) {
     const go = await save();
     if (go) leave(go);
   };
+  const giveUp = async () => {
+    // What is being saved goes on, and nobody waits for it.
+    if (!form.deck.busy) await copy.discard().catch(() => undefined);
+    leave();
+  };
   return (
     <>
-      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} />
+      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} onCardClosed={copy.refresh} />
       <Sheet visible={asking} title={form.mode === 'new' ? 'No has publicado este mazo' : 'No has guardado los cambios'} onClose={stay}>
         <Text style={typography.body}>{lost}</Text>
         {onKeep ? <Button3D label="Guardar borrador" onPress={() => void keep(onKeep)} /> : null}
         <Button3D label="Seguir escribiendo" size={onKeep ? 'secondary' : 'primary'} tone={onKeep ? 'dark' : undefined} onPress={stay} />
-        <Button3D label="Salir sin guardar" size="secondary" tone="dark" onPress={() => leave()} />
+        <Button3D label="Salir sin guardar" size="secondary" tone="dark" onPress={() => void giveUp()} />
       </Sheet>
     </>
   );
@@ -186,8 +228,14 @@ type EditProps = { scope: FormScope; deckId: number };
 function EditDeck({ scope, deckId }: EditProps) {
   const db = useSQLiteContext();
   const goBack = useGoBack(scope.role);
-  const { state, reload } = useLoad(() => readFreshDeck(db, scope, deckId, EDIT_TEXTS.offline));
-  if (state.status === 'ready') return <EditForm scope={scope} deckId={deckId} own={state.data} />;
+  const { state, reload } = useLoad(async () => {
+    const own = await readFreshDeck(db, scope, deckId, EDIT_TEXTS.offline);
+    const edit = await readEdit<SavedEdit>(db, scope, deckId);
+    const recovered = edit && recoverEdit(edit, own.form);
+    if (edit && !recovered) await deleteEdit(db, scope, deckId); // The server already has them.
+    return { own, recovered };
+  });
+  if (state.status === 'ready') return <EditForm scope={scope} deckId={deckId} {...state.data} />;
   return (
     <TeacherFrame title="Editar mazo" onBack={goBack}>
       <LoadGate state={state} onRetry={reload}>
@@ -197,36 +245,70 @@ function EditDeck({ scope, deckId }: EditProps) {
   );
 }
 
-function EditForm({ scope, deckId, own }: EditProps & { own: OwnDeck }) {
+/** The deck changed on another phone since it was opened. */
+const isOutdated = (err: unknown) =>
+  err instanceof ApiError && err.status === 400 && Object.keys(err.fields).some((field) => /^(cards\.\d+\.cardId|deletedCardIds)$/.test(field));
+
+function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck; recovered: DeckForm | null }) {
   const db = useSQLiteContext();
   const goBack = useGoBack(scope.role);
   const { withAccess } = useSession();
-  /** The answer of a previous try was lost: the server may already have the changes. */
-  const uncertain = useRef(false);
+  /** The deck of the server; null when it may have changed: the answer of a try was lost, or it was edited elsewhere. */
+  const current = useRef<DeckForm | null>(own.form);
 
-  const save = async (form: DeckForm) => {
-    const edit = uncertain.current
-      ? rebase(own.form, form, (await readFreshDeck(db, scope, deckId, EDIT_TEXTS.notSaved)).form)
-      : { base: own.form, form };
+  const write = (form: DeckForm) => saveEdit(db, scope, deckId, { base: own.form, form } satisfies SavedEdit);
+  const copy = useSafetyCopy({
+    unsaved: () => deck.unsaved(),
+    write,
+    undo: async () => {
+      await deleteEdit(db, scope, deckId);
+    },
+  });
+
+  const send = async (form: DeckForm) => {
+    current.current ??= (await readFreshDeck(db, scope, deckId, EDIT_TEXTS.notSaved)).form;
+    const edit = rebase(own.form, form, current.current);
+    /** Errors go to the place of each card in the form. */
+    const placeOf = (card: FormCard) => `cards.${form.cards.findIndex((c) => c.key === card.key)}`;
+    if (edit.gone.length > 0) {
+      throw new ApiError(409, 'CARDS_GONE', EDIT_TEXTS.cardsGone, Object.fromEntries(edit.gone.map((c) => [`${placeOf(c)}.cardId`, EDIT_TEXTS.cardGone])));
+    }
     const changes = deckChanges(edit.base, edit.form);
-    if (!changes) return null;
+    if (!changes) return;
     try {
       await withDeadline(withAccess((token) => decksApi.update(token, scope.institutionId, deckId, changes.patch)));
     } catch (err) {
-      if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) uncertain.current = true;
+      if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500 || isOutdated(err)) current.current = null;
       if (!(err instanceof ApiError)) throw err;
-      // The request only has the cards that changed: each error goes back to the place of its card in the form.
+      // The request only has the cards that changed.
       const fields = Object.entries(err.fields).map(([field, message]) => [
-        field.replace(/^cards\.(\d+)/, (_, i) => `cards.${edit.form.cards.indexOf(changes.sent[Number(i)])}`),
+        field.replace(/^cards\.(\d+)/, (_, i) => placeOf(changes.sent[Number(i)])),
         message,
       ]);
       throw new ApiError(err.status, err.code, err.code === 'NETWORK' ? EDIT_TEXTS.notSaved : err.message, Object.fromEntries(fields));
     }
+  };
+  const save = async (form: DeckForm) => {
+    // The phone may close the app before the answer. Without this copy it can be saved just the same.
+    await copy.replace(() => write(form).catch(() => undefined));
+    await send(form).catch((err) => {
+      if (!isOutdated(err)) throw err;
+      return send(form); // Over the deck as it is now.
+    });
+    await deleteEdit(db, scope, deckId).catch(() => undefined);
     await syncBriefly();
     return null;
   };
-  const deck = useDeckForm(own.form, [own.subject], save);
+  const deck = useDeckForm(own.form, [own.subject], save, { published: own.form, recovered });
   return (
-    <GuardedForm role={scope.role} mode="edit" subjects={[own.subject]} deck={deck} lost="Si sales ahora, se pierden los cambios." onSaved={goBack} />
+    <GuardedForm
+      role={scope.role}
+      mode="edit"
+      subjects={[own.subject]}
+      deck={deck}
+      lost="Si sales ahora, se pierden los cambios."
+      onSaved={goBack}
+      copy={copy}
+    />
   );
 }
