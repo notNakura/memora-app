@@ -1,6 +1,7 @@
-// Pantalla 18 · Detalle del mazo (RF-14, RF-29, RF-30, CU-21), for the student and the teacher. Practicar, editar,
-// eliminar, reportar y asignar arrive with their own screens. Visual reference:
+// Pantalla 18 · Detalle del mazo (RF-14, RF-29, RF-30, RF-31, CU-21, CU-22), for the student and the teacher. Practicar,
+// reportar y asignar arrive with their own screens. Visual reference:
 // design/pantallas_png/18_Detalle_del_mazo.png
+import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -9,6 +10,7 @@ import { IconButton3D } from '../../components/IconButton3D';
 import { ChevronLeftIcon, ShieldCheckIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { Sheet } from '../academic/parts';
 import { EmptyState } from '../teacher/parts';
 import { plural } from '../teacher/texts';
 import { lockedText } from './DeckCard';
@@ -29,9 +31,12 @@ type Props = {
   onBack: () => void;
   /** Opens the copy just made. */
   onOpenDeck: (deckId: number) => void;
+  /** Opens Editar mazo (19); only the author has it. */
+  onEdit: () => void;
+  onDeleted: () => void;
 };
 
-export function DeckDetailScreen({ role, deck, onBack, onOpenDeck }: Props) {
+export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted }: Props) {
   const { view } = deck;
   return (
     <SafeAreaView style={styles.safe}>
@@ -64,6 +69,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck }: Props) {
               {role === 'student' && view.download === 'done' && isStudied(view.content, view.study) ? (
                 <ExamDateCard exam={view.study.exam} onSave={deck.setExamDate} />
               ) : null}
+              {view.content.isOwn ? <AuthorActions deck={deck} offline={view.warning !== null} onEdit={onEdit} onDeleted={onDeleted} /> : null}
               <Actions deck={deck} content={view.content} study={view.study} download={view.download} onOpenDeck={onOpenDeck} />
             </>
           ) : null}
@@ -135,6 +141,40 @@ function Preview({ cards }: { cards: DeckContent['preview'] }) {
           </Card3D>
         </View>
       ))}
+    </View>
+  );
+}
+
+type AuthorProps = Pick<Props, 'deck' | 'onEdit' | 'onDeleted'> & { offline: boolean };
+
+function AuthorActions({ deck, offline, onEdit, onDeleted }: AuthorProps) {
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ask = (open: boolean) => {
+    setProblem(null);
+    setAsking(open);
+  };
+  const confirm = async () => {
+    setProblem(null);
+    const reason = await deck.deleteDeck();
+    setProblem(reason);
+    if (reason !== null) return;
+    setAsking(false);
+    onDeleted();
+  };
+  return (
+    <View style={styles.section}>
+      <View style={styles.pair}>
+        <Button3D label="Editar" size="secondary" tone="dark" disabled={deck.busy} onPress={onEdit} style={styles.half} />
+        <Button3D label="Eliminar" size="secondary" tone="dark" disabled={deck.busy} onPress={() => ask(true)} style={styles.half} />
+      </View>
+      {offline ? <Text style={typography.secondary}>Para editarlo o eliminarlo necesitas conexión a internet.</Text> : null}
+      <Sheet visible={asking} title="¿Eliminar este mazo?" onClose={() => ask(false)}>
+        <Text style={typography.body}>Dejará de aparecer en tus mazos y en los de quienes lo estudian. No se puede deshacer.</Text>
+        {problem ? <Notice tone="error" message={problem} /> : null}
+        <Button3D label="Conservar mazo" disabled={deck.busy} onPress={() => ask(false)} />
+        <Button3D label={deck.busy ? 'Eliminando…' : 'Eliminar mazo'} size="secondary" tone="dark" disabled={deck.busy} onPress={() => void confirm()} />
+      </Sheet>
     </View>
   );
 }
@@ -218,5 +258,7 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 14, paddingHorizontal: 16, gap: 4 },
   front: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   backText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnLight },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  half: { flexGrow: 1 },
   actions: { marginTop: 'auto', gap: 12 },
 });

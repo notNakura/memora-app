@@ -1,4 +1,4 @@
-// Pantalla 19 · Nuevo mazo (RF-05, RF-07, CU-05, CU-06), for the student and the teacher. "Importar archivo" arrives with
+// Pantalla 19 · Nuevo mazo and Editar mazo (RF-05, RF-07, RF-31, CU-05, CU-06, CU-22), for the student and the teacher. "Importar archivo" arrives with
 // its own Issue. Visual reference: design/pantallas_png/19_Subir_mazo.png
 import { memo, useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -37,19 +37,26 @@ const VISIBILITIES: { value: DeckForm['visibility']; title: string }[] = [
 function consequence(value: DeckForm['visibility'], role: DeckRole, subject: FormSubject | undefined) {
   if (value === 'private') return 'Privado';
   if (value === 'institution') return 'Aparece en Mazos';
-  const sections = subject?.sections.join(', ') ?? 'Las personas de tus secciones de la materia';
+  const sections = subject?.sections.join(', ') || 'Las personas de tus secciones de la materia';
   return role === 'student' ? `${sections} · el profesor puede avalarlo` : sections;
 }
 
 type Props = {
   role: DeckRole;
+  /** The subject of a published deck does not change. */
+  mode: 'new' | 'edit';
   subjects: FormSubject[];
   deck: ReturnType<typeof useDeckForm>;
   onBack: () => void;
-  onPublish: () => void;
+  onSubmit: () => void;
 };
 
-export function DeckFormScreen({ role, subjects, deck, onBack, onPublish }: Props) {
+const MODES = {
+  new: { title: 'Nuevo mazo', submit: 'Publicar mazo', busy: 'Publicando…' },
+  edit: { title: 'Editar mazo', submit: 'Guardar cambios', busy: 'Guardando…' },
+};
+
+export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }: Props) {
   const { form, errors, cardErrors, message, busy } = deck;
   const [editing, setEditing] = useState<{ card: FormCard | null } | null>(null);
   const subject = subjects.find((s) => s.subjectId === form.subjectId);
@@ -75,7 +82,7 @@ export function DeckFormScreen({ role, subjects, deck, onBack, onPublish }: Prop
         automaticallyAdjustKeyboardInsets
         ListHeaderComponent={
           <View style={styles.header}>
-            <ScreenHeader title="Nuevo mazo" onBack={onBack} />
+            <ScreenHeader title={MODES[mode].title} onBack={onBack} />
             <TextField
               label="Nombre del mazo"
               value={form.name}
@@ -83,13 +90,17 @@ export function DeckFormScreen({ role, subjects, deck, onBack, onPublish }: Prop
               maxLength={100}
               error={errors.name}
             />
-            <SelectField
-              label="Materia"
-              value={form.subjectId === null ? null : String(form.subjectId)}
-              options={subjects.map((s) => ({ value: String(s.subjectId), label: s.name }))}
-              onChange={(value) => deck.setSubject(Number(value))}
-              error={errors.subjectId}
-            />
+            {mode === 'new' ? (
+              <SelectField
+                label="Materia"
+                value={form.subjectId === null ? null : String(form.subjectId)}
+                options={subjects.map((s) => ({ value: String(s.subjectId), label: s.name }))}
+                onChange={(value) => deck.setSubject(Number(value))}
+                error={errors.subjectId}
+              />
+            ) : (
+              <Text style={typography.secondary}>{`${subject?.name}. Quienes estudian este mazo conservan su progreso.`}</Text>
+            )}
             {full ? (
               <Notice message={`Un mazo puede tener hasta ${MAX_CARDS} tarjetas.`} />
             ) : (
@@ -126,7 +137,7 @@ export function DeckFormScreen({ role, subjects, deck, onBack, onPublish }: Prop
         {wrong >= 0 ? (
           <Button3D label={`Corregir la tarjeta ${wrong + 1}`} size="secondary" tone="dark" onPress={() => open(form.cards[wrong])} />
         ) : null}
-        <Button3D label={busy ? 'Publicando…' : 'Publicar mazo'} disabled={busy} onPress={onPublish} />
+        <Button3D label={busy ? MODES[mode].busy : MODES[mode].submit} disabled={busy} onPress={onSubmit} />
       </View>
       {editing ? (
         <CardEditor

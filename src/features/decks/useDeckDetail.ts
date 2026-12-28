@@ -1,7 +1,7 @@
 // State of Detalle del mazo (18): first what is on the phone, then the server's version when there is a connection.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
-import type { DeckDetail } from '../../services/api/decks';
+import { type DeckDetail, withDeadline } from '../../services/api/decks';
 import { isSyncing, newRecordId, onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { errorMessage } from '../teacher/texts';
@@ -14,6 +14,7 @@ export type DeckClient = {
   detail(deckId: number): Promise<DeckDetail>;
   /** Returns the id of the copy. */
   copy(deckId: number, clientId: string): Promise<number>;
+  delete(deckId: number): Promise<void>;
 };
 
 export const DETAIL_TEXTS = {
@@ -23,6 +24,7 @@ export const DETAIL_TEXTS = {
   hidden: 'Un administrador lo ocultó. Si lo estabas estudiando, tu progreso se conserva.',
   copyOffline: 'Para copiar un mazo necesitas conexión a internet. Intenta de nuevo: no se creará una copia repetida.',
   copyInterrupted: 'No pudimos terminar la copia. Toca Copiar otra vez.',
+  deleteOffline: 'Para eliminar un mazo necesitas conexión a internet. El mazo no se ha eliminado.',
   removed: 'Lo quitamos de tus mazos. Tu progreso se conserva.',
 };
 
@@ -169,6 +171,23 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
       }
     });
 
+  /** Deletes an own deck. Resolves to why it could not be done, or null when it is deleted. */
+  const deleteDeck = async (): Promise<string | null> => {
+    setBusy(true);
+    try {
+      await clientRef.current.delete(deckId);
+    } catch (err) {
+      // Not found is a retry after a lost answer: it was already deleted.
+      if (!(err instanceof ApiError && err.code === 'DECK_NOT_FOUND')) {
+        setBusy(false);
+        return isNetwork(err) ? DETAIL_TEXTS.deleteOffline : errorMessage(err);
+      }
+    }
+    await withDeadline(requestSync()).catch(() => undefined);
+    setBusy(false);
+    return null;
+  };
+
   return {
     view,
     busy,
@@ -180,5 +199,6 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
     remove: () => change(() => removeDeck(db, scope), DETAIL_TEXTS.removed),
     setExamDate: (date: string | null) => change(() => saveExamDate(db, scope, date)),
     copy,
+    deleteDeck,
   };
 }

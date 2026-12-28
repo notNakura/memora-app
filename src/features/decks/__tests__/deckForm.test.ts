@@ -2,7 +2,9 @@
  * @jest-environment node
  */
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
-import { checkCard, checkDeck, type FormCard, readFormSubjects, splitErrors, toDeckInput } from '../deckForm';
+import {
+  checkCard, checkDeck, deckChanges, type DeckForm, type FormCard, readFormSubjects, rebase, splitErrors, toDeckInput,
+} from '../deckForm';
 
 const card = (over: Partial<FormCard> = {}): FormCard => ({ key: 'k1', type: 'basic', unitId: null, front: '¿Qué es 3FN?', back: 'Una forma normal', options: [], ...over });
 const options = (...texts: string[]) => texts.map((text, i) => ({ text, isCorrect: i === 0 }));
@@ -61,4 +63,38 @@ it('subjects: only those of the person’s active sections in the institution, f
     { subjectId: 1, name: 'SI III', sections: ['Sección 1', 'Sección 2'], units: [{ unitId: 11, number: 1, name: 'Dependencias' }, { unitId: 12, number: 2, name: 'Formas normales' }] },
   ]);
   expect((await readFormSubjects(db, { ...scope, role: 'teacher' })).map((s) => s.name)).toEqual(['Bases de Datos']);
+});
+
+describe('editing', () => {
+  const form = (...cards: FormCard[]): DeckForm => ({ name: 'Resumen', subjectId: 1, visibility: 'private', cards });
+  const [one, two] = [card({ key: 'a', cardId: 1 }), card({ key: 'b', cardId: 2, front: 'Dos' })];
+
+  it('sends only what changed, each changed card whole', () => {
+    const base = form(one, two);
+    expect(deckChanges(base, { ...base, name: ' Resumen ' })).toBeNull();
+    expect(deckChanges(base, { ...base, visibility: 'section' })?.patch).toEqual({ visibility: 'section' });
+    const added = card({ key: 'c', front: 'Tres' });
+    const changes = deckChanges(base, { ...form({ ...two, back: 'Otra' }, added), name: 'Repaso' });
+    expect(changes?.patch).toEqual({
+      name: 'Repaso',
+      cards: [
+        { cardId: 2, type: 'basic', unitId: null, front: 'Dos', back: 'Otra', options: [] },
+        { cardId: undefined, type: 'basic', unitId: null, front: 'Tres', back: 'Una forma normal', options: [] },
+      ],
+      deletedCardIds: [1],
+    });
+    expect(changes?.sent.map((c) => c.key)).toEqual(['b', 'c']);
+  });
+
+  it('after a lost answer, what did arrive is not sent again and what came from another phone is not deleted', () => {
+    const base = form(one, two);
+    const added = card({ key: 'c', front: 'Tres', options: options('Una forma normal', 'Una tabla') });
+    const edited = form(two, added, card({ key: 'd', front: 'Tres' }));
+    // The server deleted 1, added the first new card (and completed its options); 9 is from another phone.
+    const now = form(two, { ...added, key: 'x', cardId: 3, options: options('Una forma normal', 'Una tabla', 'Una fila') }, card({ key: 'y', cardId: 9, front: 'Nueve' }));
+    const again = rebase(base, edited, now);
+    const changes = deckChanges(again.base, again.form);
+    expect(changes?.patch.deletedCardIds).toBeUndefined();
+    expect(changes?.sent.map((c) => c.key)).toEqual(['d']);
+  });
 });

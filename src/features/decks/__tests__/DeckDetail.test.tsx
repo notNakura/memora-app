@@ -53,7 +53,7 @@ const detail = (deckId: number, over: Partial<DeckDetail> = {}): DeckDetail => (
 });
 
 let fixture: Awaited<ReturnType<typeof openNodeDb>>;
-let client: { detail: jest.Mock; copy: jest.Mock };
+let client: { detail: jest.Mock; copy: jest.Mock; delete: jest.Mock };
 let online: boolean;
 let sent: OutgoingChange[];
 let subscribed: Record<string, unknown>[];
@@ -94,9 +94,10 @@ const settle = (work: () => unknown = () => undefined) =>
 
 function Probe({ deckId, onOpenDeck }: { deckId: number; onOpenDeck: () => void }) {
   const deck = useDeckDetail(fixture.db, { userId: STUDENT, institutionId: 1, role: 'student', deckId }, client as DeckClient);
-  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} />;
+  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} />;
 }
 const onOpenDeck = jest.fn();
+const onDeleted = jest.fn();
 async function show(deckId: number) {
   const view = await render(
     <SafeAreaProvider initialMetrics={metrics}>
@@ -122,10 +123,11 @@ beforeEach(async () => {
   online = true;
   sent = [];
   subscribed = [];
-  client = { detail: jest.fn(async (id: number) => detail(id)), copy: jest.fn(async () => 40) };
+  client = { detail: jest.fn(async (id: number) => detail(id)), copy: jest.fn(async () => 40), delete: jest.fn(async () => undefined) };
   const deps = { db: fixture.db, api: syncApi, call: <T,>(fn: (t: string) => Promise<T>) => fn('tok'), userId: STUDENT, device: 'Web' };
   unregister = registerSyncRunner(() => syncAfterChange(deps));
   onOpenDeck.mockClear();
+  onDeleted.mockClear();
 });
 afterEach(() => unregister());
 
@@ -266,6 +268,39 @@ it('a date that could not be saved goes back to the saved one, with the reason',
   await settle(() => mockPickDate({ type: 'set' }, new Date(Date.now() + 9 * 86_400_000)));
   expect(screen.getByText(READ_ONLY_MESSAGE)).toBeTruthy();
   expect(field().props.accessibilityLabel).toBe(saved);
+});
+
+it('deleting an own deck asks first, says why it could not be done and finishes when it is done', async () => {
+  client.detail.mockImplementation(async (id: number) => detail(id, { isOwn: true }));
+  await show(6);
+  await press('Eliminar');
+  await press('Conservar mazo');
+  expect(client.delete).not.toHaveBeenCalled();
+
+  const assigned = 'Este mazo está asignado a una sección: no puede eliminarse hasta que el profesor quite la asignación.';
+  client.delete.mockRejectedValueOnce(new ApiError(409, 'DECK_ASSIGNED', assigned)).mockRejectedValueOnce(offline());
+  await press('Eliminar');
+  await press('Eliminar mazo');
+  expect(screen.getByText(assigned)).toBeTruthy();
+  await press('Eliminar mazo');
+  expect(screen.getByText(DETAIL_TEXTS.deleteOffline)).toBeTruthy();
+  expect(onDeleted).not.toHaveBeenCalled();
+
+  // The previous try did arrive.
+  client.delete.mockRejectedValueOnce(new ApiError(404, 'DECK_NOT_FOUND', 'No encontramos ese mazo entre los tuyos.'));
+  await press('Eliminar mazo');
+  expect(onDeleted).toHaveBeenCalledTimes(1);
+});
+
+it('only the author can edit or delete, and without connection it says what they need', async () => {
+  const view = await show(5);
+  expect(button('Editar')).toBeNull();
+  expect(button('Eliminar')).toBeNull();
+  await view.unmount();
+  client.detail.mockRejectedValue(offline());
+  await show(6);
+  expect(button('Editar')).toBeTruthy();
+  expect(screen.getByText('Para editarlo o eliminarlo necesitas conexión a internet.')).toBeTruthy();
 });
 
 it('an own deck hidden by an administrator, opened without connection, says so', async () => {
