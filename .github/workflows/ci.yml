@@ -32,6 +32,13 @@ jobs:
       - run: npm ci
       # Generates .expo/types (not committed) so the type check also rejects links to routes that do not exist.
       - run: npx expo customize tsconfig.json
+      # Without this file tsc accepts any route, so the job would stay green while checking nothing.
+      - name: Comprobar que se generaron las rutas tipadas
+        run: |
+          if ! grep -qs 'pathname:' .expo/types/router.d.ts; then
+            echo "::error::Expo no generó las rutas tipadas en .expo/types/router.d.ts"
+            exit 1
+          fi
       - run: npm run typecheck
       - run: npm test
       - run: npx expo export --platform web
