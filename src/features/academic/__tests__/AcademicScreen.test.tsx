@@ -165,11 +165,12 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cerrar lapso' }));
     expect(client.updateTerm).not.toHaveBeenCalled();
     expect(
-      screen.getByText('Al cerrar el lapso no se pueden abrir secciones nuevas en él. Podrás reabrirlo después.'),
+      screen.getByText('Al cerrar el lapso se archivan sus secciones y no se pueden abrir otras en él. Podrás reabrirlo después, pero cada sección se restaura aparte.'),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Sí, cerrar lapso' }));
     expect(client.updateTerm).toHaveBeenCalledWith(3, { status: 'closed' });
     expect(await screen.findByRole('button', { name: 'Reabrir lapso' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /, archivada$/ })).toHaveLength(sections.length);
   });
 
   it('creates a section with subject, teacher and mode', async () => {

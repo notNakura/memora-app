@@ -73,6 +73,8 @@ type SessionContextValue = SessionState & {
   resetPassword(email: string, code: string, password: string): Promise<void>;
   /** Of the signed-in person, with a code sent to their email. Rejects only when the password did not change. */
   changePassword(code: string, password: string): Promise<void>;
+  /** Reads again who the person is, whose roles and sections others can change. Without a connection nothing changes. */
+  refreshUser(): Promise<void>;
   signOut(options?: { keepEmail?: boolean }): Promise<void>;
   /** Institution chosen on screen 22, or null (the widest role decides). */
   activeInstitutionId: number | null;
@@ -138,6 +140,8 @@ export function SessionProvider({
   const [activeRole, setActiveRole] = useState<MembershipRole | null>(null);
   const accessToken = useRef<string | null>(null);
   /** Whose the access token is. Changes at once, unlike the state: calls in progress check it. */
+  /** The last one applied, to know whether an answer is older. */
+  const shownUser = useRef<User | null>(null);
   const signedInId = useRef<number | null>(null);
 
   /** Keeps the newest user; the signup choice is no longer needed once a membership is active. */
@@ -149,6 +153,7 @@ export function SessionProvider({
       }
       // An answer that arrives after signing out must not open the session again.
       if (signedInId.current !== user.id) return;
+      shownUser.current = user;
       setState({ status: 'signedIn', user });
       await quietly(() => userStore.set(user), undefined);
     },
@@ -269,6 +274,7 @@ export function SessionProvider({
         // It opens at once with what the phone has, with or without a connection, and the server confirms it after. If it
         // cannot answer now, the next sync renews the session.
         signedInId.current = user.id;
+        shownUser.current = user;
         setState({ status: 'signedIn', user });
         void renew(user.id).catch(() => undefined);
         return;
@@ -344,6 +350,15 @@ export function SessionProvider({
         // and when it answers. If that fails, the server says that the session is over and Ingreso asks for the new one.
         if (signedInId.current !== user.id) return;
         await quietly(async () => keepSession(await api.login(user.email, password)), undefined);
+      },
+      refreshUser: async () => {
+        const before = shownUser.current;
+        await quietly(async () => {
+          const { user } = await withAccess((token) => api.me(token));
+          // Something newer may have arrived meanwhile, such as a preference just saved.
+          const isOld = shownUser.current !== before;
+          if (!isOld && JSON.stringify(user) !== JSON.stringify(before)) await applyUser(user);
+        }, undefined);
       },
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;

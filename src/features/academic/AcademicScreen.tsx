@@ -188,6 +188,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
     act(async () => {
       if (!term) return;
       replaceTerm(await client.updateTerm(term.termId, { status }));
+      // The server archives them with the term; reopening it does not bring them back.
+      if (status === 'closed') setSections((list) => list.map((s) => ({ ...s, isArchived: true })));
       setConfirmingClose(false);
     });
 

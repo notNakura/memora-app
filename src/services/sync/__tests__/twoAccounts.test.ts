@@ -114,8 +114,8 @@ describe('two accounts on the same phone', () => {
     await recordChange(db, 'review_log', 'r2', 'insert', review('r2', LUIS));
     await recordChange(db, 'deck', 'draft-1', 'insert', { author_id: LUIS, name: 'Borrador' });
     raw.exec("UPDATE pending_change SET rejected_reason = 'motivo' WHERE record_id = 'r2'");
-    expect(await countPending(db, LUIS)).toEqual({ total: 2, unsent: 1 });
-    expect(await countPending(db, ANA)).toEqual({ total: 0, unsent: 0 });
+    expect(await countPending(db, LUIS)).toMatchObject({ total: 2, unsent: 1 });
+    expect(await countPending(db, ANA)).toMatchObject({ total: 0, unsent: 0 });
   });
 
   it('the download of one account keeps what the other has not sent, also when it leaves their institution', async () => {

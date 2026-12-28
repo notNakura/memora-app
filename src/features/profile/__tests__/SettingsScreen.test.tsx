@@ -24,6 +24,14 @@ jest.mock('@react-native-community/datetimepicker', () => {
   };
 });
 
+let mockFinished: ((outcome: { error?: string }) => void) | null = null;
+jest.mock('../../../services/sync/syncNow', () => ({
+  onSyncFinished: (listener: (outcome: { error?: string }) => void) => {
+    mockFinished = listener;
+    return () => undefined;
+  },
+}));
+
 jest.mock('../../../components/feedback', () => ({
   tapFeedback: jest.fn(),
   setVibrationEnabled: jest.fn(),
@@ -172,6 +180,10 @@ describe('SettingsScreen (23)', () => {
     expect(
       screen.getByText('No pudimos conectar con Memora. Revisa tu conexión a internet e intenta de nuevo.'),
     ).toBeTruthy();
+    await act(async () => mockFinished?.({ error: 'sin red' }));
+    expect(screen.getByText(/^No pudimos conectar/)).toBeTruthy();
+    await act(async () => mockFinished?.({}));
+    expect(screen.queryByText(/^No pudimos conectar/)).toBeNull();
   });
 
   it('changes the reminder time and the daily new limit', async () => {

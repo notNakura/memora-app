@@ -15,9 +15,10 @@ jest.mock('../syncNow', () => ({
 jest.mock('../../../features/assessments/attempts', () => ({ settleAttempts: jest.fn() }));
 
 const mockWithAccess = jest.fn();
+const mockRefreshUser = jest.fn(async () => undefined);
 let mockSessionUser: { id: number } | null = { id: 7 };
 jest.mock('../../../features/auth/session', () => ({
-  useSession: () => ({ user: mockSessionUser, withAccess: mockWithAccess }),
+  useSession: () => ({ user: mockSessionUser, withAccess: mockWithAccess, refreshUser: mockRefreshUser }),
 }));
 
 import { SyncRunner } from '../SyncRunner';
@@ -37,6 +38,7 @@ const outcome = (notices: string[]): SyncOutcome => ({
 
 beforeEach(() => {
   mockUseAutoSync.mockClear();
+  mockRefreshUser.mockClear();
   mockSessionUser = { id: 7 };
 });
 
@@ -68,4 +70,13 @@ it('shows nothing for a sync without notices', async () => {
   await render(<SyncRunner />);
   await act(() => mockFinished?.(outcome([]), 7));
   expect(screen.toJSON()).toBeNull();
+});
+
+it('reads who the person is again after a sync of theirs that reached the server', async () => {
+  await render(<SyncRunner />);
+  await act(() => mockFinished?.({ ...outcome([]), result: 'failed', offline: true, error: 'sin red' }, 7));
+  await act(() => mockFinished?.(outcome([]), 3));
+  expect(mockRefreshUser).not.toHaveBeenCalled();
+  await act(() => mockFinished?.(outcome([]), 7));
+  expect(mockRefreshUser).toHaveBeenCalledTimes(1);
 });

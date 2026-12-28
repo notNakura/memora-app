@@ -134,6 +134,38 @@ describe('a session that ends by itself is told apart from signing out', () => {
   });
 });
 
+describe('who the person is, read again after a sync', () => {
+  const inSection: User = { ...verifiedUser, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
+  const inside = async (api: AuthApi) => {
+    await mount(api, memoryStore('refresh-1'));
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+  };
+
+  it('shows that they were let in, and changes nothing when all is the same or the server does not answer', async () => {
+    const api = fakeApi();
+    await inside(api);
+    const before = ctx.user;
+    await act(() => ctx.refreshUser());
+    (api.me as jest.Mock).mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    await act(() => ctx.refreshUser());
+    expect(ctx.user).toBe(before);
+    (api.me as jest.Mock).mockResolvedValue({ user: inSection });
+    await act(() => ctx.refreshUser());
+    expect(ctx.user?.memberships).toHaveLength(1);
+  });
+
+  it('an answer older than what was just saved is ignored', async () => {
+    let answer: (r: { user: User }) => void = () => undefined;
+    await inside(fakeApi({ me: jest.fn(() => new Promise<{ user: User }>((resolve) => (answer = resolve))) }));
+    let reading: Promise<void> = Promise.resolve();
+    await act(async () => void (reading = ctx.refreshUser()));
+    await act(() => ctx.applyUser({ ...inSection, firstNames: 'Ana María' }));
+    await act(async () => answer({ user: verifiedUser }));
+    await act(() => reading);
+    expect(ctx.user?.firstNames).toBe('Ana María');
+  });
+});
+
 describe('changing the password from Ajustes', () => {
   const other: User = { ...verifiedUser, id: 8, email: 'luis@unerg.edu.ve' };
   /** Ana is inside; `reset` and `login` answer when the test says. */

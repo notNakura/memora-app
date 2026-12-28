@@ -15,7 +15,7 @@ import type { StudentPerformance } from '../../services/api/teacher';
 import { colors, fonts, radius } from '../../theme';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { daysAgoText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
+import { daysAgoText, decimalText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
 
 type Props = {
   client: TeacherClient;
@@ -171,10 +171,10 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                         <Text style={t.onDarkSecondary}>
                           {a.masteryPct === null
                             ? `Intento ${a.attemptNumber}`
-                            : `Intento ${a.attemptNumber} · ${a.masteryPct} % de dominio`}
+                            : `Intento ${a.attemptNumber} · ${percentText(a.masteryPct)} de dominio`}
                         </Text>
                       </View>
-                      {a.grade === null ? null : <Text style={styles.grade}>{String(a.grade)}</Text>}
+                      {a.grade === null ? null : <Text style={styles.grade}>{decimalText(a.grade)}</Text>}
                     </View>
                   </Card3D>
                 ))
