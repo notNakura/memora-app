@@ -84,6 +84,7 @@ export function TeacherDashboardRoute() {
       onOpenSection={(id) => router.push(teacherHrefs.section(id))}
       onNewAssessment={(id) => open(teacherHrefs.newAssessment(id))}
       onReviewDecks={(id) => open(teacherHrefs.endorsements(id))}
+      onReports={() => open('/reports' as Href)}
       visits={visits}
     />
   );

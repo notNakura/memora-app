@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button3D } from '../../components/Button3D';
 import { tapFeedback } from '../../components/feedback';
 import { IconButton3D } from '../../components/IconButton3D';
 import { EnterIcon, PlusIcon } from '../../components/icons';
@@ -67,12 +68,14 @@ type Props = {
   onDeleteDraft: (draftId: string) => void;
   /** What was just saved in the form (19), to show it in Míos. */
   saved?: SavedNotice | null;
+  /** Opens Reportes y tarjetas problemáticas (29). */
+  onReports: () => void;
   /** Opens Unirse a una sección (5); only students have it. */
   onJoinSection?: () => void;
 };
 
 export function DecksScreen(props: Props) {
-  const { role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, onOpenDraft, onDeleteDraft, saved, onJoinSection } = props;
+  const { role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, onOpenDraft, onDeleteDraft, saved, onReports, onJoinSection } = props;
   const [tab, setTab] = useState<DeckTab>('assigned');
   const savedAt = saved?.at;
   useEffect(() => {
@@ -112,6 +115,9 @@ export function DecksScreen(props: Props) {
                         onPress={() => onOpenDeck(deck.deckId)}
                       />
                     ))}
+                    {tab === 'mine' && lists.mine.some((d) => d.isOwn) ? (
+                      <Button3D label="Reportes de mis tarjetas" size="secondary" tone="dark" onPress={onReports} />
+                    ) : null}
                   </View>
                 )
               }

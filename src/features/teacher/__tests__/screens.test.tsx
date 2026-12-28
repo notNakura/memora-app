@@ -11,13 +11,13 @@ jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve
 
 describe('Panel docente (24)', () => {
   const renderDashboard = async (client = fakeClient()) => {
-    const handlers = { onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn() };
+    const handlers = { onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn(), onReports: jest.fn() };
     await renderWithSafeArea(<TeacherDashboardScreen client={client} teacherName="María Hernández" {...handlers} />);
     return { client, ...handlers };
   };
 
   it('shows the subject, the teacher, unit mastery averages and the decks waiting for endorsement', async () => {
-    const { onReviewDecks, onNewAssessment, onOpenSection } = await renderDashboard();
+    const { onReviewDecks, onNewAssessment, onOpenSection, onReports } = await renderDashboard();
     expect(await screen.findByText('Sistemas de Información III')).toBeTruthy();
     expect(screen.getByText('Prof. María Hernández')).toBeTruthy();
     expect(screen.getByText('Unidad 1 · Fundamentos')).toBeTruthy();
@@ -32,6 +32,8 @@ describe('Panel docente (24)', () => {
     expect(onNewAssessment).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('VER SECCIÓN'));
     expect(onOpenSection).toHaveBeenCalledWith(1);
+    await fireEvent.press(screen.getByText('REPORTES Y TARJETAS PROBLEMÁTICAS'));
+    expect(onReports).toHaveBeenCalledTimes(1);
   });
 
   it('switches between the teacher’s sections with tabs', async () => {
