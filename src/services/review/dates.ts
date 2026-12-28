@@ -17,3 +17,8 @@ export function localDay(at: Date): string {
 }
 
 export const startOfLocalDay = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate());
+
+const DAY_MS = 86_400_000;
+/** Calendar days as whole numbers, to count between them: a day is one step even when the clocks change. */
+export const dayNumber = (day: string): number => Math.round(Date.parse(day.slice(0, 10)) / DAY_MS);
+export const dayText = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);

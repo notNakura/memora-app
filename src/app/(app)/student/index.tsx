@@ -1,6 +1,6 @@
-import { TabPlaceholder } from '../../../features/shell/routes';
+import { TodayRoute } from '../../../features/today/routes';
 
-// Placeholder until its flow is built; replace with the real screen.
-export default function StudentIndexTab() {
-  return <TabPlaceholder shell="student" tab="index" />;
+/** Inicio (6): Hoy tab of the student shell. */
+export default function StudentTodayTab() {
+  return <TodayRoute />;
 }

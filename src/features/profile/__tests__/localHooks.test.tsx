@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Pressable, Text } from 'react-native';
+import type { StreakRow } from '../../../services/review/streakRules';
 import type { SyncOutcome } from '../../../services/sync';
 
 // Local database double: answers the queries of the two hooks.
@@ -7,14 +8,14 @@ type FakeDb = {
   lastLog: { occurred_at: string; result: string } | null;
   lastSuccess: { occurred_at: string } | null;
   pending: number;
-  streak: { current_days: number; freezes_available: number } | null;
+  streak: StreakRow | null;
   getFirstAsync: jest.Mock<Promise<unknown>, [string]>;
 };
 const mockDb: FakeDb = {
   lastLog: null as { occurred_at: string; result: string } | null,
   lastSuccess: null as { occurred_at: string } | null,
   pending: 0,
-  streak: null as { current_days: number; freezes_available: number } | null,
+  streak: null as StreakRow | null,
   getFirstAsync: jest.fn(async (sql: string): Promise<unknown> => {
     if (sql.includes('FROM pending_change')) return { n: mockDb.pending };
     if (sql.includes("result = 'success'")) return mockDb.lastSuccess;
@@ -38,6 +39,7 @@ jest.mock('../../../services/sync', () => ({
 }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 7 } }) }));
 
+import { localDay } from '../../../services/review/dates';
 import { useStreakInfo } from '../useStreakInfo';
 import { useSyncStatus } from '../useSyncStatus';
 
@@ -51,7 +53,7 @@ function SyncProbe() {
 }
 
 function StreakProbe() {
-  return <Text>{JSON.stringify(useStreakInfo())}</Text>;
+  return <Text>{JSON.stringify(useStreakInfo().streak)}</Text>;
 }
 
 const outcome = (o: Partial<SyncOutcome>): SyncOutcome => ({
@@ -103,12 +105,16 @@ describe('useSyncStatus (latest sync_log row)', () => {
 });
 
 describe('useStreakInfo (local streak row)', () => {
-  it('is null without a row and reads current_days and freezes_available', async () => {
-    const view = await render(<StreakProbe />);
-    expect(await screen.findByText('null')).toBeTruthy();
-    mockDb.streak = { current_days: 6, freezes_available: 1 };
-    await view.unmount();
+  it('is null without a row, and is read again after a sync', async () => {
     await render(<StreakProbe />);
-    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1 }))).toBeTruthy();
+    expect(await screen.findByText('null')).toBeTruthy();
+    mockDb.streak = {
+      student_id: 7, current_days: 6, best_streak: 9, last_activity_date: localDay(new Date()), freezes_available: 1, last_freeze_date: null,
+    };
+    await act(async () => mockFinished?.(outcome({})));
+    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }))).toBeTruthy();
+    mockDb.streak.last_activity_date = '2026-01-01';
+    await act(async () => mockFinished?.(outcome({})));
+    expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
   });
 });

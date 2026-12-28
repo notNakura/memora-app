@@ -1,5 +1,6 @@
 // Pure helpers of Perfil (21) and Ajustes y cuenta (23).
 import type { MembershipRole, Preferences, User } from '../../services/api/client';
+import type { Streak } from '../../services/review';
 import { ROLE_LABELS } from '../institutions/MyInstitutionsScreen';
 
 /** The app_user column defaults, used while the server does not send a preference. */
@@ -114,15 +115,13 @@ export function syncStatusText(status: SyncStatus): { title: string; detail: str
   };
 }
 
-/** Local `streak` row (built with the review flow), or null before the first review. */
-export type StreakInfo = { currentDays: number; freezesAvailable: number };
-
-export function streakText(streak: StreakInfo | null): { title: string; detail: string } {
+export function streakText(streak: Streak | null): { title: string; detail: string } {
   if (!streak) return { title: 'Racha', detail: 'Disponible cuando empieces a repasar' };
   const days = streak.currentDays === 1 ? '1 día' : `${streak.currentDays} días`;
   const f = streak.freezesAvailable;
   let detail = `${f} congelaciones disponibles para un día sin repasar`;
   if (f === 0) detail = 'Sin congelaciones disponibles';
   if (f === 1) detail = '1 congelación disponible para un día sin repasar';
+  if (streak.tomorrowFrozen) detail = 'Mañana está congelada: ese día no pierdes la racha si no repasas';
   return { title: `Racha de ${days}`, detail };
 }

@@ -1,5 +1,6 @@
 // Writes a pull into the local replica and applies "Suspensión o retiro" (docs/07_sincronizacion.md).
 import type { PullResponse, SyncRow } from '../api/sync';
+import { mergeStreaks, type StreakRow } from '../review/streakRules';
 import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from './database';
 import { institutionOfChange } from './recordChange';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
@@ -88,6 +89,22 @@ async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], sti
   }
 }
 
+/**
+ * The server keeps the streak with the newest day and cannot tell that another phone counted more, so the two are
+ * joined here and the result is queued when it differs from the server's.
+ */
+async function applyStreak(db: SyncDatabase, server: StreakRow) {
+  const local = await db.getFirstAsync<StreakRow>('SELECT * FROM streak WHERE student_id = ?', [server.student_id]);
+  const merged = local ? mergeStreaks(local, server) : server;
+  await upsert(db, 'streak', merged);
+  await db.runAsync("DELETE FROM pending_change WHERE table_name = 'streak' AND record_id = ?", [String(server.student_id)]);
+  if ((Object.keys(merged) as (keyof StreakRow)[]).every((c) => merged[c] === server[c])) return;
+  await db.runAsync("INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES ('streak', ?, 'insert', ?)", [
+    String(server.student_id),
+    JSON.stringify(merged),
+  ]);
+}
+
 type PendingRow = { change_id: number; table_name: string; record_id: string; payload_json: string };
 
 export async function applyPull(
@@ -152,6 +169,10 @@ export async function applyPull(
       if (!PRIMARY_KEYS[table] || (NEVER_ON_PHONE as readonly string[]).includes(table)) continue;
       received += rows.length;
       for (const row of rows) {
+        if (table === 'streak') {
+          await applyStreak(db, row as StreakRow);
+          continue;
+        }
         if (stillPending.has(`${table}|${recordIdOf(table, row)}`)) continue;
         // The removed membership itself is not kept either: nothing of that institution stays on the phone.
         if (removed.has(row.institution_id as number)) continue;
