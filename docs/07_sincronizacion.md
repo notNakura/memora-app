@@ -37,7 +37,8 @@
   usuario, así que lo quitado en otro teléfono también se quita aquí. Si el servidor rechaza un cambio (el mazo dejó de
   ser visible), se descarta, queda lo que diga el servidor y se avisa a la persona.
 - **Reportar un error:** el reporte se guarda en el teléfono y se envía con lo demás. Si el servidor lo rechaza (la tarjeta
-  ya no está o dejó de ser visible), se descarta y se avisa a la persona con el motivo.
+  ya no está o dejó de ser visible), se descarta y se avisa a la persona con el motivo. El aviso cita la tarjeta solo si
+  sigue en el teléfono después de la descarga: antes puede estar el texto que bajó otra cuenta.
 - **Autor de un mazo:** cada `deck` llega con `author_name`, vacío si la persona oculta su nombre; las filas de
   `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una

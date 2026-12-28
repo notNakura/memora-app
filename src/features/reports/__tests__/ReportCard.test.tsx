@@ -27,7 +27,7 @@ const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top:
 const card: ReportableCard = { cardId: 10, front: 'Una clave ____ identifica cada fila.', back: 'primaria', topic: 'SI3 · Unidad 2' };
 
 /** Like the server: a report it already has, by its content and its date, is a duplicate. */
-let server: { online: boolean; loseAnswer: boolean; refuse: string | null; reports: OutgoingChange['payload'][] };
+let server: { online: boolean; loseAnswer: boolean; refuse: string | null; reports: OutgoingChange['payload'][]; pull: SyncApi['pull'] };
 const api: SyncApi = {
   push: async (_token, { changes }) => {
     if (!server.online) throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
@@ -40,7 +40,7 @@ const api: SyncApi = {
     if (server.loseAnswer) throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
     return { results, conflicts: 0 };
   },
-  pull: async () => ({ cursor: 'c', tables: {} }),
+  pull: (...args) => server.pull(...args),
 };
 const sync = () => syncAfterChange({ db: mockFixture.db, api, call: (fn) => fn('tok'), userId: STUDENT, device: 'Web' });
 
@@ -69,7 +69,7 @@ let unregister: () => void;
 beforeEach(async () => {
   mockFixture = await openNodeDb();
   seedTwoInstitutions(mockFixture.raw);
-  server = { online: true, loseAnswer: false, refuse: null, reports: [] };
+  server = { online: true, loseAnswer: false, refuse: null, reports: [], pull: async () => ({ cursor: 'c', tables: {} }) };
   onClose.mockClear();
   unregister = registerSyncRunner(sync);
 });
@@ -117,6 +117,21 @@ it('a rejected report is told with its reason and not sent again', async () => {
   expect(outcome.notices).toEqual(['No se envió tu reporte de «¿Qué es una clave?». Esa tarjeta ya no está en el mazo.']);
   expect(local()).toEqual([]);
   expect((await sync()).sent).toBe(0);
+});
+
+it.each([
+  ['the server no longer gives the card', async () => ({ cursor: 'c', tables: { card: [] } })],
+  ['the download fails', () => Promise.reject(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE))],
+] as [string, SyncApi['pull']][])('a rejected report does not show what another account downloaded: %s', async (_case, pull) => {
+  server.online = false;
+  await open();
+  await choose('La respuesta es incorrecta');
+  await press('Enviar reporte');
+  // The author signs in on this phone: the deck is private now and the card has a new text.
+  mockFixture.raw.exec("UPDATE card SET front = 'Texto privado nuevo' WHERE card_id = 10");
+  Object.assign(server, { online: true, refuse: 'Ese mazo ya no está disponible para ti.', pull });
+  expect((await sync()).notices).toEqual(['No se envió tu reporte de una tarjeta. Ese mazo ya no está disponible para ti.']);
+  expect(local()).toEqual([]);
 });
 
 it('asks for the reason, and closing without sending keeps what was written', async () => {
