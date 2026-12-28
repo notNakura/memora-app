@@ -33,9 +33,10 @@ it('tells apart what is pending, in progress, presented and closed, the most urg
   expect(list.map((a) => [a.assessmentId, a.phase])).toEqual([
     [6, 'in_progress'], [4, 'open'], [2, 'open'], [3, 'upcoming'], [5, 'presented'], [1, 'closed'],
   ]);
-  expect(phaseText(list[2], now)).toBe('Pendiente · cierra en 3 días');
-  expect(phaseText(list[3], now)).toBe('Pendiente · abre en 2 días · cierra en 3 días');
-  expect(phaseText(list[4], now)).toBe('Presentada el 19 dic · cierra en 3 días');
+  const closes = `cierra en 3 días, el 23 dic a las ${hourText(new Date('2026-12-23T22:00:00Z'))}`;
+  expect(phaseText(list[2], now)).toBe(`Pendiente · ${closes}`);
+  expect(phaseText(list[3], now)).toBe(`Pendiente · abre en 2 días, el 22 dic a las ${hourText(new Date('2026-12-22T12:00:00Z'))} · ${closes}`);
+  expect(phaseText(list[4], now)).toBe(`Presentada el 19 dic · ${closes}`);
   expect(phaseText(list[5], now)).toBe('Sin presentar · cerró el 10 dic');
 });
 
@@ -80,5 +81,5 @@ it('counts the question of an inactive card, which stays out of the queue and of
 });
 
 it('writes the hour with a. m. and p. m.', () => {
-  expect([0, 9, 12, 18].map((h) => hourText(new Date(2026, 11, 20, h, 5)))).toEqual(['12:05 a. m.', '9:05 a. m.', '12:05 p. m.', '6:05 p. m.']);
+  expect([0, 9, 12, 18].map((h) => hourText(new Date(2026, 11, 20, h, 5)).replaceAll('\u00a0', ' '))).toEqual(['12:05 a. m.', '9:05 a. m.', '12:05 p. m.', '6:05 p. m.']);
 });

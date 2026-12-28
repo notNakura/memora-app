@@ -11,7 +11,7 @@ import { useOpenOnce } from '../decks/routes';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
 import { useInstitutionData } from '../shell/useInstitutionData';
-import { readAssessments, withRetakes } from './assessmentList';
+import { nextChange, readAssessments, withRetakes } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
 import { settleAttempts, startAttempt } from './attempts';
 import { readResults } from './attemptResults';
@@ -51,6 +51,12 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
     [userId, institutionId],
   );
   const { state, retry, reload } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus evaluaciones. Intenta de nuevo.' });
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    const { assessments, at } = state.data;
+    const timer = setTimeout(() => void reload(), Math.max(0, nextChange(assessments, at).getTime() - Date.now()));
+    return () => clearTimeout(timer);
+  }, [state, reload]);
 
   const start = async (assessmentId: number) => {
     try {
@@ -140,11 +146,18 @@ function Reinforcement({ userId, institutionId, attemptId }: AttemptProps) {
       lastDay ??= sessionDay(current);
       return current.pending.filter((card) => card.day <= lastDay!).map((card) => card.cardId);
     };
-    return { source: 'reinforcement' as const, load, read };
+    const startToday = () => {
+      lastDay = null;
+    };
+    return { source: 'reinforcement' as const, load, read, startToday };
   }, [db, userId, institutionId, attemptId]);
   const session = useReviewSession(db, userId, plan);
   // Every answer is already on the phone; leaving sends them without waiting for the next automatic sync.
   useEffect(() => () => void requestSync(), []);
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
-  return <ReviewScreen session={session} onExit={exit} end={<PlanEnd read={plan.read} onExit={exit} />} />;
+  const goOn = () => {
+    plan.startToday();
+    void session.retry();
+  };
+  return <ReviewScreen session={session} onExit={exit} end={<PlanEnd read={plan.read} onContinue={goOn} onExit={exit} />} />;
 }

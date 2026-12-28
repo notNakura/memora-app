@@ -2,6 +2,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import type { PushRequest } from '../../../services/api/sync';
+import { syncNow } from '../../../services/sync';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { addAssessment, seedSection } from '../__fixtures__/assessments';
 
@@ -127,6 +129,67 @@ it('shows its progress in Evaluar and, when it is complete, the second attempt',
   await press('Empezar Unidad 2');
   expect(mockRouter.push).toHaveBeenCalledTimes(1);
   expect(node.all("SELECT attempt_number FROM attempt WHERE attempt_id <> 'mine'")).toEqual([{ attempt_number: 2 }]);
+});
+
+/** The review of the only card of today, and the end of the session. */
+const finishToday = async () => {
+  await press('Ver respuesta');
+  await press(/^Fácil/);
+};
+
+it('the end follows what a sync brings, without leaving the screen', async () => {
+  await show(<ReinforcementRoute />);
+  await finishToday();
+  expect(screen.getByRole('header', { name: '¡Refuerzo de hoy completo!' })).toBeTruthy();
+  // The other cards were reviewed on another phone.
+  const tables = {
+    attempt: [{ attempt_id: 'mine', assessment_id: 1, student_id: 3, attempt_number: 1, started_at: '2026-12-20T14:00:00', finished_at: '2026-12-20T14:10:00', mastery_pct: 0, grade: null }],
+    reinforcement_plan: [{ plan_id: 1, attempt_id: 'mine', days: 3, is_completed: false }],
+    plan_card: [10, 11, 12].map((card_id, i) => ({ plan_id: 1, card_id, day: i + 1, is_completed: card_id > 10 })),
+  };
+  const api = {
+    push: async (_token: string, body: PushRequest) => ({ results: body.changes.map((c) => ({ id: c.id, status: 'applied' as const })), conflicts: 0 }),
+    pull: async () => ({ cursor: 'c', tables }),
+  };
+  await act(async () => void (await syncNow({ db: node.db, api, call: (fn) => fn('t'), userId: 3, device: 'x' })));
+  await settle();
+  expect(screen.getByRole('header', { name: '¡Plan de refuerzo completo!' })).toBeTruthy();
+  expect(screen.getByText('Ya puedes presentar Unidad 2 otra vez desde Evaluar.')).toBeTruthy();
+});
+
+it('when the session crosses midnight, the end lets the person go on with the cards of the new day', async () => {
+  jest.setSystemTime(new Date(2026, 11, 20, 23, 59, 50));
+  node.raw.exec(`UPDATE attempt SET started_at = '${new Date(2026, 11, 20, 22).toISOString()}', finished_at = '${new Date(2026, 11, 20, 22, 10).toISOString()}'`);
+  await show(<ReinforcementRoute />);
+  await press('Ver respuesta');
+  await wait(15_000);
+  await press(/^Fácil/);
+  expect(screen.getByRole('header', { name: 'Te quedan tarjetas por hoy' })).toBeTruthy();
+  await press('Seguir con las de hoy');
+  expect(screen.getByText('Pregunta 11')).toBeTruthy();
+  await finishToday();
+  expect(screen.getByRole('header', { name: '¡Refuerzo de hoy completo!' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Seguir con las de hoy' })).toBeNull();
+  expect(node.all('SELECT card_id FROM review_log ORDER BY rowid')).toEqual([{ card_id: 10 }, { card_id: 11 }]);
+});
+
+it('Evaluar changes by itself when an assessment opens and closes', async () => {
+  node.raw.exec("DELETE FROM answer; DELETE FROM attempt; UPDATE assessment SET opens_at = '2026-12-20T15:10:00', closes_at = '2026-12-20T15:30:00'");
+  await show(<AssessRoute />);
+  expect(screen.queryByRole('button', { name: 'Empezar Unidad 2' })).toBeNull();
+  await wait(10 * 60_000);
+  await settle();
+  expect(screen.getByRole('button', { name: 'Empezar Unidad 2' })).toBeTruthy();
+  await wait(20 * 60_000);
+  await settle();
+  expect(screen.getByText(/^Sin presentar · cerró hoy/)).toBeTruthy();
+});
+
+it('a suspended institution does not offer the second attempt', async () => {
+  node.raw.exec("UPDATE assessment SET creates_plan = 0; UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await show(<AttemptRoute />);
+  expect(screen.queryByText(/presentarla otra vez/)).toBeNull();
+  expect(screen.getByText(/^Esta institución está suspendida/)).toBeTruthy();
 });
 
 it('a suspended institution shows the plan but does not start it', async () => {

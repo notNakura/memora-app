@@ -130,6 +130,13 @@ function byUrgency(a: AssessmentSummary, b: AssessmentSummary): number {
   return time(a.closesAt, Infinity) - time(b.closesAt, Infinity) || a.assessmentId - b.assessmentId;
 }
 
+/** When Evaluar has something else to say: the next opening or closing or, before them, the next day. */
+export function nextChange(assessments: AssessmentSummary[], now: Date): Date {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const moments = assessments.flatMap((a) => [a.opensAt, a.closesAt]).filter((m) => m !== null && m > now) as Date[];
+  return new Date(Math.min(tomorrow.getTime(), ...moments.map((m) => m.getTime())));
+}
+
 type Input = { userId: number; institutionId: number; now: Date };
 
 /** Assessments of the person's sections in one institution. Waits for a pull that is being written. */
