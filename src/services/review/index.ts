@@ -2,3 +2,5 @@
 export { recordReview, previewRatings, explainCard } from './reviews';
 export type { CardExplanation, RatingPreview, RecordedReview, RecordReviewInput, ReviewSource } from './reviews';
 export type { CardMemory, CardStatus, Rating } from './fsrs';
+export { getDailyQueue } from './dailyQueue';
+export type { DailyQueue, QueueCard } from './dailyQueue';
