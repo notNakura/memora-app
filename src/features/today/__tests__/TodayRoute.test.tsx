@@ -79,9 +79,10 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
   expect(mockRouter.push).toHaveBeenCalledTimes(2);
 });
 
-it('lists the decks of the active institution and opens all of them', async () => {
+it('lists the decks of the active institution and opens one or all of them', async () => {
   await open();
-  expect(await screen.findByLabelText('Modelo ER. Dominio: sin datos todavía')).toBeTruthy();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Modelo ER. Dominio: sin datos todavía' }));
+  expect(mockRouter.push.mock.calls).toEqual([['/deck/1']]);
   expect(screen.queryByText('Verbos')).toBeNull();
   await fireEvent.press(screen.getByRole('link', { name: 'Ver todos' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith('/student/decks');

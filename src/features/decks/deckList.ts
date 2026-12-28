@@ -112,14 +112,17 @@ const byExamThenName = (a: DeckSummary, b: DeckSummary) =>
     ? a.name.localeCompare(b.name, 'es')
     : (a.daysToExam ?? Infinity) - (b.daysToExam ?? Infinity);
 
-/** Decks of the person in one institution: assigned to their sections, and created or added by them. */
+/**
+ * Decks of the person in one institution: assigned to their sections, and created or added by them.
+ * `withLockedUnits: false` leaves lockedUnits empty: finding them builds the whole daily queue.
+ */
 export async function readDeckLists(
   db: SyncDatabase,
-  { userId, institutionId, role, today = new Date() }: Scope,
+  { userId, institutionId, role, today = new Date(), withLockedUnits = true }: Scope & { withLockedUnits?: boolean },
 ): Promise<DeckLists> {
   const day = localDay(today);
   const rows = await db.getAllAsync<DeckRow>(decksSql(role, 'is_assigned OR is_mine'), [userId, institutionId, day]);
-  const locked = role === 'student' ? await readLockedUnits(db, userId, today) : new Map<number, LockedUnit[]>();
+  const locked = role === 'student' && withLockedUnits ? await readLockedUnits(db, userId, today) : new Map<number, LockedUnit[]>();
   const pick = (belongs: (row: DeckRow) => number) =>
     rows
       .filter((row) => belongs(row))

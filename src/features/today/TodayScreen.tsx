@@ -2,10 +2,11 @@
 // Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio, avisos and progreso are not
 // here yet: each one comes with its own Issue.
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { tapFeedback } from '../../components/feedback';
 import { PlayIcon, TodayIcon } from '../../components/icons';
 import { Memo, type MemoPose } from '../../components/Memo';
 import { Surface3D } from '../../components/Surface3D';
@@ -13,12 +14,11 @@ import { TextLink } from '../../components/TextLink';
 import type { User } from '../../services/api/client';
 import { forSex } from '../../services/genderedText';
 import { colors, depth, fonts, radius, sizes, spacing, typography } from '../../theme';
-import type { DeckSummary } from '../decks/deckList';
 import { plural } from '../review/reviewTexts';
 import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
 import { LoadGate, type Loaded } from '../teacher/parts';
 import { percentLabel, percentText } from '../teacher/texts';
-import type { TodayData } from './todayData';
+import type { TodayData, TodayDeck } from './todayData';
 import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
 type Props = {
@@ -28,10 +28,11 @@ type Props = {
   onRetry: () => void;
   onStart: () => void;
   onJoinSection: () => void;
+  onOpenDeck: (deckId: number) => void;
   onOpenDecks: () => void;
 };
 
-export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDecks }: Props) {
+export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -57,7 +58,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
                     <ReviewCard review={review} onStart={onStart} />
                   )}
                 </View>
-                {decks.length ? <Decks decks={decks} onOpenAll={onOpenDecks} /> : null}
+                {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
               </>
             )}
           </LoadGate>
@@ -132,7 +133,7 @@ function Message({ title, text, children }: { title: string; text: string; child
   );
 }
 
-function Decks({ decks, onOpenAll }: { decks: DeckSummary[]; onOpenAll: () => void }) {
+function Decks({ decks, onOpen, onOpenAll }: { decks: TodayDeck[]; onOpen: (deckId: number) => void; onOpenAll: () => void }) {
   // Wider with a larger system letter, so words are not cut in the middle.
   const width = 164 * Math.min(1.8, Math.max(1, useWindowDimensions().fontScale));
   return (
@@ -145,28 +146,36 @@ function Decks({ decks, onOpenAll }: { decks: DeckSummary[]; onOpenAll: () => vo
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.deckScroll} contentContainerStyle={styles.deckRow}>
         {decks.map((deck) => (
-          <DeckTile key={deck.deckId} deck={deck} width={width} />
+          <DeckTile key={deck.deckId} deck={deck} width={width} onPress={() => onOpen(deck.deckId)} />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function DeckTile({ deck: { name, daysToExam, mastery }, width }: { deck: DeckSummary; width: number }) {
+function DeckTile({ deck: { name, daysToExam, mastery }, width, onPress }: { deck: TodayDeck; width: number; onPress: () => void }) {
   const exam = daysToExam === null ? null : `Examen ${inDays(daysToExam)}`;
   return (
-    <View accessible accessibilityLabel={[name, ...(exam ? [exam] : []), `Dominio: ${percentLabel(mastery)}`].join('. ')} style={{ width }}>
-      <Surface3D tone="dark" depth={depth.button} radius={radius.card} style={styles.tile} faceStyle={styles.tileFace}>
-        {exam ? <Text style={styles.tileExam}>{exam}</Text> : null}
-        <Text style={styles.tileName}>{name}</Text>
-        <View style={styles.tileProgress}>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${mastery ?? 0}%` }]} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[name, ...(exam ? [exam] : []), `Dominio: ${percentLabel(mastery)}`].join('. ')}
+      onPressIn={tapFeedback}
+      onPress={onPress}
+      style={{ width }}
+    >
+      {({ pressed }) => (
+        <Surface3D tone="dark" depth={depth.button} radius={radius.card} pressed={pressed} style={styles.tile} faceStyle={styles.tileFace}>
+          {exam ? <Text style={styles.tileExam}>{exam}</Text> : null}
+          <Text style={styles.tileName}>{name}</Text>
+          <View style={styles.tileProgress}>
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${mastery ?? 0}%` }]} />
+            </View>
+            <Text style={styles.percent}>{percentText(mastery)}</Text>
           </View>
-          <Text style={styles.percent}>{percentText(mastery)}</Text>
-        </View>
-      </Surface3D>
-    </View>
+        </Surface3D>
+      )}
+    </Pressable>
   );
 }
 

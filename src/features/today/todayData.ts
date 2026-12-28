@@ -8,6 +8,9 @@ import { type DaySummary, loadDaySummary } from '../review/sessionData';
 const DIFFICULT_FROM = 6;
 const DECKS_SHOWN = 6;
 
+/** Without the locked units, which are not read here. */
+export type TodayDeck = Omit<DeckSummary, 'lockedUnits'>;
+
 export type TodayData = {
   streakDays: number;
   /** The same cards the session goes through, from every institution of the person (RF-59). */
@@ -24,7 +27,7 @@ export type TodayData = {
   /** Nearest exam among the decks of every institution. */
   exam: { subjectName: string; days: number } | null;
   /** Decks of the active institution, the ones Mazos (17) lists. */
-  decks: DeckSummary[];
+  decks: TodayDeck[];
   /** No deck to study in any institution. */
   hasNoDecks: boolean;
 };
@@ -45,12 +48,12 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
   const average = await db.getFirstAsync<{ ms: number | null }>('SELECT AVG(avg_response_ms) AS ms FROM card_state WHERE student_id = ?', [userId]);
   const streak = await getStreak(db, userId, now);
 
-  const byInstitution = new Map<number, DeckSummary[]>();
+  const byInstitution = new Map<number, TodayDeck[]>();
   for (const institutionId of institutionIds) {
-    const { assigned, mine } = await readDeckLists(db, { userId, institutionId, role: 'student', today: now });
+    const { assigned, mine } = await readDeckLists(db, { userId, institutionId, role: 'student', today: now, withLockedUnits: false });
     byInstitution.set(institutionId, [...new Map([...assigned, ...mine].map((deck) => [deck.deckId, deck])).values()]);
   }
-  const nearestExamFirst = (a: DeckSummary, b: DeckSummary) => (a.daysToExam ?? 1e6) - (b.daysToExam ?? 1e6);
+  const nearestExamFirst = (a: TodayDeck, b: TodayDeck) => (a.daysToExam ?? 1e6) - (b.daysToExam ?? 1e6);
   const all = [...byInstitution.values()].flat().sort(nearestExamFirst);
 
   const difficult = cards.filter((card) => card.memory.status !== 'new' && isDifficult(card)).length;

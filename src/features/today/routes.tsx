@@ -46,6 +46,7 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
       onRetry={retry}
       onStart={() => open(REVIEW)}
       onJoinSection={() => open(JOIN_SECTION)}
+      onOpenDeck={(deckId) => open(`/deck/${deckId}` as Href)}
       onOpenDecks={() => router.navigate(DECKS)}
     />
   );
