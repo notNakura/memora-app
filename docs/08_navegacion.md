@@ -34,8 +34,22 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
-- **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link` (por ejemplo, una solicitud de ingreso
-  abre Solicitudes de ingreso (27)).
+- **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma `pantalla?dato=valor`:
+
+  | `link` | Abre | Lo usan |
+  |---|---|---|
+  | `evaluar?evaluacion=ID` | Evaluar (12) | `new_assessment`, `assessment_closing` |
+  | `resultados?intento=ID` | Resultados (14) de ese intento | `grade_published` |
+  | `mazos?mazo=ID` | Detalle del mazo (18) | `endorsement_update`, `report_update` a quien reportó |
+  | `solicitudes?seccion=ID` | Solicitudes de ingreso (27) | `join_request` al profesor |
+  | `usuarios?institucion=ID`, `moderacion?institucion=ID` | Usuarios (36), Moderación (37) | `join_request` y `report_update` al administrador |
+  | `inicio?institucion=ID` | Inicio (6) | `membership_update` |
+  | `instituciones` | Mis instituciones (22) | `membership_update` |
+  | `reportes?tarjeta=ID` | Reportes (29), cuando exista; por ahora se explica | `leech_alert`, `report_update` al autor |
+
+  Sin `link`, el aviso solo se marca como leído. El teléfono deduce la institución del destino y la activa si hace falta.
+  Los avisos antiguos sin `seccion` o `institucion` se resuelven por el nombre que trae el texto. Si el destino ya no
+  existe o la persona perdió el acceso, se explica debajo del aviso.
 - **Sin conexión:** todo lo del estudiante funciona salvo el registro, unirse a una sección o institución, publicar
   mazos y descargar mazos nuevos.
 
