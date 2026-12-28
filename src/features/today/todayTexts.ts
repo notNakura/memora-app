@@ -1,0 +1,44 @@
+import type { DaySummary } from '../review/sessionData';
+import { plural, tomorrowText } from '../review/reviewTexts';
+import type { TodayData } from './todayData';
+
+/** "Buenas tardes, Luis" */
+export function greeting(now: Date, firstNames: string | null): string {
+  const hour = now.getHours();
+  const hello = hour >= 5 && hour < 12 ? 'Buenos días' : hour >= 12 && hour < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const name = firstNames?.trim().split(/\s+/)[0];
+  return name ? `${hello}, ${name}` : hello;
+}
+
+export const inDays = (days: number) => (days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`);
+
+export const streakLabel = (days: number) => plural(days, 'día', 'días');
+
+/** "8 nuevas · 5 difíciles · 12 de repaso · unos 12 min", without the parts that are zero. */
+export function compositionText({ fresh, difficult, known, minutes }: TodayData['review']): string {
+  return [
+    ...(fresh ? [plural(fresh, 'nueva', 'nuevas')] : []),
+    ...(difficult ? [plural(difficult, 'difícil', 'difíciles')] : []),
+    ...(known ? [`${known} de repaso`] : []),
+    ...(minutes === null ? [] : [minutes === 1 ? 'cerca de 1 min' : `unos ${minutes} min`]),
+  ].join(' · ');
+}
+
+export const DONE_TITLE = {
+  female: '¡Estás lista por hoy!',
+  male: '¡Estás listo por hoy!',
+  neutral: '¡Es todo por hoy!',
+};
+export const WELCOME_TITLE = {
+  female: '¡Bienvenida!',
+  male: '¡Bienvenido!',
+  neutral: '¡Te damos la bienvenida!',
+};
+
+export function doneText({ reviewed, tomorrow }: DaySummary): string {
+  const done = reviewed ? `Hoy repasaste ${plural(reviewed, 'tarjeta', 'tarjetas')}.` : 'No tienes tarjetas por repasar.';
+  return `${done} ${tomorrow ? `${tomorrowText(tomorrow)} Vuelve entonces.` : 'Cuando a una le toque repaso, aparecerá aquí.'}`;
+}
+
+export const NO_DECKS =
+  'Para empezar a repasar necesitas un mazo. Únete a tu sección con el código que te dieron y aquí verás los mazos que asignen.';

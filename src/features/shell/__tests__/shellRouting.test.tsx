@@ -171,7 +171,7 @@ describe('role shells (boot routing, tab bars)', () => {
     expect(router.getPathname()).toBe('/student');
     expect(tabLabels()).toEqual(['Hoy', 'Mazos', 'Evaluar', 'Perfil']);
     expect(screen.getByRole('tab', { name: 'Hoy' })).toBeSelected();
-    expect(screen.getByText('Inicio del estudiante (6) aún no está disponible.')).toBeTruthy();
+    expect(await screen.findByText('¡Te damos la bienvenida!')).toBeTruthy();
   });
 
   it('Institución activa con rol de profesor | Panel docente (24)', async () => {
@@ -239,7 +239,7 @@ describe('role shells (boot routing, tab bars)', () => {
   it('a shell that is not the active one sends the person back to the right shell', async () => {
     const router = await boot([membership('student')]);
     await act(async () => appRouter.push('/admin' as Href));
-    await screen.findByText('Inicio del estudiante (6) aún no está disponible.');
+    await screen.findByText('¡Te damos la bienvenida!');
     expect(router.getPathname()).toBe('/student');
   });
 });
@@ -278,7 +278,7 @@ describe('Perfil and switching view from Mis instituciones', () => {
     await press(screen.getByRole('button', { name: 'Mis instituciones' }));
     await press(screen.getByRole('radio', { name: /Curso de Inglés/ }));
 
-    await screen.findByText('Inicio del estudiante (6) aún no está disponible.');
+    await screen.findByText('¡Te damos la bienvenida!');
     expect(router.getPathname()).toBe('/student');
     expect(active.value).toBe(2);
     expect(active.role).toBeNull();
