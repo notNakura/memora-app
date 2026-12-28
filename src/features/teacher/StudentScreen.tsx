@@ -89,7 +89,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
     setInfo(null);
     try {
       await client.removeStudent(sectionId, studentId);
-      // Still busy: nothing can be done to a student who is out while the screen closes.
+      // Still busy while the screen closes: the student is already out.
       leave(onRemoved);
     } catch (err) {
       setError(errorMessage(err));
