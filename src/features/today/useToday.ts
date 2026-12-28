@@ -1,6 +1,8 @@
 // Inicio (6), read from the local database (see useInstitutionData).
 import { useCallback } from 'react';
 import type { SyncDatabase } from '../../services/sync/database';
+import { readOffer } from '../challenge/challenge';
+import { readTimeScale } from '../challenge/useChallenge';
 import { useInstitutionData } from '../shell/useInstitutionData';
 import { loadToday } from './todayData';
 
@@ -8,7 +10,12 @@ import { loadToday } from './todayData';
 export function useToday(userId: number, institutionIds: number[], activeInstitutionId: number) {
   const ids = institutionIds.join(',');
   const read = useCallback(
-    (db: SyncDatabase, now: Date) => loadToday(db, { userId, institutionIds: ids.split(',').map(Number), activeInstitutionId, now }),
+    async (db: SyncDatabase, now: Date) => {
+      const today = await loadToday(db, { userId, institutionIds: ids.split(',').map(Number), activeInstitutionId, now });
+      // Without it, Hoy still works.
+      const challenge = await readOffer(db, { studentId: userId, now, timeScale: await readTimeScale() }).catch(() => null);
+      return { ...today, challenge };
+    },
     [userId, ids, activeInstitutionId],
   );
   return useInstitutionData({ userId, institutionId: activeInstitutionId, read, notRead: 'No pudimos leer tu repaso de hoy. Intenta de nuevo.' });
