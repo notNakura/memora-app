@@ -49,7 +49,8 @@ export type Loaded<T> =
 
 /**
  * Loads once and on reload(); keeps only the answer of the latest load. It also loads again when `visits` changes (the
- * person is back on the screen): if that one fails, what was shown stays and `outdated` says why it may be old.
+ * person is back on the screen) and on refresh(): if one of those fails, what was shown stays and `outdated` says why it
+ * may be old.
  */
 export function useLoad<T>(load: () => Promise<T>, visits = 0) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
@@ -72,8 +73,9 @@ export function useLoad<T>(load: () => Promise<T>, visits = 0) {
     }
   }, []);
   const reload = useCallback(() => run(false), [run]);
+  const refresh = useCallback(() => run(true), [run]);
   useEffect(() => void run(visits > 0), [run, visits]);
-  return { state, outdated, reload, setData: (data: T) => setState({ status: 'ready', data }) };
+  return { state, outdated, reload, refresh, setData: (data: T) => setState({ status: 'ready', data }) };
 }
 
 /** Loading spinner or the error with "Reintentar"; renders children only when the data is ready. */

@@ -196,9 +196,9 @@ type ReviewProps = { client: AssessmentsClient; id: number; notice: string | nul
 function LoadedReview({ client, id, notice }: ReviewProps) {
   const goBack = useGoBack();
   // Back from changing its settings, what was shown is old.
-  const { state, outdated, reload, setData } = useLoad(() => client.detail(id), useVisits());
+  const { state, outdated, reload, refresh, setData } = useLoad(() => client.detail(id), useVisits());
   if (state.status === 'ready') {
-    return <ReviewForm client={client} id={id} notice={notice} assessment={state.data} onChange={setData} outdated={outdated} onReload={reload} />;
+    return <ReviewForm client={client} id={id} notice={notice} assessment={state.data} onChange={setData} outdated={outdated} onRefresh={refresh} />;
   }
   return (
     <TeacherFrame title="Revisar preguntas" onBack={goBack}>
@@ -209,9 +209,9 @@ function LoadedReview({ client, id, notice }: ReviewProps) {
   );
 }
 
-type LoadedProps = ReviewProps & { assessment: Assessment; onChange: (assessment: Assessment) => void; outdated: string | null; onReload: () => void };
+type LoadedProps = ReviewProps & { assessment: Assessment; onChange: (assessment: Assessment) => void; outdated: string | null; onRefresh: () => void };
 
-function ReviewForm({ client, id, notice, assessment, onChange, outdated, onReload }: LoadedProps) {
+function ReviewForm({ client, id, notice, assessment, onChange, outdated, onRefresh }: LoadedProps) {
   const router = useRouter();
   const open = useOpenOnce();
   const goBack = useGoBack();
@@ -226,7 +226,7 @@ function ReviewForm({ client, id, notice, assessment, onChange, outdated, onRelo
         assessment={assessment}
         review={review}
         outdated={outdated}
-        onReload={onReload}
+        onRefresh={onRefresh}
         loadCards={() => client.availableCards(id)}
         onBack={goBack}
         onSettings={() => open(editHref(id))}

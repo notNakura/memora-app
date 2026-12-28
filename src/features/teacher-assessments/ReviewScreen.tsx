@@ -23,7 +23,8 @@ type Props = {
   review: Review;
   /** Why what is shown may be old, when it could not be loaded again. */
   outdated: string | null;
-  onReload: () => void;
+  /** What is being written has to survive it, also when it fails. */
+  onRefresh: () => void;
   loadCards: () => Promise<AvailableCard[]>;
   onBack: () => void;
   onSettings: () => void;
@@ -48,7 +49,7 @@ const nextWeek = () => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59);
 };
 
-export function ReviewScreen({ assessment, review, outdated, onReload, loadCards, onBack, onSettings, onKeepDraft }: Props) {
+export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCards, onBack, onSettings, onKeepDraft }: Props) {
   const { phase, title, questions, closesAt, submittedCount, studentCount } = assessment;
   const { pending, message, busy } = review;
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -106,7 +107,7 @@ export function ReviewScreen({ assessment, review, outdated, onReload, loadCards
             {outdated ? (
               <>
                 <Notice tone="error" message={`No pudimos actualizar la evaluación: puede que falten tus últimos cambios. ${outdated}`} />
-                <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onReload} />
+                <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onRefresh} />
               </>
             ) : null}
             {pending?.kind === 'order' ? (
@@ -146,7 +147,10 @@ export function ReviewScreen({ assessment, review, outdated, onReload, loadCards
       <View style={[styles.column, styles.footer]}>
         {asking === null && message ? <Notice tone={message.tone} message={message.text} /> : null}
         {pending?.kind === 'order' ? (
-          <Button3D label={busy ? 'Guardando…' : 'Guardar orden'} tone="amber" disabled={busy} onPress={() => void review.flush()} />
+          <>
+            <Button3D label="Cancelar" size="secondary" tone="dark" disabled={busy} onPress={review.cancelMoving} />
+            <Button3D label={busy ? 'Guardando…' : 'Guardar orden'} tone="amber" disabled={busy} onPress={() => void review.flush()} />
+          </>
         ) : phase === 'draft' ? (
           <>
             <Button3D label="Guardar borrador" size="secondary" tone="dark" disabled={busy} onPress={onKeepDraft} />
@@ -192,7 +196,9 @@ export function ReviewScreen({ assessment, review, outdated, onReload, loadCards
         <Button3D label={busy ? 'Cerrando…' : 'Cerrar ahora'} size="secondary" tone="dark" disabled={busy} onPress={() => void confirm(review.close)} />
       </Sheet>
       <Sheet visible={asking === 'reopen'} title="Reabrir la evaluación" onClose={() => ask(null)}>
-        <Text style={typography.body}>Tus estudiantes podrán presentarla hasta la nueva fecha de cierre.</Text>
+        <Text style={typography.body}>
+          Se abre de inmediato, aunque la hayas cerrado antes de su hora de apertura. Tus estudiantes podrán presentarla hasta la nueva fecha de cierre.
+        </Text>
         <DateTimeField label="Nuevo cierre" value={newClose} onChange={setNewClose} empty="Elegir" start={nextWeek()} disabled={busy} />
         {problem}
         <Button3D

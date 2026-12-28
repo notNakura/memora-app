@@ -4,7 +4,7 @@ import { ApiError } from '../../services/api/client';
 import type { Assessment } from '../../services/api/teacherAssessments';
 import { requestSync } from '../../services/sync';
 import { errorMessage } from '../teacher/texts';
-import type { AssessmentsClient } from './client';
+import { type AssessmentsClient, isUncertain } from './client';
 
 /** Not saved yet: the wording of a question, or the order while one is being moved. */
 export type Pending = { kind: 'prompt'; questionId: number; text: string } | { kind: 'order'; questionId: number; order: number[] };
@@ -84,6 +84,17 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
     setPending(null);
     return true;
   };
+  const hasCards = (now: Assessment, cardIds: number[]) => cardIds.every((cardId) => now.questions.some((q) => q.cardId === cardId));
+  /** After a lost answer it looks whether they were added: their cards would leave the sheet without showing up here. */
+  const addCards = async (cardIds: number[]): Promise<Assessment> => {
+    try {
+      return await client.addQuestions(id, cardIds);
+    } catch (err) {
+      const now = isUncertain(err) ? await client.detail(id).catch(() => null) : null;
+      if (now && hasCards(now, cardIds)) return now;
+      throw err;
+    }
+  };
   const after = async (work: () => Promise<boolean>) => (await flush()) && work();
 
   return {
@@ -105,6 +116,11 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
       setPending({ kind: 'order', questionId, order: idsOf(assessment) });
       return true;
     }),
+    cancelMoving: () => {
+      if (working.current) return;
+      setPending(null);
+      setMessage(null);
+    },
     place: (index: number) => {
       if (!working.current && pending?.kind === 'order') setPending({ ...pending, order: moveTo(pending.order, pending.questionId, index) });
     },
@@ -122,9 +138,9 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
     add: (cardIds: number[]) =>
       after(() =>
         run(
-          () => client.addQuestions(id, cardIds),
+          () => addCards(cardIds),
           cardIds.length === 1 ? 'Agregaste una pregunta al final.' : `Agregaste ${cardIds.length} preguntas al final.`,
-          (now) => cardIds.every((cardId) => now.questions.some((q) => q.cardId === cardId)),
+          (now) => hasCards(now, cardIds),
         ),
       ),
     publish: () =>

@@ -9,6 +9,8 @@ jest.setTimeout(20_000);
 
 let mockParams: Record<string, string>;
 let mockUnsaved: boolean;
+/** What going to another screen and returning does. */
+let mockComeBack: (() => void)[];
 const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() };
 const mockSession = {
   user: { id: 2, memberships: [{ institutionId: 1, role: 'teacher', status: 'active' }] },
@@ -22,12 +24,21 @@ jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
-  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual('react').useEffect(() => {
+      const leave = effect();
+      mockComeBack.push(() => {
+        leave?.();
+        effect();
+      });
+      return leave;
+    }, [effect]),
   useNavigation: () => ({ dispatch: jest.fn() }),
   usePreventRemove: (prevent: boolean) => {
     mockUnsaved = prevent;
   },
 }));
+jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../services/sync', () => ({ requestSync: async () => undefined }));
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
@@ -67,6 +78,7 @@ const show = async (loaded: Assessment, params: Record<string, string> = {}) => 
   await settle();
 };
 beforeEach(() => {
+  mockComeBack = [];
   jest.restoreAllMocks();
   jest.clearAllMocks();
 });
@@ -93,6 +105,24 @@ it('rewrites a question seeing the original, and keeps the text when it cannot b
   expect(mockUnsaved).toBe(false);
 });
 
+it('keeps what is being written when «Actualizar» fails, and after it works', async () => {
+  await show(assessment());
+  await press('Pregunta 1. Uno');
+  await settle(() => fireEvent.changeText(screen.getByLabelText('Enunciado de la pregunta 1'), 'A medias'));
+  detail.mockRejectedValue(offline());
+  await settle(() => mockComeBack.forEach((visit) => visit()));
+  expect(screen.getByText(/^No pudimos actualizar la evaluación/)).toBeTruthy();
+  await press('Actualizar');
+  expect(detail).toHaveBeenCalledTimes(3);
+  expect(screen.getByLabelText('Enunciado de la pregunta 1').props.value).toBe('A medias');
+  expect(screen.getByText(/^No pudimos actualizar la evaluación/)).toBeTruthy();
+  detail.mockResolvedValue({ assessment: assessment({ title: 'Otro título' }) });
+  await press('Actualizar');
+  expect(screen.getByText(/Otro título/)).toBeTruthy();
+  expect(screen.queryByText(/^No pudimos actualizar/)).toBeNull();
+  expect(screen.getByLabelText('Enunciado de la pregunta 1').props.value).toBe('A medias');
+});
+
 it('changes the order without dragging: to a place, up or down, and saves it once', async () => {
   const reorder = jest.spyOn(api, 'reorder').mockResolvedValue({
     assessment: assessment({ questions: [question(2, 'Dos'), question(3, 'Tres'), question(1, 'Uno')] }),
@@ -109,6 +139,18 @@ it('changes the order without dragging: to a place, up or down, and saves it onc
   expect(reorder.mock.calls).toEqual([['tok', 1, 40, [2, 3, 1]]]);
   expect(button('Pregunta 3. Uno')).toBeTruthy();
   expect(moveTo([1, 2, 3, 4], 4, 1)).toEqual([1, 4, 2, 3]);
+});
+
+it('leaves the order as it was when moving is cancelled', async () => {
+  const reorder = jest.spyOn(api, 'reorder');
+  await show(assessment());
+  await settle(() => fireEvent(button('Pregunta 1. Uno'), 'longPress'));
+  await press('Bajar');
+  expect(mockUnsaved).toBe(true);
+  await press('Cancelar');
+  expect(button('Pregunta 1. Uno')).toBeTruthy();
+  expect(mockUnsaved).toBe(false);
+  expect(reorder).not.toHaveBeenCalled();
 });
 
 it('removes a question, asking only when its wording would be lost', async () => {
@@ -136,6 +178,22 @@ it('adds the chosen cards of the deck', async () => {
   await pressTwice('Agregar 1 pregunta');
   expect(add.mock.calls).toEqual([['tok', 1, 40, [50]]]);
   expect(screen.getByText('Agregaste una pregunta al final.')).toBeTruthy();
+});
+
+it('shows the questions that were added although the answer was lost', async () => {
+  jest.spyOn(api, 'availableCards').mockResolvedValue({ cards: [{ cardId: 50, front: 'Cinco', back: '5' }] });
+  const add = jest.spyOn(api, 'addQuestions').mockRejectedValue(offline());
+  await show(assessment({ questions: [question(1, 'Uno')] }));
+  await press('Agregar preguntas');
+  await settle(() => fireEvent.press(screen.getByRole('checkbox', { name: 'Cinco. 5' })));
+  await press('Agregar 1 pregunta');
+  // It did not arrive: the sheet stays, with what was chosen.
+  expect(screen.getByText(OFFLINE)).toBeTruthy();
+  detail.mockResolvedValue({ assessment: assessment({ questions: [question(1, 'Uno'), question(5, 'Cinco')] }) });
+  await press('Agregar 1 pregunta');
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Agregaste una pregunta al final.')).toBeTruthy();
+  expect(button('Pregunta 2. Cinco')).toBeTruthy();
 });
 
 it('publishes once after telling who gets it; a lost answer is not an error', async () => {
@@ -185,6 +243,25 @@ it('an open one only changes its settings and closes; a closed one is reopened w
   expect(close).toHaveBeenCalledTimes(1);
   await press('Reabrir evaluación');
   expect(button('Reabrir')).toBeDisabled();
+});
+
+it('reopens once with the new date, telling that it opens at once; a lost answer is not an error', async () => {
+  const reopen = jest.spyOn(api, 'reopen').mockRejectedValueOnce(offline());
+  await show(published({ status: 'closed', phase: 'closed' }));
+  await press('Reabrir evaluación');
+  expect(screen.getByText(/^Se abre de inmediato, aunque la hayas cerrado antes de su hora de apertura/)).toBeTruthy();
+  await press('Nuevo cierre: Elegir');
+  await press('Usar esta fecha');
+  await press('Reabrir');
+  expect(screen.getByText(OFFLINE)).toBeTruthy();
+  const closesAt = reopen.mock.calls[0][3];
+  expect(Date.parse(closesAt)).toBeGreaterThan(Date.now());
+  reopen.mockRejectedValueOnce(new ApiError(409, 'ASSESSMENT_NOT_CLOSED', 'Solo se reabre una evaluación cerrada. Actualiza la lista.'));
+  detail.mockResolvedValue({ assessment: published({ phase: 'open', closesAt: closesAt.slice(0, -1) }) });
+  await pressTwice('Reabrir');
+  expect(reopen.mock.calls).toEqual([['tok', 1, 40, closesAt], ['tok', 1, 40, closesAt]]);
+  expect(screen.getByText('Reabriste la evaluación.')).toBeTruthy();
+  expect(button('Cerrar evaluación')).toBeTruthy();
 });
 
 it('knows until when the questions change and who sees it', () => {
