@@ -8,7 +8,10 @@ import { registerSyncRunner } from '../../../services/sync/requestSync';
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 const mockRouter = { canGoBack: () => true, back: jest.fn(), replace: jest.fn() };
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
+}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
 const mockStored = new Map<string, string>();
 const mockStore = { getItemAsync: jest.fn(), setItemAsync: jest.fn() };

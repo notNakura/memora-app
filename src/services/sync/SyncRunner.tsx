@@ -4,12 +4,16 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Notice } from '../../components/Notice';
 import { settleAttempts } from '../../features/assessments/attempts';
+import { settleDiagnostics } from '../../features/diagnostic/diagnostic';
 import { useSession } from '../../features/auth/session';
 import type { SyncDatabase } from './database';
 import { onSyncFinished } from './syncNow';
 import { useAutoSync } from './useAutoSync';
 
-const settle = (db: SyncDatabase, userId: number) => settleAttempts(db, userId, new Date());
+const settle = async (db: SyncDatabase, userId: number) => {
+  const ended = await settleAttempts(db, userId, new Date());
+  return (await settleDiagnostics(db, userId, new Date())) || ended;
+};
 
 export function SyncRunner() {
   const { user, withAccess } = useSession();

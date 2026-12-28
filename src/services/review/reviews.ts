@@ -2,7 +2,7 @@
 import { newRecordId, recordChange } from '../sync';
 import { runExclusive, type SyncDatabase } from '../sync/database';
 import { loadCardContext } from './cardMemory';
-import { applyReview, type CardMemory, elapsedDaysAt, type Rating, RATINGS, retrievabilityAt, type ReviewResult } from './fsrs';
+import { applyReview, type CardMemory, elapsedDaysAt, intervalFor, type Rating, RATINGS, retrievabilityAt, type ReviewResult } from './fsrs';
 import { countStudyDay } from './streak';
 
 /** The answers of an assessment do not go through here: the server makes them reviews when it grades the attempt. */
@@ -58,19 +58,7 @@ export async function saveReview(db: SyncDatabase, input: RecordReviewInput): Pr
       is_synced: false,
     });
     if (!practice) {
-      await recordChange(db, 'card_state', `${studentId}:${cardId}`, 'insert', {
-        student_id: studentId,
-        card_id: cardId,
-        status: after.status,
-        stability: after.stability,
-        difficulty: after.difficulty,
-        format: after.format,
-        last_review_at: after.lastReviewAt!.toISOString(),
-        due_at: after.dueAt!.toISOString(),
-        lapses: after.lapses,
-        avg_response_ms: after.avgResponseMs,
-        is_leech: after.isLeech,
-      });
+      await recordChange(db, 'card_state', `${studentId}:${cardId}`, 'insert', stateRow(studentId, cardId, after));
       await countStudyDay(db, studentId, now);
     }
     await db.execAsync('RELEASE record_review;');
@@ -80,6 +68,44 @@ export async function saveReview(db: SyncDatabase, input: RecordReviewInput): Pr
     await db.execAsync('ROLLBACK TO record_review; RELEASE record_review;');
     throw err;
   }
+}
+
+const stateRow = (studentId: number, cardId: number, memory: CardMemory) => ({
+  student_id: studentId,
+  card_id: cardId,
+  status: memory.status,
+  stability: memory.stability,
+  difficulty: memory.difficulty,
+  format: memory.format,
+  last_review_at: memory.lastReviewAt!.toISOString(),
+  due_at: memory.dueAt!.toISOString(),
+  lapses: memory.lapses,
+  avg_response_ms: memory.avgResponseMs,
+  is_leech: memory.isLeech,
+});
+
+const DAY_MS = 86_400_000;
+/** What the server counts when an answer has no time. */
+const UNTIMED_MS = 30_000;
+
+/**
+ * A card the person knew in the diagnostic of its deck (CU-09): a Good that skips learning, with the same rule as the server
+ * (memora-api, applyLogged in src/sync/replay.ts). It is only written here: the server logs that review when it grades the
+ * attempt. Inside a transaction of the caller. `responseTimeMs`: what the answer took, which only counts as first average.
+ */
+export async function saveKnownCard(db: SyncDatabase, { studentId, cardId, now, responseTimeMs }: CardMoment & { responseTimeMs: number | null }) {
+  const { memory, retention } = await loadCardContext(db, studentId, cardId, now);
+  const time = memory.avgResponseMs ?? (responseTimeMs || UNTIMED_MS);
+  const known = applyReview(memory, { rating: 3, responseTimeMs: time, at: now, retention }).memory;
+  if (known.status === 'learning') {
+    known.status = 'review';
+    known.dueAt = new Date(now.getTime() + intervalFor(known.stability!, retention) * DAY_MS);
+  }
+  const row = Object.entries(stateRow(studentId, cardId, known));
+  await db.runAsync(
+    `INSERT OR REPLACE INTO card_state (${row.map(([column]) => column).join(', ')}) VALUES (${row.map(() => '?').join(', ')})`,
+    row.map(([, value]) => value),
+  );
 }
 
 export type RatingPreview = { rating: Rating; appliedRating: Rating; dueAt: Date; intervalDays: number };

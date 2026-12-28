@@ -23,7 +23,8 @@ const tableNames = (raw: DatabaseSync) =>
     .all() as { name: string }[]).map((r) => r.name);
 
 /** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_6 = `ALTER TABLE card DROP COLUMN image_id; ALTER TABLE card DROP COLUMN image_zones;
+const TO_VERSION_7 = 'ALTER TABLE question DROP COLUMN review_card_id; PRAGMA user_version = 7;';
+const TO_VERSION_6 = `${TO_VERSION_7} ALTER TABLE card DROP COLUMN image_id; ALTER TABLE card DROP COLUMN image_zones;
 ALTER TABLE card ADD COLUMN image_url VARCHAR(255); PRAGMA user_version = 6;`;
 const TO_VERSION_5 = `${TO_VERSION_6} ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
 PRAGMA user_version = 5;`;
@@ -44,7 +45,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(7);
+    expect(DATABASE_VERSION).toBe(8);
     expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
@@ -158,6 +159,15 @@ describe('migrateDbIfNeeded', () => {
     ]);
     expect(raw.prepare('SELECT status FROM card_state').all().map((r) => ({ ...r }))).toEqual([{ status: 'review' }]);
     expect(queue(raw)).toEqual([{ record_id: 'draft', user_id: 3, rejected_reason: null }]);
+  });
+
+  it('upgrades a version-7 phone keeping its questions, whose reviewed card arrives with the next pull', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(`${TO_VERSION_7} PRAGMA foreign_keys = OFF;
+      INSERT INTO question (question_id, assessment_id, card_id, position) VALUES (7, 1, 10, 1)`);
+    await migrateDbIfNeeded(db);
+    expect({ ...raw.prepare('SELECT question_id, card_id, review_card_id FROM question').get() }).toEqual({ question_id: 7, card_id: 10, review_card_id: null });
   });
 
   it('gives a change that does not say whose it is to the only account that used the phone', async () => {

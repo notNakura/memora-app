@@ -14,8 +14,10 @@ export const DATABASE_NAME = 'memora.db';
  * 6: attempt.paused_at and started_here, which only the phone knows: a paused attempt stays paused when the application
  *    closes, and only the phone where an attempt started ends it when its time is over.
  * 7: card.image_id and image_zones, instead of image_url, which nothing ever wrote. The files are in services/cardImages.
+ * 8: question.review_card_id, sent by the pull: the card a right answer of the diagnostic counts for. Every pull brings
+ *    all the questions, so the next one fills it.
  */
-export const DATABASE_VERSION = 7;
+export const DATABASE_VERSION = 8;
 
 /**
  * Whose is each change queued before version 5: what the change says, then its key, then the local record it belongs
@@ -52,6 +54,7 @@ ALTER TABLE attempt ADD COLUMN started_here INTEGER NOT NULL DEFAULT 0;`,
   7: `ALTER TABLE card DROP COLUMN image_url;
 ALTER TABLE card ADD COLUMN image_id TEXT;
 ALTER TABLE card ADD COLUMN image_zones TEXT;`,
+  8: 'ALTER TABLE question ADD COLUMN review_card_id INT;',
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */

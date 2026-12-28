@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mistakeFeedback, successFeedback } from '../../components/feedback';
 import { type CardExplanation, explainCard, getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview, type ReviewSource } from '../../services/review';
-import { masteredUnitsStore } from '../../services/masteredUnitsStore';
+import { masteredUnitsStore } from '../../services/idListStore';
 import { type MasteredUnit, readMasteredUnit } from '../../services/review/mastery';
 import { onSyncFinished, ReadOnlyInstitutionError } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';

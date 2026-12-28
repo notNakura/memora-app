@@ -129,6 +129,20 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
      y las 05:00), «mañana» en el teléfono es pasado mañana en Venezuela. Por eso el servidor puede devolver lo gastado en
      «Congelar mañana», y ese día queda sin congelar.
 
+## Evaluación diagnóstica
+
+- **Orden de envío:** inicio del intento, una respuesta por pregunta respondida y cierre, también cuando la persona sale antes.
+- **Quién calcula:** el teléfono aplica los aciertos al terminar, sin conexión, con las reglas de `docs/05_logica_fsrs.md`. No
+  envía ese `card_state` ni ningún `review_log`: el servidor llega a lo mismo al recibir el cierre. Los repasos que vengan
+  después se envían como siempre y no producen conflictos.
+- **Aplicación cerrada a la mitad:** el intento termina al volver a abrirla, con lo que se había respondido.
+- **Muestra nueva:** si el autor cambia el mazo, la descarga trae otra diagnóstica. El teléfono conserva la que ya tiene un intento,
+  y por eso no ofrece la nueva. Una muestra que alguien empezó puede llegar en cualquier estado, también `draft`.
+- **Intento rechazado** (ya se presentó en otro teléfono o cambió quién puede ver el mazo): no se muestra un error. Las tarjetas
+  quedan como diga el servidor, el intento se guarda sin respuestas solo para no volver a ofrecerla en ese teléfono, y
+  el mazo se estudia como siempre.
+- **Saltarla** se recuerda solo en ese teléfono, por cuenta.
+
 ## Reto de dominio
 
 - **Orden de envío:** el reto, luego cada repaso con su `challenge_card` y al final `finished_at`, del que depende la insignia.

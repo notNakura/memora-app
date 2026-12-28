@@ -135,11 +135,13 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujos alternos y excepciones**
 
+- 2a. El estudiante puede saltarla y empezar el repaso: todas las tarjetas quedan como Nuevas.
+- 2b. Si el mazo no tiene al menos 5 tarjetas con opciones, no se ofrece y el repaso empieza directamente.
 - 3a. Si el estudiante sale antes de terminar, las respuestas dadas se guardan y el resto queda como Nuevas.
 
 - **Postcondiciones:** Existe un intento de tipo diagnóstica y el estado de cada tarjeta refleja lo que el estudiante ya sabe.
 - **Requerimientos:** RF-10
-- **Tablas:** assessment, question, attempt, answer, review_log, card_state
+- **Tablas:** assessment, question, attempt, answer, card_state
 
 ### CU-10. Repasar tarjetas
 
