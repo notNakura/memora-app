@@ -21,21 +21,28 @@ export function examNote({ mine, teacher, next }: DeckStudy['exam']): string {
     : `${teacherText} Es la que se usa, porque es la más cercana.`;
 }
 
-type Props = { exam: DeckStudy['exam']; onSave: (date: string | null) => void };
+type Props = {
+  exam: DeckStudy['exam'];
+  /** Resolves to whether it was saved. */
+  onSave: (date: string | null) => Promise<boolean>;
+};
 
 export function ExamDateCard({ exam, onSave }: Props) {
   // The browser's date input reports half-typed years (0002): they are shown, not saved.
   const [draft, setDraft] = useState(exam.mine);
   useEffect(() => setDraft(exam.mine), [exam.mine]);
+  const save = async (date: string | null) => {
+    if (!(await onSave(date))) setDraft(exam.mine);
+  };
   const change = (date: string) => {
     setDraft(date);
-    if (date >= localDay(new Date()) && date !== exam.mine) onSave(date);
+    if (date >= localDay(new Date()) && date !== exam.mine) void save(date);
   };
   return (
     <Card3D tone="dark" contentStyle={styles.card}>
       <DateField label="Mi fecha de examen" value={draft} onChange={change} minimumDate={new Date()} />
       <Text style={typography.secondary}>{examNote(exam)}</Text>
-      {exam.mine ? <TextLink label="Quitar mi fecha" onPress={() => onSave(null)} /> : null}
+      {exam.mine ? <TextLink label="Quitar mi fecha" onPress={() => void save(null)} /> : null}
     </Card3D>
   );
 }

@@ -22,7 +22,8 @@ async function readStatus(db: SyncDatabase): Promise<Omit<SyncStatus, 'syncing'>
     "SELECT occurred_at FROM sync_log WHERE result = 'success' ORDER BY sync_id DESC LIMIT 1",
     [],
   );
-  const pending = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM pending_change', []);
+  // The sync does not send the decks not published yet.
+  const pending = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM pending_change WHERE table_name <> 'deck'", []);
   return {
     // sync_log has no "offline" flag: a failed latest run is shown as "Sin conexión".
     online: last?.result !== 'failed',

@@ -1,6 +1,7 @@
 // Mazos (17) and Detalle del mazo (18) connected to the session, the local database and Expo Router.
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useRef } from 'react';
 import { decksApi, withDeadline } from '../../services/api/decks';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
@@ -17,6 +18,22 @@ import { useDeckLists } from './useDeckLists';
 const JOIN_SECTION = '/join-section' as Href;
 const deckHref = (deckId: number) => `/deck/${deckId}` as Href;
 
+/** Opens a screen over this one. A double tap opens it once: nothing else opens until this screen is in front again. */
+function useOpenOnce() {
+  const router = useRouter();
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+    }, []),
+  );
+  return (href: Href) => {
+    if (opening.current) return;
+    opening.current = true;
+    router.push(href);
+  };
+}
+
 /** Mazos tab of the student and teacher shells. */
 export function DecksRoute({ role }: { role: DeckRole }) {
   const { user, activeInstitutionId } = useSession();
@@ -27,7 +44,7 @@ export function DecksRoute({ role }: { role: DeckRole }) {
 }
 
 function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number; role: DeckRole }) {
-  const router = useRouter();
+  const open = useOpenOnce();
   const { withAccess } = useSession();
   const db = useSQLiteContext();
   const { state, retry } = useDeckLists(userId, institutionId, role);
@@ -42,8 +59,8 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
       state={state}
       onRetry={retry}
       loadCatalog={loadCatalog}
-      onOpenDeck={(deckId) => router.push(deckHref(deckId))}
-      onJoinSection={role === 'student' ? () => router.push(JOIN_SECTION) : undefined}
+      onOpenDeck={(deckId) => open(deckHref(deckId))}
+      onJoinSection={role === 'student' ? () => open(JOIN_SECTION) : undefined}
     />
   );
 }
@@ -64,6 +81,7 @@ function Deck(scope: DeckScope) {
   const { institutionId, role } = scope;
   const { withAccess } = useSession();
   const router = useRouter();
+  const open = useOpenOnce();
   const client: DeckClient = {
     detail: async (id) => (await withDeadline(withAccess((token) => decksApi.detail(token, institutionId, id)))).deck,
     copy: async (id, clientId) =>
@@ -75,7 +93,7 @@ function Deck(scope: DeckScope) {
       role={role}
       deck={deck}
       onBack={() => (router.canGoBack() ? router.back() : router.replace(`/${role}/decks` as Href))}
-      onOpenDeck={(id) => router.push(deckHref(id))}
+      onOpenDeck={(id) => open(deckHref(id))}
     />
   );
 }
