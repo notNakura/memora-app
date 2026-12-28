@@ -10,6 +10,8 @@ type Props = {
   size?: 'primary' | 'secondary';
   tone?: SurfaceTone;
   disabled?: boolean;
+  /** Screen-reader name when the visible label is not enough ("Eliminar el borrador Resumen"). */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 };
@@ -20,6 +22,7 @@ export function Button3D({
   size = 'primary',
   tone = 'white',
   disabled = false,
+  accessibilityLabel,
   accessibilityHint,
   style,
 }: Props) {
@@ -27,7 +30,7 @@ export function Button3D({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}

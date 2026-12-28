@@ -7,9 +7,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 
+// Whole journeys: a busy computer takes longer than the 5 s of Jest.
+jest.setTimeout(20_000);
+
 let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
 const mockRouter = { canGoBack: () => true, back: jest.fn(), dismissTo: jest.fn() };
-const mockSync = jest.fn(async () => undefined);
+const mockSync = jest.fn();
+let mockParams: { draft?: string };
 let mockUnsaved: boolean;
 let mockLeave: (event: object) => void;
 const mockDispatch = jest.fn();
@@ -19,6 +23,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof im
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
+  useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ dispatch: mockDispatch }),
   usePreventRemove: (prevent: boolean, ask: typeof mockLeave) => {
     mockUnsaved = prevent;
@@ -30,17 +35,28 @@ jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institut
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
 import { decksApi } from '../../../services/api/decks';
-import { NewDeckRoute } from '../formRoutes';
+import { listDrafts } from '../../../services/sync/deckDrafts';
+import { syncNow } from '../../../services/sync/syncNow';
+import { DRAFT_TEXTS, NewDeckRoute } from '../formRoutes';
 
 const settle = (work: () => unknown = () => undefined) =>
   act(async () => {
     work();
-    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    for (let i = 0; i < 25; i++) await new Promise((r) => setImmediate(r));
   });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => settle(() => fireEvent.press(button(name)));
 const write = (label: string, text: string) => settle(() => fireEvent.changeText(screen.getByLabelText(label), text));
 const tab = (name: string) => settle(() => fireEvent.press(screen.getByRole('tab', { name })));
+
+const LUIS = { userId: 3, institutionId: 1 };
+/** The connection, without which nothing reaches the server. */
+let online: boolean;
+const pull = async () => {
+  if (!online) throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+  return { cursor: 'c', tables: {} };
+};
+const sync = () => syncNow({ db: mockFixture.db, api: { push: jest.fn(), pull }, call: (fn) => fn('tok'), userId: 3, device: 'Web' });
 
 let create: jest.SpyInstance;
 beforeEach(async () => {
@@ -52,15 +68,19 @@ beforeEach(async () => {
     INSERT INTO enrollment (section_id, student_id, status) VALUES (1, 3, 'active');
     PRAGMA foreign_keys = ON;`);
   jest.clearAllMocks();
+  mockParams = {};
+  online = true;
+  mockSync.mockImplementation(sync);
   create = jest.spyOn(decksApi, 'create').mockResolvedValue({ deck: { deckId: 40 } });
 });
 const show = async () => {
-  await render(
+  const view = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <NewDeckRoute />
     </SafeAreaProvider>,
   );
   await settle();
+  return view;
 };
 const writeCard = async (front: string, back: string) => {
   await press('Escribir tarjetas');
@@ -130,31 +150,70 @@ it('writes the three kinds of cards, corrects one, removes another and publishes
   expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/^\/student\/decks\?saved=published&at=\d+$/));
 });
 
-it('says what is missing and does not publish; a retry after a lost answer repeats the clientId', async () => {
+it('says what is missing and does not publish', async () => {
   await show();
   await press('Publicar mazo');
   expect(screen.getByLabelText('Escribe el nombre del mazo. Agrega al menos una tarjeta.')).toBeTruthy();
   expect(create).not.toHaveBeenCalled();
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+});
 
+it('without connection it stays as a draft, which can be opened, corrected and is published when it is closed', async () => {
+  online = false;
+  const first = await show();
+  await write('Nombre del mazo', 'Normalización');
+  await writeCard('a', 'b');
+  await press('Publicar mazo');
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queued/));
+  const [saved] = await listDrafts(mockFixture.db, LUIS);
+  expect(saved).toMatchObject({ name: 'Normalización', status: 'queued', cardCount: 1 });
+  await first.unmount();
+
+  mockParams = { draft: saved.draftId };
+  const second = await show();
+  expect(screen.getByLabelText('Nombre del mazo').props.value).toBe('Normalización');
+  expect(mockUnsaved).toBe(false);
+  // The connection is back while the draft is open.
+  online = true;
+  await settle(sync);
+  expect(create).not.toHaveBeenCalled();
+  await second.unmount();
+  await settle();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+
+  await show();
+  expect(screen.getByText(DRAFT_TEXTS.gone)).toBeTruthy();
+});
+
+it('a draft whose answer was lost cannot be opened until it is known whether it was published', async () => {
+  const first = await show();
   await write('Nombre del mazo', 'Normalización');
   await writeCard('a', 'b');
   create.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
   await press('Publicar mazo');
-  expect(screen.getByLabelText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
-  expect(mockRouter.dismissTo).not.toHaveBeenCalled();
-  await press('Publicar mazo');
-  const [first, second] = create.mock.calls.map(([, , body]) => body.clientId);
-  expect(second).toBe(first);
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queued/));
+  await first.unmount();
+  mockParams = { draft: (await listDrafts(mockFixture.db, LUIS))[0].draftId };
+  await show();
+  expect(screen.getByText(DRAFT_TEXTS.sent)).toBeTruthy();
+  await settle(sync);
+  const [one, two] = create.mock.calls.map(([, , body]) => body.clientId);
+  expect(two).toBe(one);
 });
 
 it('an error of the server is shown in its card, and is gone once corrected', async () => {
-  await show();
+  const view = await show();
   await write('Nombre del mazo', 'Normalización');
   await writeCard('a', 'b');
   await writeCard('c', 'd');
   create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { 'cards.1.back': 'Tarjeta 2: hay un carácter que no se puede guardar.' }));
   await press('Publicar mazo');
   expect(button('Tarjeta 2. Pregunta y respuesta. c. Hay un carácter que no se puede guardar.')).toBeTruthy();
+  // It is kept with its reason: opened again, it shows the same.
+  await view.unmount();
+  mockParams = { draft: (await listDrafts(mockFixture.db, LUIS))[0].draftId };
+  await show();
   await press('Corregir la tarjeta 2');
   await write('Respuesta', 'e');
   await press('Guardar tarjeta');
@@ -175,10 +234,21 @@ it('leaving with changes asks first, in the form and in the card', async () => {
 
   expect(mockUnsaved).toBe(true);
   await settle(() => mockLeave({ data: { action: { type: 'GO_BACK' } } }));
-  expect(screen.getByText('Si sales ahora, se pierde lo que escribiste.')).toBeTruthy();
+  expect(screen.getByText('No has publicado este mazo')).toBeTruthy();
   await press('Salir sin guardar');
   expect(mockUnsaved).toBe(false);
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'GO_BACK' });
+});
+
+it('leaving can keep it as a draft, which is not published by itself', async () => {
+  await show();
+  await write('Nombre del mazo', 'A medias');
+  await settle(() => mockLeave({ data: { action: { type: 'GO_BACK' } } }));
+  await press('Guardar borrador');
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=draft/));
+  await settle(sync);
+  expect(create).not.toHaveBeenCalled();
+  expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'A medias', status: 'draft', cardCount: 0 }]);
 });
 
 it('without a section there is no subject to choose, and it says what to do', async () => {

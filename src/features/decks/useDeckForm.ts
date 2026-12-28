@@ -1,6 +1,7 @@
 // State of Nuevo mazo (19).
 import { useCallback, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
+import { ReadOnlyInstitutionError } from '../../services/sync';
 import { errorMessage } from '../teacher/texts';
 import { checkDeck, type DeckErrors, type DeckForm, type FormCard, type FormSubject, splitErrors } from './deckForm';
 
@@ -8,15 +9,27 @@ export const UNITS_REMOVED = 'Las unidades eran de la otra materia: tus tarjetas
 
 type Message = { tone: 'info' | 'error'; text: string };
 
-/** `save` rejects with an ApiError when the deck was not published. */
-export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: (form: DeckForm) => Promise<void>) {
+/** Rejects when nothing was saved. Resolves to an error when it is saved on the phone but the server did not accept it. */
+type Save = (form: DeckForm) => Promise<ApiError | null>;
+
+const problemOf = (err: unknown, cards: FormCard[]) => {
+  const { deck, cards: cardErrors } = splitErrors(err instanceof ApiError ? err.fields : {}, cards);
+  const { name, subjectId, ...others } = deck;
+  const reason = err instanceof ReadOnlyInstitutionError ? err.message : errorMessage(err);
+  const message: Message = { tone: 'error', text: [reason, ...Object.values(others)].join(' ') };
+  return { errors: { name, subjectId }, cardErrors, message };
+};
+
+/** `rejected`: why the server did not accept the deck as it opens. */
+export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: Save, rejected: ApiError | null = null) {
+  const [start] = useState(() => rejected && problemOf(rejected, initial.cards));
   const [form, setForm] = useState(initial);
   const [saved, setSaved] = useState(initial);
-  const [errors, setErrors] = useState<DeckErrors>({});
-  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<Message | null>(null);
+  const [errors, setErrors] = useState<DeckErrors>(start?.errors ?? {});
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>(start?.cardErrors ?? {});
+  const [message, setMessage] = useState<Message | null>(start?.message ?? null);
   const [busy, setBusy] = useState(false);
-  /** Changes at once, unlike the state: a double tap must not send the deck twice. */
+  /** Changes at once, unlike the state: a double tap must not save the deck twice. */
   const saving = useRef(false);
 
   const change = useCallback((patch: Partial<DeckForm>, field?: keyof DeckErrors) => {
@@ -45,28 +58,25 @@ export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: (f
     forgetError(key);
   };
 
-  /** Resolves to whether the deck was published. */
-  const submit = async (): Promise<boolean> => {
+  const showProblem = (err: unknown) => {
+    const problem = problemOf(err, form.cards);
+    setErrors(problem.errors);
+    setCardErrors(problem.cardErrors);
+    setMessage(problem.message);
+  };
+  /** Resolves to whether it was saved without problems. */
+  const store = async (work: Save): Promise<boolean> => {
     if (saving.current) return false;
-    const missing = checkDeck(form);
-    setErrors(missing);
-    if (Object.keys(missing).length > 0) {
-      setMessage({ tone: 'error', text: Object.values(missing).join(' ') });
-      return false;
-    }
     saving.current = true;
     setBusy(true);
     setMessage(null);
     try {
-      await save(form);
+      const problem = await work(form);
       setSaved(form);
-      return true;
+      if (problem) showProblem(problem);
+      return problem === null;
     } catch (err) {
-      const { deck, cards } = splitErrors(err instanceof ApiError ? err.fields : {}, form.cards);
-      const { name, subjectId, ...others } = deck;
-      setErrors({ name, subjectId });
-      setCardErrors(cards);
-      setMessage({ tone: 'error', text: [errorMessage(err), ...Object.values(others)].join(' ') });
+      showProblem(err);
       return false;
     } finally {
       saving.current = false;
@@ -74,5 +84,14 @@ export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: (f
     }
   };
 
-  return { form, dirty: form !== saved, errors, cardErrors, message, busy, change, setSubject, saveCard, removeCard, submit };
+  /** Resolves to whether the form is done: published, or waiting to be. */
+  const submit = async (): Promise<boolean> => {
+    const missing = checkDeck(form);
+    setErrors(missing);
+    if (Object.keys(missing).length === 0) return store(save);
+    setMessage({ tone: 'error', text: Object.values(missing).join(' ') });
+    return false;
+  };
+
+  return { form, dirty: form !== saved, errors, cardErrors, message, busy, change, setSubject, saveCard, removeCard, submit, store };
 }

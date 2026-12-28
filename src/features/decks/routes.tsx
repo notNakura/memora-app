@@ -3,6 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef } from 'react';
 import { decksApi, withDeadline } from '../../services/api/decks';
+import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { DeckDetailScreen } from './DeckDetailScreen';
@@ -50,7 +51,7 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
   const { withAccess } = useSession();
   const db = useSQLiteContext();
   const saved = savedDeck(useLocalSearchParams());
-  const { state, retry } = useDeckLists(userId, institutionId, role);
+  const { state, retry, reload } = useDeckLists(userId, institutionId, role);
   const loadCatalog: LoadCatalog = async (query) => {
     const page = await withDeadline(withAccess((token) => decksApi.list(token, institutionId, query)));
     const hidden = await readHiddenDeckIds(db);
@@ -64,6 +65,8 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
       loadCatalog={loadCatalog}
       onOpenDeck={(deckId) => open(deckHref(deckId))}
       onNewDeck={() => open(NEW_DECK)}
+      onOpenDraft={(draftId) => open(`/deck/new?draft=${draftId}` as Href)}
+      onDeleteDraft={(draftId) => void deleteDraft(db, userId, draftId).then(reload)}
       saved={saved}
       onJoinSection={role === 'student' ? () => open(JOIN_SECTION) : undefined}
     />

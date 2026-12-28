@@ -3,7 +3,7 @@
  */
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import {
-  checkCard, checkDeck, deckChanges, type DeckForm, type FormCard, readFormSubjects, rebase, splitErrors, toDeckInput,
+  checkCard, checkDeck, deckChanges, type DeckForm, type FormCard, readFormSubjects, rebase, splitErrors, toDraft,
 } from '../deckForm';
 
 const card = (over: Partial<FormCard> = {}): FormCard => ({ key: 'k1', type: 'basic', unitId: null, front: '¿Qué es 3FN?', back: 'Una forma normal', options: [], ...over });
@@ -34,7 +34,7 @@ it('what is missing in the deck', () => {
 
 it('the request has no screen data, and each error of the server goes to its card', () => {
   const form = { name: ' Resumen ', subjectId: 1, visibility: 'section' as const, cards: [card(), card({ key: 'k2', unitId: 11 })] };
-  expect(toDeckInput(form)).toEqual({
+  expect(toDraft(form)).toEqual({
     subjectId: 1,
     name: 'Resumen',
     visibility: 'section',

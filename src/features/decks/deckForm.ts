@@ -1,6 +1,7 @@
 // Data and rules of Nuevo mazo (19): the same checks as memora-api src/decks/validation.ts, so what is missing is said
 // before sending anything (RF-05, RF-07, CU-05, CU-06).
-import type { CardInput, CatalogDeck, DeckInput, DeckPatch } from '../../services/api/decks';
+import type { CardInput, CatalogDeck, DeckPatch } from '../../services/api/decks';
+import type { DraftDeck } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { CardType } from '../review/cardContent';
 import { type DeckRole, localDay, MY_SECTIONS } from './deckList';
@@ -86,11 +87,18 @@ export function checkDeck({ name, subjectId, cards }: DeckForm): DeckErrors {
 
 const toInput = ({ type, unitId, front, back, options }: FormCard) => ({ type, unitId, front, back, options }) as CardInput;
 
-export const toDeckInput = ({ name, subjectId, visibility, cards }: DeckForm): DeckInput => ({
-  subjectId: subjectId as number,
+export const toDraft = ({ name, subjectId, visibility, cards }: DeckForm): DraftDeck => ({
+  subjectId,
   name: name.trim(),
   visibility,
   cards: cards.map(toInput),
+});
+
+/** A draft opened again; its subject is asked again when the person can no longer use it. */
+export const fromDraft = ({ subjectId, cards, ...deck }: DraftDeck, subjects: FormSubject[]): DeckForm => ({
+  ...deck,
+  subjectId: subjects.some((s) => s.subjectId === subjectId) ? subjectId : null,
+  cards: cards.map((card) => ({ ...card, key: newKey() })),
 });
 
 /**

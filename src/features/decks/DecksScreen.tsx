@@ -15,8 +15,11 @@ import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
 import { EmptyState, LoadGate, type Loaded } from '../teacher/parts';
 import { DeckCard } from './DeckCard';
 import type { DeckLists, DeckRole } from './deckList';
+import { DraftList } from './DraftList';
 import { InstitutionTab } from './InstitutionTab';
+import type { SavedNotice } from './savedDeck';
 import type { LoadCatalog } from './useCatalog';
+import type { MyDecks } from './useDeckLists';
 
 type LocalTab = keyof DeckLists;
 type DeckTab = LocalTab | 'institution';
@@ -52,25 +55,32 @@ const EMPTY: Record<LocalTab, Record<DeckRole, { title: string; message: string 
 
 type Props = {
   role: DeckRole;
-  state: Loaded<DeckLists>;
+  state: Loaded<MyDecks>;
   onRetry: () => void;
   loadCatalog: LoadCatalog;
   /** Opens Detalle del mazo (18). */
   onOpenDeck: (deckId: number) => void;
   /** Opens Nuevo mazo (19). */
   onNewDeck: () => void;
+  /** Opens a deck not published yet in that same form. */
+  onOpenDraft: (draftId: string) => void;
+  onDeleteDraft: (draftId: string) => void;
   /** What was just saved in the form (19), to show it in Míos. */
-  saved?: { notice: string; at: string } | null;
+  saved?: SavedNotice | null;
   /** Opens Unirse a una sección (5); only students have it. */
   onJoinSection?: () => void;
 };
 
-export function DecksScreen({ role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, saved, onJoinSection }: Props) {
+export function DecksScreen(props: Props) {
+  const { role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, onOpenDraft, onDeleteDraft, saved, onJoinSection } = props;
   const [tab, setTab] = useState<DeckTab>('assigned');
   const savedAt = saved?.at;
   useEffect(() => {
     if (savedAt) setTab('mine');
   }, [savedAt]);
+  // Its deck was published, or rejected, since.
+  const outdated =
+    saved?.saved === 'queued' && state.status === 'ready' && !state.data.drafts.some((d) => d.status === 'queued' || d.status === 'sent');
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -82,16 +92,17 @@ export function DecksScreen({ role, state, onRetry, loadCatalog, onOpenDeck, onN
             </IconButton3D>
           </View>
           <TabSwitch accessibilityLabel="Tipo de mazo" tabs={TABS} value={tab} onChange={setTab} />
-          {tab === 'mine' && saved ? <Notice message={saved.notice} /> : null}
+          {tab === 'mine' && saved && !outdated ? <Notice message={saved.notice} /> : null}
           {tab === 'institution' ? (
             <InstitutionTab load={loadCatalog} onOpenDeck={onOpenDeck} />
           ) : (
             <LoadGate state={state} onRetry={onRetry}>
               {(lists) =>
-                lists[tab].length === 0 ? (
+                lists[tab].length === 0 && !(tab === 'mine' && lists.drafts.length > 0) ? (
                   <EmptyState {...EMPTY[tab][role]} />
                 ) : (
                   <View style={styles.list}>
+                    {tab === 'mine' ? <DraftList drafts={lists.drafts} onOpen={onOpenDraft} onDelete={onDeleteDraft} /> : null}
                     {lists[tab].map((deck, index) => (
                       <DeckCard
                         key={deck.deckId}

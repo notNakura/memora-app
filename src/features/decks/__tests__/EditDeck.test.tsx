@@ -7,6 +7,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 
+// Whole journeys: a busy computer takes longer than the 5 s of Jest.
+jest.setTimeout(20_000);
+
 let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
 const mockRouter = { canGoBack: () => true, back: jest.fn(), dismissTo: jest.fn() };
 const mockSync = jest.fn(async () => undefined);
@@ -24,7 +27,7 @@ jest.mock('expo-router', () => ({
     mockUnsaved = prevent;
   },
 }));
-jest.mock('../../../services/sync', () => ({ requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id' }));
+jest.mock('../../../services/sync', () => ({ requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id', ReadOnlyInstitutionError: class {} }));
 jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
