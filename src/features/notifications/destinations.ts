@@ -25,7 +25,7 @@ export const REFUSED = {
   admin: 'No administras la institución de este aviso. Puede que hayas dejado de hacerlo o que le hayan cambiado el nombre.',
   whichInstitution: (screen: string) =>
     `No sabemos de qué institución es este aviso. Elígela en Mis instituciones, en tu perfil, y entra en ${screen}.`,
-  reports: 'La pantalla de reportes y tarjetas problemáticas todavía no está en la aplicación. Mientras tanto, puedes corregir la tarjeta desde tu mazo.',
+  reports: 'La tarjeta de este aviso ya no está disponible: eliminaron su mazo, dejó de compartirse contigo o ya no perteneces a su institución.',
   unknown: 'Esta versión de la aplicación todavía no puede abrir este aviso.',
 };
 
@@ -103,7 +103,8 @@ async function home(db: SyncDatabase, { userId, notice }: Input, institutionId: 
   return others.length ? { refused: REFUSED.whichInstitution('Hoy') } : studentTab(db, userId, '/student', only);
 }
 
-async function deck(db: SyncDatabase, { userId, current }: Input, deckId: number | null): Promise<Destination> {
+/** Where the person can open that deck: with the role they are using now, if it is one of theirs there. */
+async function deckView(db: SyncDatabase, { userId, current }: Input, deckId: number | null): Promise<View | null> {
   const row = await db.getFirstAsync<{ institution_id: number }>(
     `SELECT ar.institution_id FROM deck d JOIN subject su ON su.subject_id = d.subject_id JOIN area ar ON ar.area_id = su.area_id
       WHERE d.deck_id = ? AND NOT d.is_deleted`,
@@ -111,8 +112,19 @@ async function deck(db: SyncDatabase, { userId, current }: Input, deckId: number
   );
   const roles = (await institutionsOf(db, userId, ['student', 'teacher'])).filter((i) => i.institution_id === row?.institution_id);
   const found = roles.find((i) => i.role === current?.role) ?? roles[0];
-  if (!found) return { refused: REFUSED.deck };
-  return { href: `/deck/${deckId}` as Href, view: { institutionId: found.institution_id, role: found.role }, isTab: false };
+  return found ? { institutionId: found.institution_id, role: found.role } : null;
+}
+
+async function deck(db: SyncDatabase, input: Input, deckId: number | null): Promise<Destination> {
+  const view = await deckView(db, input, deckId);
+  return view ? { href: `/deck/${deckId}` as Href, view, isTab: false } : { refused: REFUSED.deck };
+}
+
+/** Reportes y tarjetas problemáticas (29) at that card. The list itself says when its reports are already closed. */
+async function reports(db: SyncDatabase, input: Input, cardId: number | null): Promise<Destination> {
+  const card = await db.getFirstAsync<{ deck_id: number }>('SELECT deck_id FROM card WHERE card_id = ?', [cardId]);
+  const view = await deckView(db, input, card?.deck_id ?? null);
+  return view ? { href: `/reports?card=${cardId}` as Href, view, isTab: false } : { refused: REFUSED.reports };
 }
 
 /** Institution where the person sees that assessment in Evaluar (12), with the same rules as that screen. */
@@ -140,7 +152,8 @@ const ID_OF: Record<string, string> = { solicitudes: 'seccion', usuarios: 'insti
 export async function destinationOf(db: SyncDatabase, input: Input): Promise<Destination | null> {
   const { userId, current, notice: { link } } = input;
   if (link === null) return null;
-  const [screen, ...rest] = link.split('?')[0].split('/');
+  const [path, query] = link.split('?');
+  const [screen, ...rest] = path.split('/');
   const [id] = rest;
   const givenId = ID_OF[screen] === id && rest.length === 2 ? idOf(rest[1]) : null;
   if (ID_OF[screen] && rest.length > 0 && givenId === null) return { refused: REFUSED.unknown };
@@ -168,7 +181,7 @@ export async function destinationOf(db: SyncDatabase, input: Input): Promise<Des
     case 'mazo':
       return deck(db, input, idOf(id));
     case 'reportes':
-      return { refused: REFUSED.reports };
+      return reports(db, input, idOf(/^tarjeta=(\d+)$/.exec(query ?? '')?.[1]));
     default:
       return { refused: REFUSED.unknown };
   }
