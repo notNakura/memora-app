@@ -49,12 +49,13 @@ function startOfWeek(now: Date): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceMonday);
 }
 
-type Input = { userId: number; institutionId: number; now: Date };
+/** `hasSeenMastered`: this phone already showed Unidad dominada (16) to the person. */
+type Input = { userId: number; institutionId: number; now: Date; hasSeenMastered?: boolean };
 
 /** Waits for a pull that is being written, so it never mixes old and new data. */
 export const loadProgress = (db: SyncDatabase, input: Input): Promise<ProgressData> => runExclusive(db, () => read(db, input));
 
-async function read(db: SyncDatabase, { userId, institutionId, now }: Input): Promise<ProgressData> {
+async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMastered = false }: Input): Promise<ProgressData> {
   const institution = await db.getFirstAsync<{ name: string; status: string }>('SELECT name, status FROM institution WHERE institution_id = ?', [institutionId]);
   const everywhere = await readStudiedUnits(db, userId, startOfWeek(now));
   const units = everywhere.filter((u) => u.institutionId === institutionId);
@@ -69,10 +70,15 @@ async function read(db: SyncDatabase, { userId, institutionId, now }: Input): Pr
     [userId],
   );
   const has = (code: string) => received.some((b) => b.code === code);
-  // The server gives the badges; until the next sync, the phone applies the same rules to what it has. A reto cannot be
-  // taken on the phone yet, so its badge only comes from the server.
+  const unsent = await db.getFirstAsync(
+    "SELECT 1 FROM pending_change WHERE user_id = ? AND table_name = 'review_log' AND rejected_reason IS NULL LIMIT 1",
+    [userId],
+  );
+  // The server gives the badges; until the next sync, the phone applies the same rules to what it has. The server counts
+  // the reviews in order, so a unit that was mastered earns its badge even if a card was forgotten before sending them.
+  // A reto cannot be taken on the phone yet, so its badge only comes from the server.
   const badges = {
-    unitMastered: has('UNIT_MASTERED') || everywhere.some(isMastered),
+    unitMastered: has('UNIT_MASTERED') || everywhere.some(isMastered) || (hasSeenMastered && unsent !== null),
     sevenDays: has('STREAK_7') || bestStreak >= STREAK_BADGE_DAYS,
     firstChallenge: has('FIRST_CHALLENGE'),
   };
