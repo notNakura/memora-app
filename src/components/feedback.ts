@@ -24,9 +24,17 @@ if (Platform.OS !== 'web') {
   });
 }
 
-export function tapFeedback() {
+function vibrate(play: () => Promise<void>) {
   if (Platform.OS === 'web' || reduceMotion || !vibrationEnabled) return;
-  Haptics.selectionAsync().catch(() => {
-    // Devices without a vibration motor reject; the visual press state is enough.
+  play().catch(() => {
+    // Devices without a vibration motor reject; the visual change is enough.
   });
 }
+
+export const tapFeedback = () => vibrate(() => Haptics.selectionAsync());
+
+/** A correct answer, Bien, Fácil or the end of the review. */
+export const successFeedback = () => vibrate(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+
+/** A wrong answer or Otra vez: soft, never an alert. */
+export const mistakeFeedback = () => vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));

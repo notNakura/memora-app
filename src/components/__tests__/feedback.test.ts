@@ -2,7 +2,9 @@
 jest.mock('expo-haptics', () => ({
   selectionAsync: jest.fn(() => Promise.resolve()),
   impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
   ImpactFeedbackStyle: { Light: 'light' },
+  NotificationFeedbackType: { Success: 'success' },
 }));
 
 type ReduceMotionListener = (enabled: boolean) => void;
@@ -23,6 +25,8 @@ function loadFeedback(reduceMotion: boolean) {
   });
   return {
     tapFeedback: mod.tapFeedback,
+    successFeedback: mod.successFeedback,
+    mistakeFeedback: mod.mistakeFeedback,
     setVibrationEnabled: mod.setVibrationEnabled,
     haptics,
     changeReduceMotion: (v: boolean) => listener(v),
@@ -68,6 +72,22 @@ describe('tapFeedback (docs/00_sistema_de_diseno.md, Sonido y vibración)', () =
     setVibrationEnabled(true);
     tapFeedback();
     expect(haptics.selectionAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a right answer with success and a mistake softly, under the same two settings', async () => {
+    const { successFeedback, mistakeFeedback, setVibrationEnabled, haptics, changeReduceMotion } = loadFeedback(false);
+    await flush();
+    successFeedback();
+    mistakeFeedback();
+    expect(haptics.notificationAsync).toHaveBeenCalledWith('success');
+    expect(haptics.impactAsync).toHaveBeenCalledWith('light');
+    setVibrationEnabled(false);
+    successFeedback();
+    setVibrationEnabled(true);
+    changeReduceMotion(true);
+    mistakeFeedback();
+    expect(haptics.notificationAsync).toHaveBeenCalledTimes(1);
+    expect(haptics.impactAsync).toHaveBeenCalledTimes(1);
   });
 
   // The web no-op is not testable here: babel-preset-expo inlines Platform.OS for the jest platform.

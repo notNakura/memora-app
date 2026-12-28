@@ -1,0 +1,219 @@
+// The whole session over the real SQLite schema: only the router, the signed-in user and the network are doubles.
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+
+let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
+const mockRouter = { canGoBack: () => true, back: jest.fn(), replace: jest.fn() };
+const mockSync = jest.fn();
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: jest.fn() }) }));
+jest.mock('../../../services/sync/syncNow', () => ({
+  ...jest.requireActual('../../../services/sync/syncNow'),
+  syncNow: (deps: unknown) => mockSync(deps),
+}));
+const mockHaptics = { selectionAsync: jest.fn(), notificationAsync: jest.fn(), impactAsync: jest.fn() };
+jest.mock('expo-haptics', () => ({
+  selectionAsync: async () => mockHaptics.selectionAsync(),
+  notificationAsync: async (type: string) => mockHaptics.notificationAsync(type),
+  impactAsync: async (style: string) => mockHaptics.impactAsync(style),
+  NotificationFeedbackType: { Success: 'success' },
+  ImpactFeedbackStyle: { Light: 'light' },
+}));
+
+import { ReviewRoute } from '../routes';
+
+const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+const start = new Date('2026-12-20T15:00:00.000Z');
+const daysAgo = (days: number) => new Date(start.getTime() - days * 86_400_000).toISOString();
+
+let appState: (state: string) => void;
+let db: Awaited<ReturnType<typeof openNodeDb>>;
+
+/** Cards 10 (due, stability 10, average 6 s) and 20 (new) of the shared fixture, both added by the student. */
+beforeEach(async () => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({ now: start, doNotFake: ['nextTick', 'queueMicrotask'] });
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    const previous = appState;
+    appState = (state) => {
+      previous?.(state);
+      listener(state as never);
+    };
+    return { remove: () => undefined } as never;
+  });
+  appState = undefined as never;
+  db = await openNodeDb();
+  mockDb = db.db;
+  seedTwoInstitutions(db.raw);
+  db.raw.exec(`PRAGMA foreign_keys = OFF;
+    INSERT INTO deck_subscription (student_id, deck_id) VALUES (3, 1), (3, 2);
+    UPDATE card SET front = '¿Qué es una entidad?', back = 'Un objeto del que se guarda información' WHERE card_id = 10;
+    UPDATE card SET front = 'I ____ to school', back = 'go', type = 'cloze' WHERE card_id = 20;
+    UPDATE card_state SET status = 'review', stability = 10, difficulty = 5, avg_response_ms = 6000,
+      last_review_at = '${daysAgo(12)}', due_at = '${daysAgo(2)}' WHERE card_id = 10;`);
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+async function open() {
+  await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <ReviewRoute />
+    </SafeAreaProvider>,
+  );
+  await settle();
+  await wait(NEW_FACE_MS);
+}
+/** Lets the chained database reads of one action finish. */
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 200; i++) await Promise.resolve();
+  });
+/** Taps right after a face appears are ignored, so each step leaves it on screen for a moment. */
+const NEW_FACE_MS = 600;
+const tap = async (name: string | RegExp) => {
+  await fireEvent.press(screen.getByRole('button', { name }));
+  await settle();
+};
+const press = async (name: string | RegExp) => {
+  await tap(name);
+  await wait(NEW_FACE_MS);
+};
+const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+const logs = () => db.all<{ card_id: number; rating: number; response_time_ms: number }>('SELECT card_id, rating, response_time_ms FROM review_log ORDER BY rowid');
+
+it('measures the answer without the background, shows real intervals and saves each rating at once', async () => {
+  await open();
+  expect(screen.getByText('¿Qué es una entidad?')).toBeTruthy();
+  expect(screen.getByText('1 / 2')).toBeTruthy();
+  expect(screen.queryByText('Un objeto del que se guarda información')).toBeNull();
+  expect(screen.queryByText(/\d+ s/)).toBeNull();
+
+  await wait(4000 - NEW_FACE_MS);
+  await act(async () => appState('background'));
+  await wait(60_000);
+  await act(async () => appState('active'));
+  await wait(5000);
+  await press('Ver respuesta');
+  expect(screen.getByText('Un objeto del que se guarda información')).toBeTruthy();
+  expect(screen.getByText('Respondiste en 9 s · tu promedio con esta tarjeta es 6 s')).toBeTruthy();
+  expect(logs()).toEqual([]);
+
+  const promised = Number(screen.getByRole('button', { name: /^Bien, en \d+ días$/ }).props.accessibilityLabel.match(/\d+/)[0]);
+  await wait(20_000);
+  await press(/^Bien/);
+  expect(logs()).toEqual([{ card_id: 10, rating: 3, response_time_ms: 9000 }]);
+  const [saved] = db.all<{ last_review_at: string; due_at: string }>('SELECT last_review_at, due_at FROM card_state WHERE card_id = 10');
+  expect((Date.parse(saved.due_at) - Date.parse(saved.last_review_at)) / 86_400_000).toBe(promised);
+  expect(db.all('SELECT table_name FROM pending_change ORDER BY change_id')).toEqual([{ table_name: 'review_log' }, { table_name: 'card_state' }]);
+  expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(1);
+
+  // Leaving halfway keeps the answer and sends it.
+  expect(screen.getByText('2 / 2')).toBeTruthy();
+  await press('Cerrar repaso');
+  expect(mockRouter.back).toHaveBeenCalled();
+  await screen.unmount();
+  expect(mockSync).toHaveBeenCalledWith(expect.objectContaining({ userId: 3, db: mockDb }));
+  await open();
+  expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
+  expect(screen.getByText('1 / 1')).toBeTruthy();
+});
+
+it('ignores the second tap of a double tap, both when the card turns and when the next one appears', async () => {
+  await open();
+  await tap('Ver respuesta');
+  await wait(300);
+  await tap(/^Fácil/);
+  expect(logs()).toEqual([]);
+  expect(screen.getByText('Un objeto del que se guarda información')).toBeTruthy();
+
+  await wait(300);
+  await tap(/^Fácil/);
+  expect(logs()).toHaveLength(1);
+  await wait(300);
+  await tap('Ver respuesta');
+  expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
+  await wait(300);
+  await tap('Ver respuesta');
+  expect(screen.getByRole('button', { name: /^Fácil/ })).toBeTruthy();
+});
+
+it('shows a failed card again in the same session and ends with the summary of the day', async () => {
+  await open();
+  await press('Ver respuesta');
+  await press(/^Otra vez, en \d+ min$/);
+  expect(mockHaptics.impactAsync).toHaveBeenCalledWith('light');
+  expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
+  await press('Ver respuesta');
+  await press(/^Fácil/);
+  expect(screen.getByText('¿Qué es una entidad?')).toBeTruthy();
+  expect(screen.getByText('2 / 2')).toBeTruthy();
+  await press('Ver respuesta');
+  await press(/^Bien, en \d+ días?$/);
+  expect(screen.getByText('¡Repaso de hoy completo!')).toBeTruthy();
+  expect(screen.getByLabelText('2 tarjetas repasadas')).toBeTruthy();
+  expect(screen.getByLabelText('1 tarjeta nueva')).toBeTruthy();
+  expect(screen.getByLabelText('1 tarjeta con Otra vez')).toBeTruthy();
+  expect(logs().map((l) => [l.card_id, l.rating])).toEqual([[10, 1], [20, 4], [10, 3]]);
+  await press('Listo');
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it('offers four options, or writing when the card asks for it, and turns without an answer too', async () => {
+  db.raw.exec(`INSERT INTO card_option (card_id, text, is_correct) VALUES (10, 'Un objeto del que se guarda información', 1),
+    (10, 'Una acción', 0), (10, 'Un tipo de dato', 0), (10, 'Una restricción', 0), (10, 'Un índice', 0);
+    UPDATE card_state SET status = 'review', format = 'typing', stability = 9, difficulty = 5,
+      last_review_at = '${daysAgo(10)}', due_at = '${daysAgo(1)}' WHERE card_id = 20;`);
+  await open();
+  expect(screen.getAllByRole('radio')).toHaveLength(4);
+  await fireEvent.press(screen.getAllByRole('radio').find((o) => !o.props.accessibilityLabel.startsWith('Un objeto'))!);
+  await press('Comprobar');
+  expect(screen.getByText(/^Elegiste: /)).toBeTruthy();
+  expect(screen.getByText('No es la correcta.')).toBeTruthy();
+  // The student decides the rating: all four stay available.
+  expect(screen.getAllByRole('button', { name: /, en / })).toHaveLength(4);
+  await press(/^Difícil/);
+
+  expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Escribe la respuesta'), 'GO.');
+  await press('Comprobar');
+  expect(screen.getByText('Escribiste: GO.')).toBeTruthy();
+  expect(screen.getByText('Respuesta correcta.')).toBeTruthy();
+});
+
+it('shows the steps of an "ordenar" card out of order and then numbered', async () => {
+  db.raw.exec("UPDATE card SET type = 'ordering', front = 'Ordena las formas normales', back = '1FN|2FN|3FN' WHERE card_id = 10");
+  await open();
+  const shown = screen.getAllByText(/^\dFN$/).map((t) => t.props.children);
+  expect(shown).not.toEqual(['1FN', '2FN', '3FN']);
+  await press('Ver respuesta');
+  expect(screen.getByLabelText('Paso 1: 1FN')).toBeTruthy();
+  expect(screen.getByLabelText('Paso 3: 3FN')).toBeTruthy();
+});
+
+it('says when there is nothing to review', async () => {
+  db.raw.exec('DELETE FROM deck_subscription');
+  await open();
+  expect(screen.getByText('No tienes tarjetas por repasar')).toBeTruthy();
+  await press('Volver');
+  expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it('keeps the card when saving fails and goes on when a sync suspends its institution', async () => {
+  await open();
+  await press('Ver respuesta');
+  db.raw.exec("CREATE TRIGGER full BEFORE INSERT ON review_log BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+  await press(/^Bien/);
+  expect(screen.getByText('No pudimos guardar tu respuesta. Elige de nuevo.')).toBeTruthy();
+  db.raw.exec("DROP TRIGGER full; UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await press(/^Bien/);
+  expect(screen.getByText(/Esta institución está suspendida/)).toBeTruthy();
+  expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
+  expect(logs()).toEqual([]);
+});

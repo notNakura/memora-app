@@ -75,6 +75,23 @@ export function ShieldCheckIcon({ color, size = 22 }: IconProps) {
   );
 }
 
+export function CloseIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
+export function StopwatchIcon({ color, size = 18 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Circle cx="12" cy="13" r="8" />
+      <Path d="M12 9v4l2 2M9 2h6" />
+    </Svg>
+  );
+}
+
 export function EnterIcon({ color, size = 22 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
