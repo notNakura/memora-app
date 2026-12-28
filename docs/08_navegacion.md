@@ -35,7 +35,7 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
 - **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
-  `pantalla`, `pantalla/ID`, `pantalla/seccion/ID` o `pantalla/institucion/ID`:
+  `pantalla`, `pantalla/ID`, `pantalla/seccion/ID`, `pantalla/institucion/ID` o `pantalla?dato=valor`:
 
   | `link` | Abre | Lo usan |
   |---|---|---|
