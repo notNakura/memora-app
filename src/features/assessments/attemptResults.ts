@@ -2,7 +2,7 @@
 // them out from its own answers until the server grades the attempt; from then on, what the server says counts.
 import { dayNumber, localDay, parseUtc } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
-import { refusalOf } from '../../services/sync/refusedAttempts';
+import { isRejected, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
 import { countingAttempt, gradeQuestions, PLAN_DAYS, planDays } from './grading';
 
@@ -31,7 +31,7 @@ export type AttemptResult = {
   minMastery: number;
   masteryPct: number;
   reached: boolean;
-  /** Over 20; null unless the teacher shows it. */
+  /** Over 20; null unless the teacher shows it, or when the server rejected the end and will not grade it. */
   grade: number | null;
   /** The server has not graded it yet. */
   isEstimate: boolean;
@@ -70,6 +70,7 @@ type AttemptRow = {
   creates_plan: number;
   allows_retake: number;
   has_second: number;
+  end_rejected: number;
   suspended: number;
 };
 type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; is_active: number };
@@ -78,7 +79,7 @@ type QuestionRow = { card_id: number; points: number; is_right: number; is_answe
 const FINISHED = `
 SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, a.closes_at, x.new_closes_at, t.mastery_pct, t.grade,
        t.started_here, a.min_mastery, a.show_grade, a.updates_cards, a.creates_plan, a.allows_retake,
-       i.status = 'suspended' AS suspended,
+       i.status = 'suspended' AS suspended, ${isRejected('attempt', 't.attempt_id')} AS end_rejected,
        EXISTS (SELECT 1 FROM attempt n WHERE n.assessment_id = t.assessment_id AND n.student_id = t.student_id
                   AND n.attempt_number = 2 AND ${refusalOf('n.attempt_id')} IS NULL) AS has_second
   FROM attempt t
@@ -93,8 +94,9 @@ SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, 
    AND (t.mastery_pct IS NOT NULL OR t.started_here = 1) AND ${refusalOf('t.attempt_id')} IS NULL
  ORDER BY t.attempt_number`;
 
+// An answer the server rejected is wrong, as it is for the server.
 const QUESTIONS = `
-SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AS is_right, r.attempt_id IS NOT NULL AS is_answered, COALESCE(c.is_active, 0) AS is_active
+SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AND NOT ${isRejected('answer', "r.attempt_id || ':' || r.question_id")} AS is_right, r.attempt_id IS NOT NULL AS is_answered, COALESCE(c.is_active, 0) AS is_active
   FROM attempt t
   JOIN question q ON q.assessment_id = t.assessment_id
   LEFT JOIN card c ON c.card_id = q.card_id
@@ -172,7 +174,7 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
     minMastery,
     masteryPct,
     reached,
-    grade: row.show_grade ? (isEstimate ? own.grade : row.grade) : null,
+    grade: row.show_grade && !(isEstimate && row.end_rejected) ? (isEstimate ? own.grade : row.grade) : null,
     isEstimate,
     ranOutOfTime: row.started_here === 1 && questions.some((q) => !q.is_answered),
     cards: countCards(questions, own.masteryPct, masteryPct),

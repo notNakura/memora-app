@@ -4,15 +4,16 @@ import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { tapFeedback } from '../../components/feedback';
 import { Notice } from '../../components/Notice';
+import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
-import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
+import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 type Props = {
   /** `at`: when it was read; the dates are told from it. */
-  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; at: Date }>;
+  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; at: Date }>;
   onRetry: () => void;
   /** Starts the assessment, or goes on with the attempt in progress. */
   onOpen: (assessmentId: number) => void;
@@ -27,7 +28,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
     <TeacherFrame title="Evaluar" inTabs>
       {error ? <Notice tone="error" message={error} /> : null}
       <LoadGate state={state} onRetry={onRetry}>
-        {({ assessments, results, at }) => {
+        {({ assessments, results, rejections, at }) => {
           const current = assessments.filter((a) => a.phase === 'in_progress' || a.phase === 'open' || a.phase === 'upcoming');
           const plans = results.filter((r) => r.plan?.pending.length);
           const waiting = results.filter((r) => r.retake === 'after_sync');
@@ -41,7 +42,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
                 />
               ) : null}
               {current.map((a) => (
-                <CurrentCard key={a.assessmentId} assessment={a} now={at} onOpen={() => onOpen(a.assessmentId)} />
+                <CurrentCard key={a.assessmentId} assessment={a} rejection={a.phase === 'in_progress' ? rejections.get(a.attemptId!) : undefined} now={at} onOpen={() => onOpen(a.assessmentId)} />
               ))}
               {plans.map((r) => (
                 <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
@@ -55,7 +56,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
               ))}
               {results.length ? <SectionTitle>Historial</SectionTitle> : null}
               {results.map((r) => (
-                <ResultRow key={r.attemptId} result={r} refusal={refusalAfter(r, assessments)} now={at} onPress={() => onOpenResult(r.attemptId)} />
+                <ResultRow key={r.attemptId} result={r} refusal={refusalAfter(r, assessments)} rejection={rejections.get(r.attemptId)} now={at} onPress={() => onOpenResult(r.attemptId)} />
               ))}
             </>
           );
@@ -68,7 +69,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
 type CardProps = { assessment: AssessmentSummary; now: Date };
 
 /** Teal when it can be presented now; dark while it has not opened or when it goes on in another phone. */
-function CurrentCard({ assessment, now, onOpen }: CardProps & { onOpen: () => void }) {
+function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejection?: Rejection; onOpen: () => void }) {
   const { isElsewhere } = assessment;
   const waiting = assessment.phase === 'upcoming' || isElsewhere;
   const running = assessment.phase === 'in_progress' && !isElsewhere && !assessment.isPaused && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
@@ -83,6 +84,7 @@ function CurrentCard({ assessment, now, onOpen }: CardProps & { onOpen: () => vo
       <Text style={[styles.facts, text]}>{factsText(assessment)}</Text>
       {assessment.isAdjusted ? <Text style={[styles.phase, text]}>{ADJUSTED}</Text> : null}
       {assessment.refusal !== null ? <Text style={[styles.phase, text]}>{refusalText(assessment.refusal)}</Text> : null}
+      {rejection ? <Text style={[styles.phase, text]}>{rejectionText(rejection)}</Text> : null}
       {isElsewhere ? <Text style={[styles.phase, text]}>{ELSEWHERE}</Text> : null}
       {running ? <Text style={[styles.phase, text]}>{CLOCK_RUNNING}</Text> : null}
       {waiting ? null : (
@@ -137,11 +139,11 @@ function ClosedRow({ assessment, now }: CardProps) {
 }
 
 /** One attempt with its result; it opens Resultados (14). */
-type ResultRowProps = { result: AttemptResult; refusal: string | null; now: Date; onPress: () => void };
+type ResultRowProps = { result: AttemptResult; refusal: string | null; rejection?: Rejection; now: Date; onPress: () => void };
 
-function ResultRow({ result, refusal, now, onPress }: ResultRowProps) {
+function ResultRow({ result, refusal, rejection, now, onPress }: ResultRowProps) {
   const { title, number, masteryPct, grade, counts } = result;
-  const lines = [`Intento ${number} · ${percentText(masteryPct)} de dominio`, presentedText(result, now), ...(counts ? [COUNTS] : []), ...(refusal === null ? [] : [refusalText(refusal)])];
+  const lines = [`Intento ${number} · ${percentText(masteryPct)} de dominio`, presentedText(result, now), ...(counts ? [COUNTS] : []), ...(refusal === null ? [] : [refusalText(refusal)]), ...(rejection ? [rejectionText(rejection)] : [])];
   const spokenGrade = grade === null ? [] : [`Nota ${decimalText(grade)} de 20`];
   return (
     <Pressable

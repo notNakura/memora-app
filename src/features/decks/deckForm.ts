@@ -10,6 +10,7 @@ export const MAX_CARDS = 500;
 export const GAP = '____';
 const MAX_TEXT = 2000;
 export const MAX_OPTION = 255;
+export const MAX_STEPS = 20;
 
 /** `key` identifies the card on the screen; `cardId` is the one of the server, missing until it is published. */
 export type FormCard = Omit<CardInput, 'type'> & { key: string; cardId?: number; type: CardType };
@@ -51,16 +52,22 @@ export async function readFormSubjects(db: SyncDatabase, { userId, institutionId
   return [...subjects.values()];
 }
 
+/** The options of a card with wrong ones; without them the server takes answers of other cards. */
+export const optionsOf = (correct: string, wrong: string[]): FormCard['options'] =>
+  wrong.length > 0 ? [{ text: correct, isCorrect: true }, ...wrong.map((text) => ({ text, isCorrect: false }))] : [];
+
+export const NO_GAP = 'Marca el espacio que hay que completar.';
+export const FEW_STEPS = 'Escribe al menos dos pasos.';
 export type CardErrors = Partial<Record<'front' | 'back' | 'options', string>>;
 
 export function checkCard({ type, front, back, options }: Omit<FormCard, 'key'>): CardErrors {
   const errors: CardErrors = {};
   if (!front) errors.front = type === 'cloze' ? 'Escribe la frase.' : 'Escribe la pregunta.';
   else if (front.length > MAX_TEXT) errors.front = `Puede tener hasta ${MAX_TEXT} caracteres.`;
-  else if (type === 'cloze' && !front.includes(GAP)) errors.front = 'Marca el espacio que hay que completar.';
+  else if (type === 'cloze' && !front.includes(GAP)) errors.front = NO_GAP;
 
   if (type === 'ordering' && (back.split('|').length < 2 || back.split('|').some((step) => !step.trim()))) {
-    errors.back = 'Escribe al menos dos pasos.';
+    errors.back = FEW_STEPS;
   } else if (!back) errors.back = 'Escribe la respuesta.';
   else if (back.length > MAX_TEXT) errors.back = `Puede tener hasta ${MAX_TEXT} caracteres.`;
 
@@ -186,6 +193,23 @@ export function deckChanges(base: DeckForm, form: DeckForm): { patch: DeckPatch;
     ...(deletedCardIds.length > 0 && { deletedCardIds }),
   };
   return Object.keys(patch).length > 0 ? { patch, sent } : null;
+}
+
+/** The server reads up to 1 MB per request; the rest is for the cards written after importing. */
+export const MAX_SENT_BYTES = 900_000;
+const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/**
+ * How many of the new cards, from the first one, the deck can take and still be saved, and what stops the others.
+ * `published`: the deck the server has, of which only the changes are sent.
+ */
+export function countThatFit(cards: FormCard[], form: DeckForm, published?: DeckForm): { count: number; limit: 'cards' | 'size' | null } {
+  let left = MAX_SENT_BYTES - bytesOf(published ? deckChanges(published, form)?.patch : toDraft(form));
+  const large = cards.findIndex((card) => (left -= bytesOf(toInput(card)) + 1) < 0);
+  const count = large < 0 ? cards.length : large;
+  const free = Math.max(0, MAX_CARDS - form.cards.length);
+  if (free < count) return { count: free, limit: 'cards' };
+  return { count, limit: large < 0 ? null : 'size' };
 }
 
 /** The server may have added options to a card, never removed them. */

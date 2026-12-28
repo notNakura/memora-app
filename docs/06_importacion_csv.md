@@ -27,7 +27,13 @@ Dos columnas sin encabezado (anverso, reverso), compatible con exportaciones de 
 
 ## Reglas
 
-- Hasta 500 filas por archivo.
+- Hasta 500 filas y 1 MB por archivo. Un mazo puede tener hasta 500 tarjetas: si no caben todas, la vista previa
+  dice cuántas entran y hasta qué fila.
+- La unidad es de la materia del mazo: si el archivo la indica, hay que elegir antes la materia.
+- Cada fila cumple las mismas reglas que una tarjeta escrita a mano (longitudes, hueco, pasos y opciones). Un texto con
+  comas o punto y coma va entre comillas.
+- Un archivo vacío, que no es CSV o que no está en UTF-8 no se importa, y la aplicación explica por qué. El archivo se
+  lee en el teléfono, sin conexión, y no se guarda ninguna copia.
 - Vista previa antes de guardar; filas con error marcadas con el motivo ("falta el reverso", "tipo no
   válido", "unidad inexistente"). Solo se importan las válidas.
 - Las tarjetas de imagen con zonas tapadas no se importan: se crean en la aplicación.

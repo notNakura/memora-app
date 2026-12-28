@@ -68,6 +68,19 @@ it('works out the result without a connection, with the cards that can still be 
   expect(await read(2)).toEqual([]);
 });
 
+it('does not count an answer the server rejected, nor gives a grade when it rejected the end', async () => {
+  addAssessment(node.raw, 1);
+  node.raw.exec('UPDATE assessment SET show_grade = 1');
+  addAttempt('mine', 1, [true, true, false]);
+  const rejected = (table: string, id: string) =>
+    node.raw.exec(`INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('${table}', '${id}', 'update', '{}', 'x')`);
+  expect((await read())[0]).toMatchObject({ masteryPct: 66.67, grade: 13.33 });
+  rejected('answer', 'mine:102');
+  expect((await read())[0]).toMatchObject({ masteryPct: 33.33, grade: 6.67, cards: { right: 1, failed: 2 } });
+  rejected('attempt', 'mine');
+  expect((await read())[0]).toMatchObject({ masteryPct: 33.33, grade: null });
+});
+
 it('says what the server says once it grades the attempt, also for one of another phone', async () => {
   addAssessment(node.raw, 1);
   addAttempt('mine', 1, [true, false, false], { mastery: 66.67, grade: 13.33 });

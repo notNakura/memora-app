@@ -248,6 +248,48 @@ it('a start that never reached the server because of a suspension is not present
   expect((await sync()).sent.map((c) => [c.op, c.recordId])).toEqual([['insert', again.id]]);
 });
 
+it('what is answered while a suspension arrives is kept, and sent when the institution comes back', async () => {
+  addAssessment(node.raw, 1, { closesAt: '2099-01-01T00:00:00' });
+  const attempt = await start();
+  await attempt.answer(5, 101, 101);
+  const institution = (status: string) => ({ institution: [{ institution_id: 1, name: 'UNERG', type: 'university', join_code: 'UNERGK26', status, created_by: 1 }] });
+  const sent: PushRequest['changes'] = [];
+  const run = (status: string, whilePulling = async () => {}) => {
+    const api: SyncApi = {
+      push: async (_token, body) => {
+        sent.push(...body.changes);
+        return { results: accept(body), conflicts: 0 };
+      },
+      pull: async () => {
+        await whilePulling();
+        return { cursor: 'c', tables: institution(status) };
+      },
+    };
+    return syncNow({ db: node.db, api, call: (fn) => fn('t'), userId: 3, device: 'Android' });
+  };
+  // The start and the first answer have arrived; the others and the end are saved before the download does.
+  const outcome = await run('suspended', async () => {
+    for (const question of [102, 103]) await attempt.answer(9, question, null);
+    await recordReview(node.db, { studentId: 3, cardId: 12, now: at(10), rating: 3, responseTimeMs: 4000 });
+  });
+  expect(outcome.notices).toEqual([expect.stringMatching(/Descartamos \d cambios?/)]);
+  const waiting = () => node.all('SELECT table_name AS t, operation AS op FROM pending_change ORDER BY change_id');
+  const kept = [{ t: 'answer', op: 'insert' }, { t: 'answer', op: 'insert' }, { t: 'attempt', op: 'update' }];
+  expect(waiting()).toEqual(kept);
+
+  sent.length = 0;
+  expect((await run('suspended')).notices).toEqual([]);
+  expect(waiting()).toEqual(kept);
+  // They do not keep the person in the section: the server already has the attempt.
+  await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
+  // The run that finds out that it came back asks for the one that sends them.
+  expect(await run('active')).toMatchObject({ result: 'success', retry: true, unsent: true });
+  expect(sent).toEqual([]);
+  expect((await run('active')).retry).toBeUndefined();
+  expect(sent.map((c) => [c.table, c.op, c.payload.question_id])).toEqual([['answer', 'insert', 102], ['answer', 'insert', 103], ['attempt', 'update', undefined]]);
+  expect(waiting()).toEqual([]);
+});
+
 it('before leaving a section it ends what must end and sends it, or does not let the person leave', async () => {
   const leave = (section = 7) => sendSectionAttempts(node.db, 3, section);
   addAssessment(node.raw, 1, { closesAt: '2099-01-01T00:00:00' });

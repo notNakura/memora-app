@@ -27,7 +27,13 @@
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
   Un intento de evaluación cuyo inicio se descarta así también se borra: el servidor nunca lo conoció, y la persona
-  puede empezar de nuevo si la evaluación sigue abierta.
+  puede empezar de nuevo si la evaluación sigue abierta. Si el servidor ya tiene el intento, las respuestas y el cierre
+  guardados mientras llegaba la suspensión no se descartan: esperan en el teléfono y se envían cuando la institución se
+  reactiva.
+- **Intento agotado con la aplicación cerrada:** termina al abrirla, en cualquier pantalla, después de la descarga (que puede
+  traer tiempo extra) o también sin conexión, y su cierre se envía de inmediato.
+- **Respuestas o cierre rechazados:** si el servidor tiene el intento pero rechaza una respuesta o su cierre, no se reenvían y
+  Evaluar lo dice con el motivo en ese intento.
 - **Intento en curso:** solo se continúa y se termina en el teléfono donde empezó, que es el que tiene las respuestas.
   Los demás lo muestran en curso, pero no escriben nada de él.
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
@@ -43,6 +49,14 @@
   `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
   sincronización al llegar como notificación push.
+
+## Reintentos
+
+- Se sincroniza al abrir la aplicación, al volver a ella y cuando una acción lo pide (salir de un repaso, responder).
+- **Sin conexión** se reintenta a los 5 s, 15 s, 1 min y luego cada 5 minutos.
+- **Si el servidor falla** (429 o 5xx) se usan las mismas esperas y, si aún quedan repasos, intentos u otros cambios por
+  enviar, después 15 min, 30 min y cada hora hasta que se envíen. Si solo quedan borradores de mazos o nada, se deja de
+  insistir hasta que se abra la aplicación o se pida otra sincronización.
 
 ## Borradores de mazos
 

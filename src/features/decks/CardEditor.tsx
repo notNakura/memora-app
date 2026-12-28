@@ -14,7 +14,7 @@ import { TabSwitch } from '../../components/TabSwitch';
 import { colors, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { stepsOf } from '../review/cardContent';
-import { type CardErrors, checkCard, type FormCard, type FormSubject, GAP, newKey } from './deckForm';
+import { type CardErrors, checkCard, type FormCard, type FormSubject, GAP, MAX_STEPS, newKey, optionsOf } from './deckForm';
 
 type EditableType = 'basic' | 'cloze' | 'ordering';
 const TYPES: { key: EditableType; label: string }[] = [
@@ -28,7 +28,6 @@ const TEXTS: Record<EditableType, { front: string; placeholder: string; hint: st
   ordering: { front: 'Pregunta', placeholder: '¿En qué orden se normaliza una tabla?', hint: 'Escribe los pasos en el orden correcto. Se muestran desordenados.' },
 };
 const MAX_WRONG = 3;
-const MAX_STEPS = 20;
 const NO_UNIT = 'none';
 
 const trimmed = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean);
@@ -52,8 +51,7 @@ function toCard(draft: Draft, { key, cardId }: Pick<FormCard, 'key' | 'cardId'>)
   const { type, unitId, front, answer, steps, wrong, correct } = draft;
   const back = type === 'ordering' ? trimmed(steps).join(' | ') : answer.trim();
   const others = type === 'ordering' ? [] : trimmed(wrong);
-  const options = others.length ? [{ text: correct ?? back, isCorrect: true }, ...others.map((text) => ({ text, isCorrect: false }))] : [];
-  return { key, cardId, type, unitId, front: front.trim(), back, options };
+  return { key, cardId, type, unitId, front: front.trim(), back, options: optionsOf(correct ?? back, others) };
 }
 
 type Props = {

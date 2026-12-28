@@ -11,23 +11,31 @@ import { syncAfterChange, syncNow, type SyncDeps, type SyncOutcome } from './syn
 
 export const deviceName = () => `${Platform.OS === 'ios' ? 'iOS' : Platform.OS === 'android' ? 'Android' : 'Web'} – Memora`;
 
-export function useAutoSync({ userId, call }: { userId: number | null; call: SyncDeps['call'] }) {
+type Input = {
+  userId: number | null;
+  call: SyncDeps['call'];
+  /** Ends the attempts of the person whose time ran out, maybe with the application closed. Returns whether any did. */
+  settle: (db: SyncDatabase, userId: number) => Promise<boolean>;
+};
+
+export function useAutoSync({ userId, call, settle }: Input) {
   const db: SyncDatabase = useSQLiteContext();
   const auto = useRef<ReturnType<typeof startAutoSync> | null>(null);
   const callRef = useRef(call);
   callRef.current = call;
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
 
   useEffect(() => {
     if (userId === null) return;
     const s = startAutoSync({
-      run: (afterChange) =>
-        (afterChange ? syncAfterChange : syncNow)({
-          db,
-          api: syncApi,
-          call: (fn, owner) => callRef.current(fn, owner),
-          userId,
-          device: deviceName(),
-        }),
+      run: async (afterChange) => {
+        const deps: SyncDeps = { db, api: syncApi, call: (fn, owner) => callRef.current(fn, owner), userId, device: deviceName() };
+        const outcome = await (afterChange ? syncAfterChange : syncNow)(deps);
+        // After the download, which may bring more time from the teacher; also without a connection.
+        const ended = await settleRef.current(db, userId).catch(() => false);
+        return ended ? syncNow(deps) : outcome;
+      },
     });
     auto.current = s;
     const unregister = registerSyncRunner(s.syncAfterChange);

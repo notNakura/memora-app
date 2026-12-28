@@ -1,4 +1,5 @@
-// After leaving a section the server no longer accepts its attempts: they are sent before (Issue #45).
+// After leaving a section the server no longer accepts its attempts: they are sent before (Issue #45). It does accept the
+// rest of one it already has, which is held while its institution is suspended.
 import { ApiError } from '../../services/api/client';
 import { requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
@@ -17,7 +18,8 @@ const RUNNING = `SELECT a.title FROM attempt t JOIN assessment a ON a.assessment
     AND ${refusalOf('t.attempt_id')} IS NULL AND NOT ${isSuspendedDeck('a.deck_id')}`;
 const UNSENT = `SELECT 1 FROM pending_change p JOIN attempt t ON p.record_id = t.attempt_id OR p.record_id LIKE t.attempt_id || ':%'
   JOIN assessment a ON a.assessment_id = t.assessment_id
-  WHERE t.student_id = ? AND a.section_id = ? AND p.table_name IN ('attempt', 'answer') AND p.rejected_reason IS NULL`;
+  WHERE t.student_id = ? AND a.section_id = ? AND p.table_name IN ('attempt', 'answer') AND p.rejected_reason IS NULL
+    AND NOT ${isSuspendedDeck('a.deck_id')}`;
 
 /**
  * Sends what is pending of the section's assessments; throws, with a message for the person, when it cannot. An attempt in

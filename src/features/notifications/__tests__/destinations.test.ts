@@ -159,6 +159,17 @@ it('opens the tabs of the active institution, and explains what cannot be opened
   expect(await to('evaluar', '', null)).toEqual({ refused: REFUSED.student });
   expect(await to('instituciones')).toEqual({ href: '/institutions', view: null, isTab: false });
   expect(await to(null)).toBeNull();
-  expect(await to('reportes?tarjeta=10')).toEqual({ refused: REFUSED.reports });
   expect(await to('algo-nuevo?x=1')).toEqual({ refused: REFUSED.unknown });
+});
+
+it('opens the reports of a card in the institution of its deck, and explains when it is gone', async () => {
+  expect(await to('reportes?tarjeta=20')).toEqual(at(2, 'student', '/reports?card=20', false));
+  role(2, 'teacher');
+  expect(await to('reportes?tarjeta=20', '', { institutionId: 1, role: 'teacher' })).toEqual(at(2, 'teacher', '/reports?card=20', false));
+  for (const link of ['reportes?tarjeta=99', 'reportes?tarjeta=x', 'reportes?tarjeta=20&otra=1', 'reportes']) {
+    expect(await to(link)).toEqual({ refused: REFUSED.reports });
+  }
+  node.raw.exec("UPDATE membership SET status = 'removed' WHERE institution_id = 2; UPDATE deck SET is_deleted = 1 WHERE deck_id = 1");
+  expect(await to('reportes?tarjeta=20')).toEqual({ refused: REFUSED.reports });
+  expect(await to('reportes?tarjeta=10')).toEqual({ refused: REFUSED.reports });
 });
