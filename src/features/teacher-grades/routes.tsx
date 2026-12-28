@@ -1,11 +1,15 @@
-// Notas de la evaluación (32) connected to the session and to Expo Router.
+// Notas de la evaluación (32) and Dar tiempo extra connected to the session and to Expo Router.
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import type { Grades } from '../../services/api/teacherAssessments';
 import { useOpenOnce } from '../decks/routes';
+import { useLeaveGuard } from '../decks/useLeaveGuard';
 import type { AssessmentsClient } from '../teacher-assessments/client';
-import { editHref, useGoBack, useScope } from '../teacher-assessments/routes';
+import { editHref, LeaveSheet, useGoBack, useScope } from '../teacher-assessments/routes';
 import { LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
-import { toId, useVisits } from '../teacher/routes';
+import { teacherHrefs, toId, useVisits } from '../teacher/routes';
+import { ExtraTimeScreen } from './ExtraTimeScreen';
+import { EMPTY_GRANT, isWritten } from './grant';
 import { GradesScreen } from './GradesScreen';
 import { useGrades } from './useGrades';
 
@@ -45,6 +49,38 @@ function ShownGrades({ client, grades, onChange, outdated, onRefresh }: ShownPro
       onRefresh={onRefresh}
       onBack={goBack}
       onEdit={() => open(editHref(grades.assessment.assessmentId))}
+      onStudent={(studentId) => open(teacherHrefs.student(grades.assessment.sectionId, studentId, grades.assessment.assessmentId))}
     />
+  );
+}
+
+/** Dar tiempo extra. `assessment` is the one of the grades they came from. */
+export function ExtraTimeRoute() {
+  const scope = useScope();
+  const params = useLocalSearchParams<{ sectionId: string; studentId: string; assessment?: string }>();
+  const sectionId = toId(params.sectionId);
+  const studentId = toId(params.studentId);
+  if (!scope || sectionId === null || studentId === null) return null;
+  return (
+    <GuardedExtraTime
+      key={`${scope.institutionId}:${sectionId}:${studentId}`}
+      client={scope.client}
+      sectionId={sectionId}
+      studentId={studentId}
+      wanted={toId(params.assessment)}
+    />
+  );
+}
+
+function GuardedExtraTime(props: { client: AssessmentsClient; sectionId: number; studentId: number; wanted: number | null }) {
+  const goBack = useGoBack();
+  // Here, so that choosing another assessment keeps what was written.
+  const [form, setForm] = useState(EMPTY_GRANT);
+  const { asking, stay, leave } = useLeaveGuard(isWritten(form));
+  return (
+    <>
+      <ExtraTimeScreen {...props} form={form} onForm={setForm} onBack={goBack} />
+      <LeaveSheet visible={asking} onStay={stay} onLeave={() => leave()} />
+    </>
   );
 }

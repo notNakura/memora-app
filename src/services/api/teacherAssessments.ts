@@ -83,6 +83,10 @@ export type Grades = {
   students: StudentGrade[];
 };
 
+/** Dates in ISO with their zone. What is left out stays as it was granted before. */
+export type ExceptionInput = { extraTimeSec?: number; newClosesAt?: string; reason: string };
+export type AssessmentException = Pick<StudentGrade, 'studentId' | 'name' | 'extraTimeSec' | 'newClosesAt'> & { reason: string; grantedAt: string };
+
 type Answer = Promise<{ assessment: Assessment }>;
 
 const base = (institutionId: number) => `/institutions/${institutionId}/assessments`;
@@ -130,4 +134,7 @@ export const teacherAssessmentsApi = {
   /** The CSV file: cédula, name, grade, mastery and attempt of each student. */
   gradesCsv: (token: string, institutionId: number, assessmentId: number) =>
     request<string>(`${one(institutionId, assessmentId)}/grades.csv`, { token, as: 'text' }),
+  /** Extra time or a closing date of their own (RF-42). Repeating it leaves the same. */
+  grant: (token: string, institutionId: number, assessmentId: number, studentId: number, body: ExceptionInput) =>
+    request<{ exception: AssessmentException }>(`${one(institutionId, assessmentId)}/exceptions/${studentId}`, { method: 'PUT', body, token }),
 };

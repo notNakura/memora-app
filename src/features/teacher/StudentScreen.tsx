@@ -1,7 +1,7 @@
 // Pantalla 28 · Desempeño del estudiante (RF-38, RF-46, CU-23): mastery per unit, last review, plan,
 // streak, recent activity, assessments and most failed cards of one student of the teacher's section, from the
 // card_state / review_log already synced. Birth date and sex are never shown (RNF-12).
-// "Desbloquear unidad" works (RF-46); "Dar tiempo extra" waits for the assessments.
+// "Desbloquear unidad" (RF-46) works here; "Dar tiempo extra" (RF-42) has its own screen.
 // Visual reference: design/pantallas_png/28_Desempeno_del_estudiante.png
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -16,9 +16,7 @@ import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad 
 import type { TeacherClient } from './teacherClient';
 import { daysAgoText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
 
-type Props = { client: TeacherClient; sectionId: number; studentId: number; onBack: () => void };
-
-const EXTRA_TIME_PENDING = 'Dar tiempo extra estará disponible pronto, con las evaluaciones.';
+type Props = { client: TeacherClient; sectionId: number; studentId: number; onBack: () => void; onExtraTime: () => void };
 
 function subtitleOf(p: StudentPerformance) {
   const parts = [p.student.nationalId ? `C.I. ${formatNationalId(p.student.nationalId)}` : null];
@@ -26,7 +24,7 @@ function subtitleOf(p: StudentPerformance) {
   return parts.filter(Boolean).join(' · ') || undefined;
 }
 
-export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
+export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTime }: Props) {
   const { state, reload } = useLoad(() => client.student(sectionId, studentId));
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +161,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
               )}
 
               <View style={styles.actions}>
-                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={() => setInfo(EXTRA_TIME_PENDING)} style={t.grow} />
+                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} style={t.grow} />
                 <Button3D
                   label="Desbloquear unidad"
                   size="secondary"
