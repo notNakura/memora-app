@@ -21,6 +21,15 @@ const UNSENT = `SELECT 1 FROM pending_change p JOIN attempt t ON p.record_id = t
   WHERE t.student_id = ? AND a.section_id = ? AND p.table_name IN ('attempt', 'answer') AND p.rejected_reason IS NULL
     AND NOT ${isSuspendedDeck('a.deck_id')}`;
 
+const SYNC_WAIT_MS = 20_000;
+
+/** With a slow server the person is not kept waiting: it goes on in the background, and what is on the phone decides. */
+async function syncForAWhile() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([requestSync(), new Promise((resolve) => (timer = setTimeout(resolve, SYNC_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+
 /**
  * Sends what is pending of the section's assessments; throws, with a message for the person, when it cannot. An attempt in
  * progress on another phone (ATTEMPT_ELSEWHERE) does not keep them here: `anyway` leaves it as it is.
@@ -31,7 +40,7 @@ export async function sendSectionAttempts(db: SyncDatabase, studentId: number, s
   const hasUnsent = async () => (await db.getFirstAsync(UNSENT, [studentId, sectionId])) !== null;
   if (await running(1)) throw new ApiError(0, 'ATTEMPT_IN_PROGRESS', IN_PROGRESS);
   // The download also brings what another phone started since the last one.
-  if (!anyway || (await hasUnsent())) await requestSync();
+  if (!anyway || (await hasUnsent())) await syncForAWhile();
   if (await hasUnsent()) throw new ApiError(0, 'ATTEMPT_NOT_SENT', NOT_SENT);
   const other = anyway ? null : await running(0);
   if (other) throw new ApiError(0, 'ATTEMPT_ELSEWHERE', elsewhere(other.title));

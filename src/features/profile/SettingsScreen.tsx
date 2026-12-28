@@ -2,7 +2,7 @@
 // daily reminder, vibration, name privacy, new cards per day,
 // streak freeze, sections, help, personal data and sign out. The app has no sound effects.
 // Visual reference: design/pantallas_html/23_Ajustes_y_cuenta.html
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -35,8 +35,12 @@ type Props = {
   onBack: () => void;
   onSavePreferences: (patch: PreferencesPatch) => Promise<void>;
   onSavePersonalData: (data: PersonalDataChange) => Promise<void>;
-  /** `anyway`: the person already knows that they have an assessment in progress on another phone. */
-  onLeaveSection: (sectionId: number, anyway: boolean) => Promise<void>;
+  /**
+   * Checks and sends what is pending there; it may wait for the network. Rejects, with a message, when they should not leave.
+   * `anyway`: the person already knows that they have an assessment in progress on another phone.
+   */
+  onBeforeLeaveSection: (sectionId: number, anyway: boolean) => Promise<void>;
+  onLeaveSection: (sectionId: number) => Promise<void>;
   /** Reopens the start guide (screen 4, RF-53). */
   onOpenHelp: () => void;
   onSignOut: () => void;
@@ -53,13 +57,21 @@ function sectionDetail(e: Enrollment): string | null {
 }
 
 export function SettingsScreen(props: Props) {
-  const { user, streak, onFreeze, onBack, onSavePreferences, onSavePersonalData, onLeaveSection, onOpenHelp, onSignOut, countUnsent } =
-    props;
+  const { user, streak, onFreeze, onBack, onSavePreferences, onSavePersonalData, onOpenHelp, onSignOut, countUnsent } = props;
   const { preferences, save, error } = usePreferenceState(user, onSavePreferences);
   const [editingPersonalData, setEditingPersonalData] = useState(false);
   const [confirmingFreeze, setConfirmingFreeze] = useState(false);
   const [leaving, setLeaving] = useState<Enrollment | null>(null);
-  const [leaveBusy, setLeaveBusy] = useState(false);
+  /** While it checks, the person can still change their mind; once it is asked to the server, they cannot. */
+  const [leavePhase, setLeavePhase] = useState<'checking' | 'asked' | null>(null);
+  /** Changes when they cancel, choose another section or close the screen: what was waiting must not go on. */
+  const leaveTurn = useRef(0);
+  useEffect(
+    () => () => {
+      leaveTurn.current += 1;
+    },
+    [],
+  );
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [leaveAnyway, setLeaveAnyway] = useState(false);
   /** Changes not sent when the person asked to sign out; null when it is not being confirmed. */
@@ -78,19 +90,33 @@ export function SettingsScreen(props: Props) {
     save({ vibrationEnabled: enabled }, () => setVibrationEnabled(!enabled));
   };
 
-  const confirmLeave = async () => {
-    if (!leaving || leaveBusy) return;
+  const askToLeave = (section: Enrollment | null) => {
+    if (leavePhase === 'asked') return;
+    leaveTurn.current += 1;
+    setLeavePhase(null);
     setLeaveError(null);
-    setLeaveBusy(true);
+    setLeaveAnyway(false);
+    setLeaving(section);
+  };
+
+  const confirmLeave = async () => {
+    if (!leaving || leavePhase) return;
+    const turn = ++leaveTurn.current;
+    const isCurrent = () => leaveTurn.current === turn;
+    setLeaveError(null);
+    setLeavePhase('checking');
     try {
-      await onLeaveSection(leaving.sectionId, leaveAnyway);
-      setLeaving(null);
+      await props.onBeforeLeaveSection(leaving.sectionId, leaveAnyway);
+      if (!isCurrent()) return;
+      setLeavePhase('asked');
+      await props.onLeaveSection(leaving.sectionId);
+      if (isCurrent()) setLeaving(null);
     } catch (err) {
+      if (!isCurrent()) return;
       setLeaveError(errorMessage(err));
       setLeaveAnyway(err instanceof ApiError && err.code === 'ATTEMPT_ELSEWHERE');
-    } finally {
-      setLeaveBusy(false);
     }
+    if (isCurrent()) setLeavePhase(null);
   };
 
   const signOut = async () => {
@@ -185,11 +211,7 @@ export function SettingsScreen(props: Props) {
                     label="Salir"
                     variant="outline"
                     accessibilityLabel={`Salir de ${sectionLabel(e)}`}
-                    onPress={() => {
-                      setLeaveError(null);
-                      setLeaveAnyway(false);
-                      setLeaving(e);
-                    }}
+                    onPress={() => askToLeave(e)}
                   />
                 </View>
               );
@@ -204,12 +226,12 @@ export function SettingsScreen(props: Props) {
                 </Text>
                 {leaveError ? <Notice tone="error" message={leaveError} /> : null}
                 <Button3D
-                  label={leaveBusy ? 'Saliendo…' : leaveAnyway ? 'Salir de todos modos' : 'Salir de la sección'}
+                  label={leavePhase ? 'Saliendo…' : leaveAnyway ? 'Salir de todos modos' : 'Salir de la sección'}
                   size="secondary"
-                  disabled={leaveBusy}
+                  disabled={leavePhase !== null}
                   onPress={confirmLeave}
                 />
-                <Button3D label="Cancelar" size="secondary" tone="dark" onPress={() => setLeaving(null)} />
+                <Button3D label="Cancelar" size="secondary" tone="dark" disabled={leavePhase === 'asked'} onPress={() => askToLeave(null)} />
               </View>
             ) : null}
           </View>

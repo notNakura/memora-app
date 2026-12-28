@@ -319,6 +319,20 @@ it('before leaving a section it tells about an assessment in progress on another
   unregister();
 });
 
+it('before leaving a section it does not wait for a slow server for ever', async () => {
+  const unregister = registerSyncRunner(() => new Promise(() => undefined));
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+  const settled = jest.fn();
+  const leaving = sendSectionAttempts(node.db, 3, 7).then(settled);
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  expect(settled).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(20_000);
+  await leaving;
+  expect(settled).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+  unregister();
+});
+
 it('an attempt that cannot be ended does not keep the person in the section', async () => {
   addAssessment(node.raw, 1, { closesAt: '2026-12-20T15:00:10', totalMin: null });
   await start();
