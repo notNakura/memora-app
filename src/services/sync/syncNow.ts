@@ -1,4 +1,4 @@
-// One sync run (docs/07_sincronizacion.md): send pending changes, receive the server's, log it in sync_log.
+// One sync run (docs/07_sincronizacion.md): send pending changes, receive the server's, send the streak, log it in sync_log.
 // It never throws: without network the queue stays and the run is logged as failed.
 import { ApiError } from '../api/client';
 import type { OutgoingChange, SyncApi } from '../api/sync';
@@ -74,6 +74,30 @@ async function log(db: SyncDatabase, deps: SyncDeps, o: SyncOutcome, cursor: str
   );
 }
 
+/** Everything but the streak, which is first joined with the server's (see applyStreak) and sent after the pull. */
+const SENT_FIRST = UPLOAD_TABLES.filter((table) => table !== 'streak');
+
+async function sendStreak({ db, api, call, device }: SyncDeps, outcome: SyncOutcome) {
+  const pending = await db.getAllAsync<PendingRow>(
+    "SELECT * FROM pending_change WHERE table_name = 'streak' AND rejected_reason IS NULL ORDER BY change_id", [],
+  );
+  if (!pending.length) return;
+  const changes = pending.map(
+    (p): OutgoingChange => ({ id: p.change_id, table: 'streak', op: 'insert', recordId: p.record_id, payload: JSON.parse(p.payload_json) }),
+  );
+  const { results, conflicts } = await call((token) => api.push(token, { device, changes }));
+  outcome.sent += changes.length;
+  outcome.conflicts += conflicts;
+  for (const { id, status, reason } of results) {
+    if (status !== 'rejected') {
+      await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [id]);
+      continue;
+    }
+    outcome.rejected += 1;
+    await db.runAsync('UPDATE pending_change SET rejected_reason = ? WHERE change_id = ?', [reason ?? 'El servidor rechazó este cambio.', id]);
+  }
+}
+
 async function run(deps: SyncDeps): Promise<SyncOutcome> {
   const { db, api, call } = deps;
   const outcome: SyncOutcome = {
@@ -92,9 +116,9 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     // (deck, card, card_option) wait for the publish flow.
     const pending = await db.getAllAsync<PendingRow>(
       `SELECT change_id, table_name, record_id, operation, payload_json FROM pending_change
-        WHERE rejected_reason IS NULL AND table_name IN (${UPLOAD_TABLES.map(() => '?').join(', ')})
+        WHERE rejected_reason IS NULL AND table_name IN (${SENT_FIRST.map(() => '?').join(', ')})
         ORDER BY change_id`,
-      [...UPLOAD_TABLES],
+      SENT_FIRST,
     );
     for (let i = 0; i < pending.length; i += PUSH_BATCH) {
       const batch = pending.slice(i, i + PUSH_BATCH);
@@ -143,11 +167,12 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     const applied = await applyPull(db, pull);
     outcome.received = applied.received;
     applied.notices.forEach((notice) => notices.add(notice));
-    outcome.result = outcome.rejected > 0 ? 'partial' : 'success';
     cursor = pull.cursor;
+    await sendStreak(deps, outcome);
+    outcome.result = outcome.rejected > 0 ? 'partial' : 'success';
   } catch (err) {
     outcome.offline = err instanceof ApiError && err.code === 'NETWORK';
-    outcome.result = outcome.sent > 0 ? 'partial' : 'failed';
+    outcome.result = outcome.sent > 0 || cursor ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }
   outcome.notices = [...notices];

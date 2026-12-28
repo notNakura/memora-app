@@ -1,33 +1,40 @@
-// Streak of Ajustes y cuenta (23): the local `streak` row of the
-// signed-in user when it exists. The streak itself is built with the review flow; without a row the screen shows
-// "Disponible cuando empieces a repasar" with no action.
+// Streak of Ajustes y cuenta (23), read again after freezing it and after every sync. Null until the first review.
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { freezeTomorrow, getStreak, type Streak } from '../../services/review';
+import { onSyncFinished } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { useSession } from '../auth/session';
-import type { StreakInfo } from './preferences';
 
-export function useStreakInfo(): StreakInfo | null {
+export function useStreakInfo(): { streak: Streak | null; freeze: () => Promise<void> } {
   const db: SyncDatabase = useSQLiteContext();
   const { user } = useSession();
   const userId = user?.id ?? null;
-  const [streak, setStreak] = useState<StreakInfo | null>(null);
+  const [streak, setStreak] = useState<Streak | null>(null);
 
-  useEffect(() => {
-    if (userId === null) return;
-    let cancelled = false;
-    db.getFirstAsync<{ current_days: number; freezes_available: number }>(
-      'SELECT current_days, freezes_available FROM streak WHERE student_id = ?',
-      [userId],
-    )
-      .then((row) => {
-        if (!cancelled) setStreak(row ? { currentDays: row.current_days, freezesAvailable: row.freezes_available } : null);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+  const reload = useCallback(async () => {
+    if (userId !== null) setStreak(await getStreak(db, userId, new Date()));
   }, [db, userId]);
 
-  return streak;
+  useEffect(() => {
+    let current = true;
+    const refresh = () => {
+      if (current) reload().catch(() => undefined);
+    };
+    refresh();
+    const stop = onSyncFinished(refresh);
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [reload]);
+
+  // If it cannot be saved nothing changes, and the button stays there to try again.
+  const freeze = useCallback(async () => {
+    if (userId === null) return;
+    await freezeTomorrow(db, userId, new Date()).catch(() => undefined);
+    await reload().catch(() => undefined);
+  }, [db, userId, reload]);
+
+  return { streak, freeze };
 }

@@ -111,11 +111,20 @@ describe('SettingsScreen (23)', () => {
 
   it('shows the local streak and its freezes when it exists', async () => {
     const onFreeze = jest.fn();
-    await setup({ streak: { currentDays: 6, freezesAvailable: 1 }, onFreeze });
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }, onFreeze });
     expect(screen.getByText('Racha de 6 días')).toBeTruthy();
     expect(screen.getByText('1 congelación disponible para un día sin repasar')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
     expect(onFreeze).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false }],
+    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false }],
+    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true }],
+  ])('does not offer to freeze when %s', async (_, streak) => {
+    await setup({ streak, onFreeze: jest.fn() });
+    expect(screen.queryByRole('button', { name: 'Congelar mañana' })).toBeNull();
   });
 
   it('saves each switch (RF-37, RF-55) and applies the vibration setting right away', async () => {
