@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import type { User } from '../../services/api/client';
 import { useSession } from '../auth/session';
+import { NoticesButton } from '../notifications/NoticesButton';
 import { ShellPlaceholder } from '../shell/ShellPlaceholder';
 import { bindAdminService } from './adminService';
 import { AreasScreen } from './AreasScreen';
@@ -48,7 +49,7 @@ const NotAdmin = ({ title, screen }: { title: string; screen: number }) => (
 export function AreasRoute() {
   const { context, service } = useAdmin();
   if (!context || !service || !context.institutionAdmin) return <NotAdmin title="Áreas y administradores" screen={34} />;
-  return <AreasScreen institutionName={context.institutionName} service={service} />;
+  return <AreasScreen institutionName={context.institutionName} service={service} action={<NoticesButton />} />;
 }
 
 /** Usuarios (36); an area admin only sees the requests of its areas. */

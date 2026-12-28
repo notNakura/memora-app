@@ -11,7 +11,8 @@ import ReviewDeckPage from '../../../app/(app)/section/[sectionId]/endorsements/
 import TeacherSummary from '../../../app/(app)/teacher/index';
 import { OUTDATED, OUTDATED_ENDORSEMENTS } from '../parts';
 
-jest.mock('expo-sqlite', () => ({}));
+// The bell counts nothing here.
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({ getFirstAsync: async () => null }) }));
 jest.mock('expo-crypto', () => ({}));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 const mockSession = {

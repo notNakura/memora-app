@@ -88,6 +88,30 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
   Congelar mañana no cubre el día de hoy: si la persona todavía no ha repasado hoy, Ajustes lo avisa antes de gastarla.
 - Dos teléfonos: `docs/07_sincronizacion.md`, regla 5.
 
+## Insignias
+
+Las entrega el servidor al sincronizar (`user_badge`). Cada una se entrega **una sola vez por persona y no se quita**, aunque
+después falle una tarjeta, se agreguen tarjetas o se pierda la racha. El teléfono no escribe `user_badge`: aplica estas mismas
+reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe la insignia.
+
+| Código | Insignia | Se obtiene cuando |
+|---|---|---|
+| `UNIT_MASTERED` | Unidad dominada | Todas las tarjetas que cuentan de alguna unidad están en `mastered` a la vez. |
+| `STREAK_7` | Siete días | `streak.best_streak` llega a 7. Un día congelado conserva la racha, pero no suma. |
+| `FIRST_CHALLENGE` | Primer reto superado | Un reto terminado (`finished_at`) tiene al menos una tarjeta y todas están confirmadas (`challenge_card.confirmed`). |
+
+- **Tarjetas que cuentan en una unidad:** las activas con ese `unit_id` en todos los mazos que la persona estudia, juntos. Son los
+  mazos de la cola del día: propios, agregados o asignados a una sección activa. Una tarjeta sin repasos cuenta como no dominada.
+- **No cuentan:** las tarjetas sin unidad, las inactivas (eliminadas, o copias que guarda una evaluación), los mazos eliminados,
+  los de una institución suspendida y los que la persona ya no puede ver, por ejemplo los ocultos por moderación (salvo a su autor).
+  Tampoco cuenta un reto con tarjetas de un mazo que ya no puede ver.
+- **Dominada al 100 %, no al 80 %:** el 80 % de la cola del día solo abre la unidad siguiente; la insignia pide todas.
+- **El orden importa, el envío no:** si la unidad se dominó y después, sin conexión, se falló una tarjeta, se presentó una
+  evaluación o se agregó un mazo, la insignia se entrega igual. Para eso los cambios se envían en el orden en que se hicieron, y
+  `finished_at` de un reto se envía después de sus tarjetas.
+- **Quien ya cumplía** la condición la recibe en su siguiente sincronización.
+- No se crea un aviso por insignia.
+
 ## Reto de dominio
 
 - Lo propone el Planificador cada cierto tiempo o antes de una evaluación, no el estudiante.

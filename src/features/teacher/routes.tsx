@@ -5,6 +5,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Share } from 'react-native';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
+import { NoticesButton } from '../notifications/NoticesButton';
 import { EndorsementsScreen } from './EndorsementsScreen';
 import { InviteScreen } from './InviteScreen';
 import { RequestsScreen } from './RequestsScreen';
@@ -86,6 +87,7 @@ export function TeacherDashboardRoute() {
       onReviewDecks={(id) => open(teacherHrefs.endorsements(id))}
       onReports={() => open('/reports' as Href)}
       visits={visits}
+      action={<NoticesButton />}
     />
   );
 }
