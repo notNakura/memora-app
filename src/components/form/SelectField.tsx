@@ -1,9 +1,10 @@
 // Field that opens a sheet of OptionRows (React Native has no native <select>).
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from '../../theme';
 import { ChevronDownIcon } from '../icons';
 import { OptionRow } from '../OptionRow';
+import { FieldError } from './FieldError';
 import { fieldStyles } from './fieldStyles';
 
 export type SelectOption<V extends string> = { value: V; label: string };
@@ -14,9 +15,10 @@ type Props<V extends string> = {
   options: SelectOption<V>[];
   onChange: (value: V) => void;
   placeholder?: string;
+  error?: string;
 };
 
-export function SelectField<V extends string>({ label, value, options, onChange, placeholder = 'Elegir' }: Props<V>) {
+export function SelectField<V extends string>({ label, value, options, onChange, placeholder = 'Elegir', error }: Props<V>) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
@@ -25,15 +27,16 @@ export function SelectField<V extends string>({ label, value, options, onChange,
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? 'sin indicar'}`}
-        accessibilityHint="Abre la lista de opciones"
+        accessibilityHint={error ?? 'Abre la lista de opciones'}
         onPress={() => setOpen(true)}
-        style={[fieldStyles.box, fieldStyles.row]}
+        style={[fieldStyles.box, fieldStyles.row, error ? fieldStyles.focused : null]}
       >
         <Text numberOfLines={1} style={[fieldStyles.text, styles.flex, !current && fieldStyles.placeholder]}>
           {current?.label ?? placeholder}
         </Text>
         <ChevronDownIcon color={colors.textOnDark} />
       </Pressable>
+      <FieldError message={error} />
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable accessibilityLabel="Cerrar" style={styles.backdrop} onPress={() => setOpen(false)}>
@@ -41,7 +44,7 @@ export function SelectField<V extends string>({ label, value, options, onChange,
             <Text accessibilityRole="header" style={typography.heading}>
               {label}
             </Text>
-            <View accessibilityRole="radiogroup" style={styles.list}>
+            <ScrollView accessibilityRole="radiogroup" contentContainerStyle={styles.list}>
               {options.map((o) => (
                 <OptionRow
                   key={o.value}
@@ -53,7 +56,7 @@ export function SelectField<V extends string>({ label, value, options, onChange,
                   }}
                 />
               ))}
-            </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -65,6 +68,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(3,5,15,0.7)' },
   sheet: {
+    maxHeight: '85%',
     backgroundColor: colors.appBackground,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
