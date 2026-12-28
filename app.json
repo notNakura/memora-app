@@ -7,9 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
+      "bundleIdentifier": "com.grupo8.memora",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.grupo8.memora",
       "adaptiveIcon": {
         "backgroundColor": "#0E1430",
         "foregroundImage": "./assets/android-icon-foreground.png",
