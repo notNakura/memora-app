@@ -38,13 +38,13 @@ jest.mock('expo-router', () => ({
 jest.mock('@react-native-community/datetimepicker', () => () => null);
 jest.mock('../../../services/sync', () => ({ requestSync: async () => undefined }));
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
-jest.mock('../saveCsv', () => ({ ...jest.requireActual('../saveCsv'), saveCsv: jest.fn() }));
+jest.mock('../saveCsv', () => ({ ...jest.requireActual('../saveCsv'), saveCsv: jest.fn(), shareCsv: jest.fn() }));
 
 import { teacherAssessmentsApi as api } from '../../../services/api/teacherAssessments';
 import { OFFLINE } from '../../teacher-assessments/client';
 import { GradesRoute } from '../routes';
-import { saveCsv } from '../saveCsv';
-import { EXPORTED, NOT_SAVED } from '../useGrades';
+import { saveCsv, shareCsv } from '../saveCsv';
+import { EXPORTED, NOT_SAVED, NOT_SHARED } from '../useGrades';
 
 const settle = (work: () => unknown = () => undefined) =>
   act(async () => {
@@ -62,6 +62,7 @@ const pressTwice = (name: string) => {
 };
 const offline = () => new ApiError(0, 'NETWORK', 'sin red');
 const save = saveCsv as jest.Mock;
+const share = shareCsv as jest.Mock;
 
 let load: jest.SpyInstance;
 const show = async (loaded?: Grades) => {
@@ -80,6 +81,7 @@ beforeEach(() => {
   jest.restoreAllMocks();
   jest.clearAllMocks();
   save.mockReset().mockResolvedValue(true);
+  share.mockReset().mockResolvedValue(undefined);
 });
 
 it('sums up the assessment and shows each student with the marks of the design', async () => {
@@ -117,39 +119,69 @@ it('opens the student with this assessment, but not who left the section', async
   expect(screen.queryByRole('button', { name: /^Ximena Zapata/ })).toBeNull();
 });
 
-it('exports the file once', async () => {
+it('saves the file in a folder, once', async () => {
   const csv = jest.spyOn(api, 'gradesCsv').mockResolvedValue('Cédula;Nombre\r\n');
   await show(grades());
-  await pressTwice('Exportar notas (CSV)');
+  await press('Exportar notas (CSV)');
+  expect(csv).not.toHaveBeenCalled();
+  await pressTwice('Guardar en una carpeta');
   expect(csv.mock.calls).toEqual([['tok', 1, 40]]);
   expect(save.mock.calls).toEqual([[expect.stringMatching(/^notas-evaluacion-40-\d{8}-\d{6}\.csv$/), 'Cédula;Nombre\r\n']]);
   expect(screen.getByText(EXPORTED)).toBeTruthy();
+  expect(share).not.toHaveBeenCalled();
+});
+
+it('shares the file once, and says why when it could not', async () => {
+  const csv = jest.spyOn(api, 'gradesCsv').mockRejectedValueOnce(offline()).mockResolvedValue('Cédula;Nombre\r\n');
+  await show(grades());
+  await press('Exportar notas (CSV)');
+  await press('Compartir');
+  expect(screen.getByText(OFFLINE)).toBeTruthy();
+  share.mockRejectedValueOnce(new Error('no app'));
+  await press('Compartir');
+  expect(screen.getByText(NOT_SHARED)).toBeTruthy();
+  await pressTwice('Compartir');
+  expect(csv).toHaveBeenCalledTimes(3);
+  expect(share).toHaveBeenCalledTimes(2);
+  expect(share).toHaveBeenLastCalledWith(expect.stringMatching(/^notas-evaluacion-40-\d{8}-\d{6}\.csv$/), 'Cédula;Nombre\r\n');
+  expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull();
+  // It does not say that it was sent: the phone does not tell.
+  expect(screen.queryByText(EXPORTED)).toBeNull();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it('says why it was not exported, and nothing when the person chose no folder', async () => {
   const csv = jest.spyOn(api, 'gradesCsv').mockRejectedValueOnce(offline());
   await show(grades());
   await press('Exportar notas (CSV)');
+  await press('Guardar en una carpeta');
   expect(screen.getByText(OFFLINE)).toBeTruthy();
   expect(save).not.toHaveBeenCalled();
   csv.mockResolvedValue('x');
   save.mockRejectedValueOnce(new Error('full'));
-  await press('Exportar notas (CSV)');
+  await press('Guardar en una carpeta');
   expect(screen.getByText(NOT_SAVED)).toBeTruthy();
   save.mockResolvedValueOnce(false);
-  await press('Exportar notas (CSV)');
+  await press('Guardar en una carpeta');
   expect(screen.queryByText(NOT_SAVED)).toBeNull();
   expect(screen.queryByText(EXPORTED)).toBeNull();
 });
 
-it('does not ask for a folder once the person left the screen', async () => {
+it('does not ask for a folder, nor who to send it to, once the person left the screen', async () => {
   let answer: (csv: string) => void = () => undefined;
-  jest.spyOn(api, 'gradesCsv').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  jest.spyOn(api, 'gradesCsv').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
   await show(grades());
   await press('Exportar notas (CSV)');
+  await press('Guardar en una carpeta');
+  await screen.unmount();
+  await settle(() => answer('x'));
+  await show(grades());
+  await press('Exportar notas (CSV)');
+  await press('Compartir');
   await screen.unmount();
   await settle(() => answer('x'));
   expect(save).not.toHaveBeenCalled();
+  expect(share).not.toHaveBeenCalled();
 });
 
 it('without connection it explains it, and keeps what was shown when it cannot be updated', async () => {
