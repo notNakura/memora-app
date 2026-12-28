@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mistakeFeedback, successFeedback } from '../../components/feedback';
 import { type CardExplanation, explainCard, getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview, type ReviewSource } from '../../services/review';
+import { masteredUnitsStore } from '../../services/masteredUnitsStore';
+import { type MasteredUnit, readMasteredUnit } from '../../services/review/mastery';
 import { onSyncFinished, ReadOnlyInstitutionError } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type SessionCard } from './sessionData';
@@ -22,6 +24,8 @@ export type ReviewState =
   | { phase: 'loading' | 'error' }
   | { phase: 'question'; shown: ShownCard }
   | { phase: 'answer'; shown: ShownCard; answered: AnsweredCard; saving: boolean; saveFailed: boolean }
+  /** Unidad dominada (16), between two cards. The review that achieved it is already saved. */
+  | { phase: 'mastered'; unit: MasteredUnit }
   /** done: there were cards in this session; empty: there was nothing to review. */
   | { phase: 'done' | 'empty'; summary: DaySummary };
 
@@ -33,6 +37,15 @@ const IGNORE_TAPS_MS = 500;
 
 /** Cards to review instead of the queue of the day; asked again when they run out. Keep the same object between renders. */
 export type OtherCards = { source: ReviewSource; load: (now: Date) => Promise<number[]> };
+
+/**
+ * The unit that this card has just finished mastering, only the first time. It is written down before showing it, so
+ * closing the application on that screen does not bring it back. Whatever fails here never stops the session.
+ */
+async function newMasteredUnit(db: SyncDatabase, studentId: number, cardId: number): Promise<MasteredUnit | null> {
+  const unit = await readMasteredUnit(db, studentId, cardId).catch(() => null);
+  return unit && (await masteredUnitsStore.add(studentId, unit.unitId).catch(() => true)) ? unit : null;
+}
 
 export function useReviewSession(db: SyncDatabase, studentId: number, other?: OtherCards) {
   const [state, setState] = useState<ReviewState>({ phase: 'loading' });
@@ -151,12 +164,19 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
         const { cardId } = current.shown.card;
         const { at, responseTimeMs } = current.answered;
         show({ ...current, saving: true, saveFailed: false });
+        let justMastered = false;
         try {
           const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs, source: other?.source });
           queue.current = afterAnswer(queue.current, cardId, saved.intervalDays === 0 ? saved.memory.dueAt : null);
+          justMastered = saved.justMastered;
         } catch (err) {
           if (!(await skipIfGone(cardId, err))) return show({ ...current, saveFailed: true });
           return advance();
+        }
+        const unit = justMastered ? await newMasteredUnit(db, studentId, cardId) : null;
+        if (unit) {
+          show({ phase: 'mastered', unit });
+          return successFeedback();
         }
         await advance();
         if (latest.current.phase === 'done' || rating >= 3) successFeedback();
@@ -175,6 +195,10 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
   }, [db, studentId, other]);
 
   const retry = useCallback(() => run(advance), [run, advance]);
+  /** Leaves Unidad dominada for the next card. */
+  const goOn = useCallback(async () => {
+    if (latest.current.phase === 'mastered' && !tappedTooSoon()) await run(advance);
+  }, [run, advance, tappedTooSoon]);
 
   useEffect(() => {
     retry();
@@ -198,7 +222,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, explain, ignoreNextTap, retry };
+  return { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;

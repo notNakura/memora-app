@@ -3,6 +3,7 @@
  */
 import { getDailyQueue } from '../../../services/review';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { readMasteredUnit } from '../../../services/review/mastery';
 import { dotsOf, loadProgress, masteryPercent, nextGoal } from '../progressData';
 import { goalTexts, masteredUnitsText } from '../progressTexts';
 
@@ -94,6 +95,36 @@ it('a unit is mastered with all its cards in all the decks, not with 80 %, and s
   // The server already gave the badge: it stays when a card is forgotten, but the unit is not mastered now.
   raw.exec("INSERT INTO user_badge (student_id, badge_id) VALUES (3, 1); UPDATE card_state SET status = 'learning' WHERE card_id = 101");
   expect(await progress()).toMatchObject({ masteredUnits: [], badges: { unitMastered: true } });
+});
+
+it('a unit mastered without connection keeps its badge if a card is forgotten before sending, and then the server decides', async () => {
+  const { raw, db, cards } = await openStudy();
+  cards(1, 11, ['mastered', 'learning']);
+  const earned = async (hasSeenMastered: boolean) =>
+    (await loadProgress(db, { userId: 3, institutionId: 1, now, hasSeenMastered })).badges.unitMastered;
+  raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id) VALUES ('review_log', 'r', 'insert', '{}', 3)");
+  expect([await earned(false), await earned(true)]).toEqual([false, true]);
+  raw.exec("UPDATE pending_change SET rejected_reason = 'x'");
+  expect(await earned(true)).toBe(false);
+});
+
+it('finds the unit a card completes, in all the decks, and the unit to go on with', async () => {
+  const { raw, db, cards } = await openStudy();
+  raw.exec("INSERT INTO unit (unit_id, subject_id, number, name) VALUES (13, 1, 3, 'U3')");
+  cards(1, 11, ['mastered', 'mastered']); // 101, 102
+  cards(1, 12, ['mastered']); // 103
+  cards(1, 13, ['review']); // 104
+  cards(1, null, ['mastered']); // 105
+  cards(2, 21, ['mastered']); // 106
+  const unit = (cardId: number) => readMasteredUnit(db, 3, cardId);
+  expect(await unit(101)).toEqual({ unitId: 11, number: 1, subjectCode: 'SI3', total: 2, nextNumber: 3 });
+  expect(await unit(106)).toMatchObject({ number: 1, subjectCode: 'ING1', nextNumber: null });
+  expect([await unit(104), await unit(105)]).toEqual([null, null]);
+  raw.exec("INSERT INTO card (card_id, deck_id, unit_id, front, back) VALUES (300, 1, 11, 'a', 'b')");
+  expect(await unit(101)).toBeNull();
+  expect(await unit(103)).toMatchObject({ number: 2, nextNumber: 3 });
+  raw.exec('UPDATE card SET is_active = 0 WHERE card_id = 104');
+  expect(await unit(103)).toMatchObject({ nextNumber: 1 });
 });
 
 it('gives the badge of seven days from the best streak, before and after the server sends it', async () => {

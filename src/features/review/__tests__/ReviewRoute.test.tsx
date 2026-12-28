@@ -10,6 +10,12 @@ const mockSync = jest.fn();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
+const mockStored = new Map<string, string>();
+const mockStore = { getItemAsync: jest.fn(), setItemAsync: jest.fn() };
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: (key: string) => mockStore.getItemAsync(key),
+  setItemAsync: (key: string, value: string) => mockStore.setItemAsync(key, value),
+}));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: jest.fn() }) }));
 jest.mock('../../../services/sync/syncNow', () => ({
   ...jest.requireActual('../../../services/sync/syncNow'),
@@ -36,6 +42,9 @@ let db: Awaited<ReturnType<typeof openNodeDb>>;
 /** Cards 10 (due, stability 10, average 6 s) and 20 (new) of the shared fixture, both added by the student. */
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockStored.clear();
+  mockStore.getItemAsync.mockImplementation(async (key: string) => mockStored.get(key) ?? null);
+  mockStore.setItemAsync.mockImplementation(async (key: string, value: string) => void mockStored.set(key, value));
   jest.useFakeTimers({ now: start, doNotFake: ['nextTick', 'queueMicrotask'] });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     const previous = appState;
@@ -267,4 +276,84 @@ it('reports the card from its answer, and the session goes on where it was', asy
   // The notice of the report belonged to the previous card.
   await press('Ver respuesta');
   expect(screen.getByRole('link', { name: 'Reportar error' })).toBeTruthy();
+});
+
+describe('Unidad dominada (16)', () => {
+  /** Unit 1: card 10, one good review away from mastered, and card 11, mastered. Unit 2: card 12, new. */
+  beforeEach(() => {
+    db.raw.exec(`INSERT INTO unit (unit_id, subject_id, number, name) VALUES (11, 1, 1, 'U1'), (12, 1, 2, 'U2');
+      INSERT INTO card (card_id, deck_id, unit_id, front, back) VALUES (11, 1, 11, 'a', 'b'), (12, 1, 12, 'c', 'd');
+      UPDATE card SET unit_id = 11 WHERE card_id = 10;
+      INSERT INTO card_state (student_id, card_id, status, stability, difficulty, last_review_at, due_at)
+        VALUES (3, 11, 'mastered', 40, 5, '${daysAgo(1)}', '${daysAgo(-39)}')`);
+  });
+  const almostMastered = () =>
+    db.raw.exec(`UPDATE card_state SET status = 'review', stability = 20, avg_response_ms = 60000, last_review_at = '${daysAgo(22)}', due_at = '${daysAgo(2)}' WHERE card_id = 10`);
+  const title = () => screen.queryByRole('header', { name: '¡Unidad 1 dominada!' });
+  const review = async (rating: RegExp) => {
+    await press(/^(Ver respuesta|Comprobar)$/);
+    await press(rating);
+  };
+
+  it('appears when the last card of the unit is mastered, with the review saved, and the session goes on', async () => {
+    almostMastered();
+    await open();
+    await press('Ver respuesta');
+    await tap(/^Bien/);
+    expect(title()).toBeTruthy();
+    expect(screen.getByText('2 tarjetas')).toBeTruthy();
+    expect(screen.getByText('Lo siguiente es la Unidad 2: sus tarjetas saldrán en tus repasos.')).toBeTruthy();
+    expect(logs()).toHaveLength(1);
+    expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(1);
+    // The phone does not write badges, and the second tap of a double one does not leave the screen.
+    expect(db.all("SELECT * FROM user_badge")).toEqual([]);
+    await tap('Continuar');
+    expect(title()).toBeTruthy();
+    await wait(NEW_FACE_MS);
+    await press('Continuar');
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+    await review(/^Fácil/);
+    await review(/^Fácil/);
+    expect(screen.getByText('¡Repaso de hoy completo!')).toBeTruthy();
+    expect(logs()).toHaveLength(3);
+  });
+
+  it('appears once, even when the application closes on it and the unit is lost and mastered again', async () => {
+    almostMastered();
+    await open();
+    await review(/^Bien/);
+    expect(title()).toBeTruthy();
+    await screen.unmount();
+
+    almostMastered();
+    await open();
+    await review(/^Bien/);
+    expect(title()).toBeNull();
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+    expect(logs()).toHaveLength(2);
+  });
+
+  it('does not appear while a card of the unit is missing, and the unit is not even read when no card was mastered', async () => {
+    almostMastered();
+    db.raw.exec("UPDATE card_state SET status = 'review', stability = 20 WHERE card_id = 11");
+    const read = jest.spyOn(mockDb, 'getAllAsync');
+    const unitReads = () => read.mock.calls.filter(([sql]) => sql.includes('isOfCard')).length;
+    await open();
+    await review(/^Bien/);
+    expect(title()).toBeNull();
+    expect(unitReads()).toBe(1);
+    await review(/^Fácil/);
+    expect(unitReads()).toBe(1);
+    expect(screen.getByText('¡Repaso de hoy completo!')).toBeTruthy();
+  });
+
+  it('still appears when the phone cannot remember it, and never stops the session', async () => {
+    almostMastered();
+    mockStore.getItemAsync.mockRejectedValue(new Error('locked'));
+    await open();
+    await review(/^Bien/);
+    expect(title()).toBeTruthy();
+    await press('Continuar');
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+  });
 });
