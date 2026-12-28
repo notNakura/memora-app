@@ -1,6 +1,7 @@
 // Writes a pull into the local replica and applies "Suspensión o retiro" (docs/07_sincronizacion.md).
 import type { PullResponse, SyncRow } from '../api/sync';
-import { mergeStreaks, type StreakRow } from '../review/streakRules';
+import { localDay } from '../review/dates';
+import { mergeStreaks, type StreakRow, withoutFuture } from '../review/streakRules';
 import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from './database';
 import { institutionOfChange } from './recordChange';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
@@ -90,12 +91,16 @@ async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], sti
 }
 
 /**
- * The server keeps the streak with the newest day and cannot tell that another phone counted more, so the two are
- * joined here and the result is queued when it differs from the server's.
+ * The server settles the streak with the reviews of every phone, so its row is the good one (a freeze it gave back
+ * included). Only what this phone has not sent yet is joined to it, and queued when the result differs.
  */
 async function applyStreak(db: SyncDatabase, server: StreakRow) {
-  const local = await db.getFirstAsync<StreakRow>('SELECT * FROM streak WHERE student_id = ?', [server.student_id]);
-  const merged = local ? mergeStreaks(local, server) : server;
+  const unsent = await db.getFirstAsync<StreakRow>(
+    `SELECT * FROM streak WHERE student_id = ?
+        AND EXISTS (SELECT 1 FROM pending_change WHERE table_name = 'streak' AND record_id = ?)`,
+    [server.student_id, String(server.student_id)],
+  );
+  const merged = unsent ? mergeStreaks(withoutFuture(unsent, localDay(new Date())), server) : server;
   await upsert(db, 'streak', merged);
   await db.runAsync("DELETE FROM pending_change WHERE table_name = 'streak' AND record_id = ?", [String(server.student_id)]);
   if ((Object.keys(merged) as (keyof StreakRow)[]).every((c) => merged[c] === server[c])) return;

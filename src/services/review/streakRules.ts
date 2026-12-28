@@ -71,14 +71,35 @@ function freezeHolder(a: StreakRow, b: StreakRow): StreakRow {
   return a.freezes_available <= b.freezes_available ? a : b;
 }
 
+/** Two phones can spend the same freeze on different days: the run of the one that does not count is cut at its day. */
+function withoutLostFreeze(row: StreakRow, other: StreakRow, kept: number | null): StreakRow {
+  const run = runOf(row);
+  const lost = numberOf(row.last_freeze_date);
+  if (!run || lost === null || lost === kept || lost < run.first || lost >= run.last || studied(other, lost)) return row;
+  return { ...row, current_days: run.last - lost };
+}
+
+/** What a clock that was ahead left after `today` does not count: neither the days nor a freeze beyond tomorrow. */
+export function withoutFuture(row: StreakRow, today: string): StreakRow {
+  const now = dayNumber(today);
+  const [last, frozen] = [numberOf(row.last_activity_date), numberOf(row.last_freeze_date)];
+  return {
+    ...row,
+    ...(last !== null && last > now && { current_days: 0, last_activity_date: null }),
+    ...(frozen !== null && frozen > now + 1 && { freezes_available: row.freezes_available + 1, last_freeze_date: null }),
+  };
+}
+
 /**
  * One streak out of the ones two phones counted without seeing each other: their runs are joined when no day is
- * missing between them, so neither phone's days are lost whichever syncs last.
+ * missing between them, so neither phone's days are lost whichever syncs last. The server uses the same rules
+ * (memora-api, src/sync/streak-rules.ts): change both.
  */
 export function mergeStreaks(a: StreakRow, b: StreakRow): StreakRow {
-  const [newer, older] = (numberOf(a.last_activity_date) ?? -Infinity) >= (numberOf(b.last_activity_date) ?? -Infinity) ? [a, b] : [b, a];
   const { freezes_available, last_freeze_date } = freezeHolder(a, b);
   const freeze = numberOf(last_freeze_date);
+  const rows = [withoutLostFreeze(a, b, freeze), withoutLostFreeze(b, a, freeze)];
+  const [newer, older] = (numberOf(a.last_activity_date) ?? -Infinity) >= (numberOf(b.last_activity_date) ?? -Infinity) ? rows : rows.reverse();
   const [run, before] = [runOf(newer), runOf(older)];
 
   let current = newer.current_days;

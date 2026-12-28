@@ -67,6 +67,11 @@ servidor; un `error_report` sin enviar lleva un número negativo hasta recibir e
    y `card.version` aumenta.
 4. Nada de lo que ve el estudiante depende de estar conectado, salvo registrarse (verificar el correo), unirse a
    una sección o institución, publicar mazos y descargar mazos nuevos.
-5. `streak`: se envía después de la descarga. El teléfono une su racha con la del servidor (si entre las dos no falta
-   ningún día, los días se suman) y sube el resultado, para que un teléfono que estuvo sin conexión no borre los días
-   del otro.
+5. `streak`: la racha que vale es la del servidor, que la calcula con los repasos de todos los teléfonos. El día de cada
+   repaso es el de la hora de Venezuela (UTC−4).
+   - Se envía después de la descarga. Si el teléfono tiene una racha sin enviar, la une con la del servidor (si entre las
+     dos no falta ningún día, los días se suman) y sube el resultado. Si no tiene nada sin enviar, copia la del servidor;
+     así también recibe la congelación que el servidor devuelve cuando otro teléfono repasó el día congelado.
+   - Si dos teléfonos gastan la misma congelación en días distintos, vale la del día más reciente. La racha del otro se
+     corta en el día que ya no está congelado.
+   - Una racha con fecha futura, por un reloj adelantado, se descarta al sincronizar.
