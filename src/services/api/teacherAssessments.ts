@@ -34,21 +34,59 @@ export type AssessmentSummary = NewAssessment & {
   hasAttempts: boolean;
 };
 
+export type Question = {
+  questionId: number;
+  cardId: number;
+  /** What the student reads: the teacher's wording, or the one of the card. */
+  prompt: string;
+  isPromptEdited: boolean;
+  cardFront: string;
+  options: { optionId: number; text: string; isCorrect: boolean }[];
+  /** False when its card was deleted or lost its options: it has to be removed. */
+  isUsable: boolean;
+};
+/** `questions` come in order. */
+export type Assessment = AssessmentSummary & { questions: Question[] };
+export type AvailableCard = { cardId: number; front: string; back: string };
+type Answer = Promise<{ assessment: Assessment }>;
+
 const base = (institutionId: number) => `/institutions/${institutionId}/assessments`;
+const one = (institutionId: number, assessmentId: number) => `${base(institutionId)}/${assessmentId}`;
 
 export const teacherAssessmentsApi = {
   /** Newest first, of the sections that are not archived. */
   list: (token: string, institutionId: number) =>
     request<{ assessments: AssessmentSummary[] }>(base(institutionId), { token }),
   detail: (token: string, institutionId: number, assessmentId: number) =>
-    request<{ assessment: AssessmentSummary }>(`${base(institutionId)}/${assessmentId}`, { token }),
+    request<{ assessment: Assessment }>(one(institutionId, assessmentId), { token }),
   /** `questionCount` of the answer is lower than the one sent when the deck did not have enough cards. */
   create: (token: string, institutionId: number, input: NewAssessment) =>
-    request<{ assessment: AssessmentSummary }>(base(institutionId), { method: 'POST', body: input, token }),
+    request<{ assessment: Assessment }>(base(institutionId), { method: 'POST', body: input, token }),
   /** Only what is sent changes. */
   update: (token: string, institutionId: number, assessmentId: number, patch: Partial<AssessmentSettings>) =>
-    request<{ assessment: AssessmentSummary }>(`${base(institutionId)}/${assessmentId}`, { method: 'PATCH', body: patch, token }),
+    request<{ assessment: Assessment }>(one(institutionId, assessmentId), { method: 'PATCH', body: patch, token }),
   /** Only a draft. */
   remove: (token: string, institutionId: number, assessmentId: number) =>
-    request<void>(`${base(institutionId)}/${assessmentId}`, { method: 'DELETE', token }),
+    request<void>(one(institutionId, assessmentId), { method: 'DELETE', token }),
+  /** Cards of its deck that can be a question and are not one yet. */
+  availableCards: (token: string, institutionId: number, assessmentId: number) =>
+    request<{ cards: AvailableCard[] }>(`${one(institutionId, assessmentId)}/available-cards`, { token }),
+  // Every change of the questions answers with the whole assessment.
+  addQuestions: (token: string, institutionId: number, assessmentId: number, cardIds: number[]): Answer =>
+    request(`${one(institutionId, assessmentId)}/questions`, { method: 'POST', body: { cardIds }, token }),
+  /** Every question once. */
+  reorder: (token: string, institutionId: number, assessmentId: number, questionIds: number[]): Answer =>
+    request(`${one(institutionId, assessmentId)}/questions/order`, { method: 'PUT', body: { questionIds }, token }),
+  /** The same text of the card goes back to it. The card never changes. */
+  rewrite: (token: string, institutionId: number, assessmentId: number, questionId: number, prompt: string): Answer =>
+    request(`${one(institutionId, assessmentId)}/questions/${questionId}`, { method: 'PATCH', body: { prompt }, token }),
+  removeQuestion: (token: string, institutionId: number, assessmentId: number, questionId: number): Answer =>
+    request(`${one(institutionId, assessmentId)}/questions/${questionId}`, { method: 'DELETE', token }),
+  /** Without an opening date it opens now. */
+  publish: (token: string, institutionId: number, assessmentId: number): Answer =>
+    request(`${one(institutionId, assessmentId)}/publish`, { method: 'POST', token }),
+  close: (token: string, institutionId: number, assessmentId: number): Answer =>
+    request(`${one(institutionId, assessmentId)}/close`, { method: 'POST', token }),
+  reopen: (token: string, institutionId: number, assessmentId: number, closesAt: string): Answer =>
+    request(`${one(institutionId, assessmentId)}/reopen`, { method: 'POST', body: { closesAt }, token }),
 };

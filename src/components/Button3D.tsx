@@ -48,11 +48,11 @@ export function Button3D({
           depth={depth.button}
           radius={radius.pill}
           pressed={pressed}
-          faceStyle={[styles.face, { height, paddingHorizontal: size === 'primary' ? 24 : 20 }]}
+          faceStyle={[styles.face, { minHeight: height, paddingHorizontal: size === 'primary' ? 24 : 20 }]}
         >
           {icon}
           <Text
-            style={[typography.button, { color: surfaceTones[tone].text }, size === 'secondary' && styles.small]}
+            style={[typography.button, styles.label, { color: surfaceTones[tone].text }, size === 'secondary' && styles.small]}
           >
             {label.toUpperCase()}
           </Text>
@@ -64,7 +64,9 @@ export function Button3D({
 
 const styles = StyleSheet.create({
   fullWidth: { alignSelf: 'stretch' },
-  face: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', flexGrow: 0 },
+  // minHeight, not height: a long label takes two lines when the phone's letter is large (WCAG 1.4.4).
+  face: { paddingVertical: 4, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', flexGrow: 0 },
+  label: { flexShrink: 1, textAlign: 'center' },
   small: { fontSize: 15 },
   disabled: { opacity: 0.5 },
 });

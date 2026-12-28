@@ -99,9 +99,17 @@ export function fitQuestions({ sectionId, deckId, questionCount }: AssessmentFor
 
 const isBetween = (text: string, min: number, max: number) => /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max;
 
+/** What the server no longer lets change: the rules its students already saw when it opened, or were graded with. */
+export function lockedFields({ phase, hasAttempts }: Pick<AssessmentSummary, 'phase' | 'hasAttempts'>): (keyof AssessmentSettings)[] {
+  if (phase !== 'open' && !hasAttempts) return [];
+  return ['minMastery', 'updatesCards', 'createsPlan', 'allowsRetake', ...(phase === 'open' ? ['opensAt' as const] : []), ...(hasAttempts ? ['showGrade' as const] : [])];
+}
+
 /** `sections` is null when editing: neither they nor the number of questions change there. */
-export function checkForm(form: AssessmentForm, sections: FormSection[] | null, now = new Date()): FormErrors {
+export function checkForm(form: AssessmentForm, sections: FormSection[] | null, now = new Date(), isPublished = false): FormErrors {
   const errors: FormErrors = {};
+  if (isPublished && !form.opensAt) errors.opensAt = 'Fija la fecha de apertura.';
+  if (isPublished && !form.closesAt) errors.closesAt = 'Fija la fecha de cierre.';
   if (sections) {
     const decks = decksOf(sections, form.sectionId);
     if (form.sectionId === null) errors.sectionId = 'Elige una sección.';

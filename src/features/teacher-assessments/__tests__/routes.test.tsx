@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
-import { summary, TEACHER_DATA } from '../__fixtures__/assessments';
+import { assessment, summary, TEACHER_DATA } from '../__fixtures__/assessments';
 
 // Whole journeys: a busy computer takes longer than the 5 s of Jest.
 jest.setTimeout(20_000);
@@ -14,7 +14,7 @@ jest.setTimeout(20_000);
 let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
 let mockParams: Record<string, string> = {};
 let mockUnsaved: boolean;
-const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() };
+const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
 const mockSession = {
   user: { id: 2, memberships: [{ institutionId: 1, role: 'teacher', status: 'active' }] },
   activeInstitutionId: 1,
@@ -37,6 +37,7 @@ jest.mock('../../../services/sync', () => ({ requestSync: async () => undefined,
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
 import { teacherAssessmentsApi as api } from '../../../services/api/teacherAssessments';
+import { LOCKED } from '../AssessmentFormScreen';
 import { OFFLINE } from '../client';
 import { AssessmentsRoute, EditAssessmentRoute, NewAssessmentRoute } from '../routes';
 
@@ -68,11 +69,11 @@ beforeEach(async () => {
   jest.restoreAllMocks();
   jest.clearAllMocks();
   list = jest.spyOn(api, 'list').mockResolvedValue({ assessments: [] });
-  create = jest.spyOn(api, 'create').mockResolvedValue({ assessment: summary() });
+  create = jest.spyOn(api, 'create').mockResolvedValue({ assessment: assessment() });
 });
 
 describe('Evaluaciones', () => {
-  it('lists every assessment with its state; only a draft has actions', async () => {
+  it('lists every assessment with its state; only a draft can be deleted', async () => {
     list.mockResolvedValue({
       assessments: [
         summary(),
@@ -83,7 +84,7 @@ describe('Evaluaciones', () => {
     await show(<AssessmentsRoute />);
     for (const text of ['Borrador', 'Publicada · abierta', 'Cerrada', '5 de 32 estudiantes la presentaron']) expect(screen.getAllByText(text)[0]).toBeTruthy();
     expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
-      'Nueva evaluación', 'Continuar Evaluación Modelo ER', 'Eliminar el borrador Evaluación Modelo ER',
+      'Nueva evaluación', 'Continuar Evaluación Modelo ER', 'Eliminar el borrador Evaluación Modelo ER', 'Ver Parcial', 'Ver Quiz',
     ]);
     await press('Nueva evaluación');
     expect(mockRouter.push.mock.calls).toEqual([['/teacher-assessment/new']]);
@@ -107,9 +108,9 @@ describe('Evaluaciones', () => {
     expect(screen.getByText('Aún no tienes evaluaciones')).toBeTruthy();
   });
 
-  it('tells the draft that was just saved with fewer questions', async () => {
-    await show(<AssessmentsRoute />, { saved: 'draft', questions: '12', requested: '15', at: '1' });
-    expect(screen.getByText(/quedó guardado con 12 preguntas.*para 15 preguntas: quedó con 12/)).toBeTruthy();
+  it('tells the draft that was kept', async () => {
+    await show(<AssessmentsRoute />, { saved: 'draft', at: '1' });
+    expect(screen.getByText(/^Tu borrador quedó guardado/)).toBeTruthy();
   });
 });
 
@@ -125,7 +126,7 @@ describe('Crear evaluación (30)', () => {
     await write('Dominio mínimo (%)', '70');
     await write('Tiempo total (min)', '20');
     await settle(() => fireEvent.press(screen.getByRole('checkbox', { name: /^Mostrar la nota/ })));
-    const save = button('Guardar borrador');
+    const save = button('Revisar preguntas');
     await settle(() => {
       fireEvent.press(save);
       fireEvent.press(save);
@@ -136,7 +137,7 @@ describe('Crear evaluación (30)', () => {
         opensAt: null, closesAt: null, updatesCards: true, createsPlan: true, allowsRetake: true, showGrade: true,
       }],
     ]);
-    expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/^\/teacher\/evaluations\?saved=draft&questions=2&requested=2&at=/));
+    expect(mockRouter.replace.mock.calls).toEqual([['/teacher-assessment/40?created=2&requested=2']]);
   });
 
   it('without connection it says why and keeps what was written; the retry does not create it twice', async () => {
@@ -145,14 +146,14 @@ describe('Crear evaluación (30)', () => {
     await press('Mazo: sin indicar');
     await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
     await write('Título', 'Parcial 1');
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(screen.getByText(OFFLINE)).toBeTruthy();
     expect(screen.getByLabelText('Título').props.value).toBe('Parcial 1');
     expect(mockUnsaved).toBe(true);
     list.mockResolvedValue({ assessments: [summary({ title: 'Parcial 1' })] });
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(create).toHaveBeenCalledTimes(1);
-    expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
   });
 
   it('a retry never takes a draft that was already there, however alike', async () => {
@@ -163,11 +164,11 @@ describe('Crear evaluación (30)', () => {
     await show(<NewAssessmentRoute />, { section: '1' });
     await press('Mazo: sin indicar');
     await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(screen.getByText(OFFLINE)).toBeTruthy();
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(create).toHaveBeenCalledTimes(2);
-    expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace.mock.calls).toEqual([['/teacher-assessment/40?created=2&requested=2']]);
   });
 
   it('sends nothing until it knows which drafts were there', async () => {
@@ -175,12 +176,12 @@ describe('Crear evaluación (30)', () => {
     await show(<NewAssessmentRoute />, { section: '1' });
     await press('Mazo: sin indicar');
     await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(screen.getByText(OFFLINE)).toBeTruthy();
     expect(create).not.toHaveBeenCalled();
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(create).toHaveBeenCalledTimes(1);
-    expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace.mock.calls).toEqual([['/teacher-assessment/40?created=2&requested=2']]);
   });
 
   it('says that a section has no decks, and what the server did not accept', async () => {
@@ -191,18 +192,33 @@ describe('Crear evaluación (30)', () => {
     await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'SI3 · Sección 1 · 2026-II' })));
     await press('Mazo: sin indicar');
     await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Normalización' })));
-    await press('Guardar borrador');
+    await press('Revisar preguntas');
     expect(screen.getByText('Elige un mazo asignado a esta sección.')).toBeTruthy();
   });
 
   it('opens a draft again and sends only what changed', async () => {
-    jest.spyOn(api, 'detail').mockResolvedValue({ assessment: summary() });
-    const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: summary() });
+    jest.spyOn(api, 'detail').mockResolvedValue({ assessment: assessment() });
+    const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: assessment() });
     await show(<EditAssessmentRoute />, { assessmentId: '40' });
     expect(screen.queryByRole('button', { name: /^Mazo/ })).toBeNull();
     await write('Dominio mínimo (%)', '90');
     await press('Guardar cambios');
     expect(update.mock.calls).toEqual([['tok', 1, 40, { minMastery: 90 }]]);
-    expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringContaining('saved=changes'));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('once it opened, leaves out what the server no longer lets change', async () => {
+    const open = assessment({ status: 'published', phase: 'open', opensAt: '2026-01-10T12:00:00', closesAt: '2099-01-10T12:00:00' });
+    jest.spyOn(api, 'detail').mockResolvedValue({ assessment: open });
+    const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: open });
+    await show(<EditAssessmentRoute />, { assessmentId: '40' });
+    expect(screen.getByText(LOCKED)).toBeTruthy();
+    expect(screen.queryByLabelText('Dominio mínimo (%)')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Abre/ })).toBeNull();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    await settle(() => fireEvent.press(screen.getByRole('link', { name: /^Quitar la fecha/ })));
+    await press('Guardar cambios');
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Fija la fecha de cierre.')[0]).toBeTruthy();
   });
 });

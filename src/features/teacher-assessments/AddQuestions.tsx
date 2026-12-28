@@ -1,0 +1,85 @@
+// Cards of the deck that are not in the assessment yet, to add them as questions (31, RF-40).
+import { useState } from 'react';
+import { FlatList, Modal, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Button3D } from '../../components/Button3D';
+import { Notice } from '../../components/Notice';
+import { OptionRow } from '../../components/OptionRow';
+import type { AvailableCard } from '../../services/api/teacherAssessments';
+import { colors, spacing } from '../../theme';
+import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { EmptyState, LoadGate, useLoad } from '../teacher/parts';
+import { plural } from '../teacher/texts';
+import { MAX_QUESTIONS } from './form';
+import type { Review } from './useReview';
+
+type Props = { load: () => Promise<AvailableCard[]>; count: number; review: Review; onClose: () => void };
+
+export function AddQuestions({ load, count, review, onClose }: Props) {
+  const { state, reload } = useLoad(load);
+  const [marked, setChosen] = useState<number[]>([]);
+  // Loaded again after a failure, some may no longer be there.
+  const chosen = state.status === 'ready' ? marked.filter((id) => state.data.some((card) => card.cardId === id)) : [];
+  const room = MAX_QUESTIONS - count;
+  const toggle = (cardId: number) => setChosen((ids) => (ids.includes(cardId) ? ids.filter((id) => id !== cardId) : [...ids, cardId]));
+  const add = async () => {
+    if (await review.add(chosen)) onClose();
+    else void reload();
+  };
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safe}>
+          <View style={[styles.column, styles.header]}>
+            <ScreenHeader title="Agregar preguntas" onBack={onClose} fontSize={28} />
+          </View>
+          {state.status === 'ready' && state.data.length > 0 ? (
+            <>
+              <FlatList
+                data={state.data}
+                extraData={chosen}
+                keyExtractor={(card) => String(card.cardId)}
+                renderItem={({ item }) => (
+                  <OptionRow
+                    kind="checkbox"
+                    title={item.front}
+                    description={item.back}
+                    selected={chosen.includes(item.cardId)}
+                    onPress={() => toggle(item.cardId)}
+                  />
+                )}
+                style={styles.list}
+                contentContainerStyle={[styles.column, styles.content]}
+              />
+              <View style={[styles.column, styles.footer]}>
+                {review.message?.tone === 'error' ? <Notice tone="error" message={review.message.text} /> : null}
+                {chosen.length > room ? <Notice tone="error" message={`Una evaluación puede tener hasta ${MAX_QUESTIONS} preguntas.`} /> : null}
+                <Button3D
+                  label={review.busy ? 'Agregando…' : chosen.length > 0 ? `Agregar ${plural(chosen.length, 'pregunta', 'preguntas')}` : 'Elige las tarjetas'}
+                  tone="amber"
+                  disabled={review.busy || chosen.length === 0 || chosen.length > room}
+                  onPress={() => void add()}
+                />
+              </View>
+            </>
+          ) : (
+            <View style={[styles.column, styles.content]}>
+              <LoadGate state={state} onRetry={reload}>
+                {() => <EmptyState title="No quedan tarjetas" message="Todas las tarjetas del mazo que pueden ser preguntas ya están en la evaluación." />}
+              </LoadGate>
+            </View>
+          )}
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.appBackground },
+  column: { width: '100%', maxWidth: 560 + 2 * spacing.screenX, alignSelf: 'center', paddingHorizontal: spacing.screenX },
+  header: { paddingVertical: 20 },
+  list: { flex: 1 },
+  content: { paddingBottom: 20, gap: 10 },
+  footer: { paddingVertical: 12, gap: 12 },
+});

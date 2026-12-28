@@ -22,6 +22,17 @@ export function bindAssessments(withAccess: AccessRunner, institutionId: number)
     create: async (input: NewAssessment) => (await run((t) => api.create(t, i, input))).assessment,
     update: async (id: number, patch: Partial<AssessmentSettings>) => (await run((t) => api.update(t, i, id, patch))).assessment,
     remove: (id: number) => run((t) => api.remove(t, i, id)),
+    availableCards: async (id: number) => (await run((t) => api.availableCards(t, i, id))).cards,
+    addQuestions: async (id: number, cardIds: number[]) => (await run((t) => api.addQuestions(t, i, id, cardIds))).assessment,
+    reorder: async (id: number, questionIds: number[]) => (await run((t) => api.reorder(t, i, id, questionIds))).assessment,
+    rewrite: async (id: number, questionId: number, prompt: string) => (await run((t) => api.rewrite(t, i, id, questionId, prompt))).assessment,
+    removeQuestion: async (id: number, questionId: number) => (await run((t) => api.removeQuestion(t, i, id, questionId))).assessment,
+    publish: async (id: number) => (await run((t) => api.publish(t, i, id))).assessment,
+    close: async (id: number) => (await run((t) => api.close(t, i, id))).assessment,
+    reopen: async (id: number, closesAt: string) => (await run((t) => api.reopen(t, i, id, closesAt))).assessment,
   };
 }
 export type AssessmentsClient = ReturnType<typeof bindAssessments>;
+
+/** The answer was lost: the server may have done it. */
+export const isUncertain = (err: unknown) => !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
