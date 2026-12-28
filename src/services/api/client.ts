@@ -141,6 +141,10 @@ export const authApi = {
     request<Session>('/me/profile', { method: 'PUT', body: input, token: accessToken }),
   login: (email: string, password: string) =>
     request<Session>('/auth/login', { method: 'POST', body: { email, password } }),
+  /** Always answers the same, whether or not the account exists. */
+  forgotPassword: (email: string) => request<void>('/auth/password/forgot', { method: 'POST', body: { email } }),
+  resetPassword: (email: string, code: string, password: string) =>
+    request<void>('/auth/password/reset', { method: 'POST', body: { email, code, password } }),
   refresh: (refreshToken: string) => request<Session>('/auth/refresh', { method: 'POST', body: { refreshToken } }),
   me: (accessToken: string) => request<{ user: User }>('/me', { token: accessToken }),
 };

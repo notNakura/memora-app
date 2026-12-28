@@ -71,6 +71,8 @@ function fakeApi(overrides: Partial<AuthApi> = {}): AuthApi {
     verifyEmail: jest.fn(async () => session('refresh-verified', { ...newUser, emailVerified: true }, 'access-verified')),
     resendCode: jest.fn(async () => undefined),
     updateProfile: jest.fn(async () => session('refresh-profile', verifiedUser, 'access-profile')),
+    forgotPassword: jest.fn(async () => undefined),
+    resetPassword: jest.fn(async () => undefined),
     refresh: jest.fn(async () => session('refresh-rotated')),
     me: jest.fn(async () => ({ user: verifiedUser })),
     ...overrides,

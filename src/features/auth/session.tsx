@@ -55,6 +55,9 @@ type SessionContextValue = SessionState & {
   resendCode(): Promise<void>;
   completeProfile(data: ProfileInput): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
+  /** Password recovery (RF-36). Neither the code nor the password is kept by the session. */
+  requestPasswordReset(email: string): Promise<void>;
+  resetPassword(email: string, code: string, password: string): Promise<void>;
   signOut(options?: { keepEmail?: boolean }): Promise<void>;
   /** Institution chosen on screen 22, or null (the widest role decides). */
   activeInstitutionId: number | null;
@@ -213,6 +216,8 @@ export function SessionProvider({
       resendCode: async () => withAccess((token) => api.resendCode(token)),
       completeProfile: async (data) => start(await withAccess((token) => api.updateProfile(token, data))),
       signIn: async (email, password) => start(await api.login(email.trim(), password)),
+      requestPasswordReset: (email) => api.forgotPassword(email.trim()),
+      resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;
         await endSession();

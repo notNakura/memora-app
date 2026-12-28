@@ -1,6 +1,6 @@
 // Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-64, RF-67). Members search, roster import
 // from CSV, requests to confirm (one by one or in bulk) and options per member. Area admins only see the
-// requests that name their area. Password reset waits for RF-36 recovery (shown as "disponible pronto").
+// requests that name their area. The password reset (RF-50) emails a code to the member; the admin never sees it.
 // The CSV is pasted as text until a file picker is installed.
 // Visual reference: design/pantallas_png/36_Usuarios.png
 import { useCallback, useEffect, useState } from 'react';
@@ -18,8 +18,6 @@ import type { AdminService } from './adminService';
 import { agoText, importSummary, memberLine, requestLine } from './adminText';
 import { useAction } from './useAction';
 
-export const RESET_SOON = 'Restablecer contraseña estará disponible pronto.';
-
 type Service = Pick<
   AdminService,
   | 'members'
@@ -29,6 +27,7 @@ type Service = Pick<
   | 'removeMember'
   | 'reinstateMember'
   | 'correctEmail'
+  | 'resetMemberPassword'
   | 'previewRoster'
   | 'importRoster'
   | 'lastImport'
@@ -69,6 +68,8 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
   const [openMember, setOpenMember] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
+  /** The open member is being asked to confirm the password reset. */
+  const [resetting, setResetting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
@@ -321,6 +322,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                     onPress={() => {
                       setNotice(null);
                       setEmailDraft(m.email);
+                      setResetting(false);
                       setOpenMember(openMember === m.membershipId ? null : m.membershipId);
                     }}
                   />
@@ -341,13 +343,20 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                         }
                       />
                     ) : null}
-                    <PillButton label="Restablecer contraseña" onPress={() => setNotice(RESET_SOON)} />
+                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => setResetting(true)} />
                     <PillButton
                       label="Retirar de la institución"
                       disabled={busy}
                       onPress={() => void change(() => service.removeMember(m.membershipId))}
                     />
                   </View>
+                  {resetting ? (
+                    <PasswordReset
+                      member={m}
+                      onSend={() => service.resetMemberPassword(m.membershipId)}
+                      onClose={() => setResetting(false)}
+                    />
+                  ) : null}
                   {m.emailEditable ? (
                     <>
                       <TextField
@@ -371,6 +380,49 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
         </>
       ) : null}
     </AdminFrame>
+  );
+}
+
+/**
+ * Confirmation of "Restablecer contraseña" (RF-50), inside the member's options so its result is read next to
+ * the button. The code goes only to the member's email.
+ */
+function PasswordReset({ member, onSend, onClose }: { member: Member; onSend: () => Promise<void>; onClose: () => void }) {
+  const { busy, error, run } = useAction();
+  const [sent, setSent] = useState(false);
+
+  const send = async () => {
+    const done = await run(async () => {
+      await onSend();
+      return true;
+    });
+    if (done) setSent(true);
+  };
+
+  if (sent) {
+    return (
+      <View style={styles.list} accessibilityLiveRegion="polite">
+        <Notice
+          message={`Enviamos un código a ${member.email}. Vence en 15 minutos. ${member.name} debe tocar «¿Olvidaste tu contraseña?» en Ingreso y luego «Ya tengo un código».`}
+        />
+        <PillButton label="Entendido" onPress={onClose} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list} accessibilityLiveRegion="polite">
+      <Text accessibilityRole="header" style={adminStyles.strong}>
+        {`¿Restablecer la contraseña de ${member.name}?`}
+      </Text>
+      <Text style={adminStyles.muted}>
+        {`Enviaremos un código a su correo, ${member.email}, para que elija una contraseña nueva. Tú no verás el código. Su contraseña actual sirve hasta que la cambie.`}
+      </Text>
+      <ErrorNotice message={error} />
+      <View style={adminStyles.actions}>
+        <PillButton label={busy ? 'Enviando código…' : 'Enviar código'} tone="amber" disabled={busy} onPress={() => void send()} />
+        <PillButton label="Cancelar" disabled={busy} onPress={onClose} />
+      </View>
+    </View>
   );
 }
 
