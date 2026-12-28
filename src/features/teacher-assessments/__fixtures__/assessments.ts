@@ -1,4 +1,4 @@
-import type { AssessmentSummary } from '../../../services/api/teacherAssessments';
+import type { Assessment, AssessmentSummary, Question } from '../../../services/api/teacherAssessments';
 
 export const summary = (over: Partial<AssessmentSummary> = {}): AssessmentSummary => ({
   assessmentId: 40,
@@ -23,6 +23,23 @@ export const summary = (over: Partial<AssessmentSummary> = {}): AssessmentSummar
   studentCount: 32,
   submittedCount: 0,
   hasAttempts: false,
+  ...over,
+});
+
+export const question = (questionId: number, prompt: string, over: Partial<Question> = {}): Question => ({
+  questionId,
+  cardId: questionId * 10,
+  prompt,
+  isPromptEdited: false,
+  cardFront: prompt,
+  options: [{ optionId: questionId, text: `Respuesta ${questionId}`, isCorrect: true }],
+  isUsable: true,
+  ...over,
+});
+
+export const assessment = (over: Partial<Assessment> = {}): Assessment => ({
+  ...summary(),
+  questions: [question(1, 'Uno'), question(2, 'Dos'), question(3, 'Tres')],
   ...over,
 });
 

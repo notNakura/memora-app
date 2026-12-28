@@ -23,6 +23,9 @@ const EFFECTS = [
 export const NO_DECKS = 
   'Esta sección aún no tiene mazos asignados. Abre un mazo en la pestaña Mazos, asígnalo a la sección y vuelve para crear la evaluación.';
 
+export const LOCKED =
+  'Tus estudiantes ya pueden presentarla o la presentaron. Por eso el dominio mínimo y lo que pasa con los resultados se quedan como están.';
+
 /** In `days` days at that time of the phone. */
 const dayAt = (days: number, hours: number, minutes: number) => {
   const now = new Date();
@@ -35,14 +38,17 @@ type Props = {
   /** Null when editing: `subtitle` tells which section and deck it is. */
   sections: FormSection[] | null;
   subtitle?: string;
+  /** Fields that can no longer change: they are left out, with the reason. */
+  locked?: string[];
   state: ReturnType<typeof useAssessmentForm>;
   onBack: () => void;
   onSubmit: () => void;
 };
 
-export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, state, onBack, onSubmit }: Props) {
+export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, locked = [], state, onBack, onSubmit }: Props) {
   const { form, errors, message, busy, change } = state;
   const decks = decksOf(sections ?? [], form.sectionId);
+  const effects = EFFECTS.filter(({ field }) => !locked.includes(field));
   const cards = decks.find((d) => d.deckId === form.deckId)?.cardCount;
 
   const number = (field: 'questionCount' | 'minMastery' | 'totalTimeMin' | 'timePerQuestionSec', label: string, placeholder?: string) => (
@@ -86,6 +92,7 @@ export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, s
           )}
         </>
       ) : null}
+      {locked.length > 0 ? <Notice message={LOCKED} /> : null}
       <TextField
         label="Título"
         value={form.title}
@@ -94,27 +101,32 @@ export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, s
         editable={!busy}
         error={errors.title}
       />
-      <View style={styles.pair}>
-        {sections ? number('questionCount', cards ? `Preguntas (de ${cards})` : 'Preguntas') : null}
-        {number('minMastery', 'Dominio mínimo (%)')}
-      </View>
+      {sections || !locked.includes('minMastery') ? (
+        <View style={styles.pair}>
+          {sections ? number('questionCount', cards ? `Preguntas (de ${cards})` : 'Preguntas') : null}
+          {locked.includes('minMastery') ? null : number('minMastery', 'Dominio mínimo (%)')}
+        </View>
+      ) : null}
       {message?.tone === 'info' ? <Notice message={message.text} /> : null}
       <View style={styles.pair}>
         {number('totalTimeMin', 'Tiempo total (min)', 'Sin límite')}
         {number('timePerQuestionSec', 'Por pregunta (s)', 'Sin límite')}
       </View>
       <View style={styles.pair}>
-        <Half width={DATE_WIDTH}>
-          <DateTimeField
-            label="Abre"
-            value={form.opensAt}
-            onChange={(opensAt) => change({ opensAt, closesAt: form.closesAt })}
-            empty="Al publicarla"
-            start={dayAt(1, 8, 0)}
-            error={errors.opensAt}
-            disabled={busy}
-          />
-        </Half>
+        {locked.includes('opensAt') ? null : (
+          <Half width={DATE_WIDTH}>
+            <DateTimeField
+              label="Abre"
+              value={form.opensAt}
+              // The error of the closing date may be about this one.
+              onChange={(opensAt) => change({ opensAt, closesAt: form.closesAt })}
+              empty="Al publicarla"
+              start={dayAt(1, 8, 0)}
+              error={errors.opensAt}
+              disabled={busy}
+            />
+          </Half>
+        )}
         <Half width={DATE_WIDTH}>
           <DateTimeField
             label="Cierra"
@@ -127,10 +139,10 @@ export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, s
           />
         </Half>
       </View>
-      <Text style={typography.secondary}>Para publicarla hará falta la fecha de cierre.</Text>
-      <SectionTitle>Qué pasa con los resultados</SectionTitle>
+      {form.closesAt ? null : <Text style={typography.secondary}>Para publicarla hará falta la fecha de cierre.</Text>}
+      {effects.length > 0 ? <SectionTitle>Qué pasa con los resultados</SectionTitle> : null}
       <View style={styles.effects}>
-        {EFFECTS.map(({ field, ...texts }) => (
+        {effects.map(({ field, ...texts }) => (
           <OptionRow key={field} kind="checkbox" {...texts} selected={form[field]} onPress={() => change({ [field]: !form[field] })} />
         ))}
       </View>

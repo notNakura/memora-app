@@ -1,10 +1,11 @@
-// Evaluaciones and Crear evaluación (30) of the teacher, connected to the session, the local database and Expo Router.
+// Evaluaciones, Crear evaluación (30) and Revisar preguntas (31) of the teacher, connected to the session, the local database and Expo Router.
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { Button3D } from '../../components/Button3D';
-import type { AssessmentSummary, NewAssessment } from '../../services/api/teacherAssessments';
+import { Notice } from '../../components/Notice';
+import type { Assessment, AssessmentSummary, NewAssessment } from '../../services/api/teacherAssessments';
 import { onSyncFinished, requestSync } from '../../services/sync';
 import { typography } from '../../theme';
 import { Sheet } from '../academic/parts';
@@ -14,14 +15,16 @@ import { useLeaveGuard } from '../decks/useLeaveGuard';
 import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { teacherHrefs, toId, useVisits } from '../teacher/routes';
 import { teacherInstitutionFor } from '../teacher/teacherClient';
-import { plural } from '../teacher/texts';
 import { AssessmentFormScreen } from './AssessmentFormScreen';
 import { AssessmentsScreen } from './AssessmentsScreen';
 import { type AssessmentsClient, bindAssessments, isUncertain } from './client';
-import { changesOf, formOf, type FormSection, inputOf, isDraftOf, newForm, readSections } from './form';
+import { type AssessmentForm, changesOf, formOf, type FormSection, inputOf, isDraftOf, lockedFields, newForm, readSections } from './form';
+import { ReviewScreen } from './ReviewScreen';
 import { adjustedText } from './texts';
 import { useAssessmentForm } from './useAssessmentForm';
+import { useReview } from './useReview';
 
+const reviewHref = (assessmentId: number, created = '') => `/teacher-assessment/${assessmentId}${created}` as Href;
 const editHref = (assessmentId: number) => `/teacher-assessment/${assessmentId}/edit` as Href;
 
 type Scope = { userId: number; institutionId: number; client: AssessmentsClient };
@@ -37,28 +40,18 @@ function useScope(): Scope | null {
   );
 }
 
-/** What a form did, told by the tab it goes back to: `at` tells one time from the next. */
-type Saved = { saved?: string; questions?: string; requested?: string; at?: string };
-const savedHref = (saved: Record<string, string | number>) =>
-  `/teacher/evaluations?${Object.entries({ ...saved, at: Date.now() }).map((pair) => pair.join('=')).join('&')}` as Href;
-
-function savedText({ saved, questions, requested }: Saved): string | null {
-  if (saved === 'changes') return 'Guardaste los cambios del borrador.';
-  const count = toId(questions);
-  if (saved !== 'draft' || count === null) return null;
-  const text = `Tu borrador quedó guardado con ${plural(count, 'pregunta', 'preguntas')}. Tus estudiantes no lo ven.`;
-  return [text, adjustedText(count, toId(requested) ?? count)].filter(Boolean).join(' ');
-}
+/** A draft that was kept, told by the tab: `at` tells one time from the next. */
+const keptDraftHref = () => `/teacher/evaluations?saved=draft&at=${Date.now()}` as Href;
+const DRAFT_KEPT = 'Tu borrador quedó guardado. Tus estudiantes no lo ven hasta que lo publiques.';
 
 /** Evaluaciones tab. */
 export function AssessmentsRoute() {
   const scope = useScope();
   const open = useOpenOnce();
   const visits = useVisits();
-  const params = useLocalSearchParams<Saved>();
+  const { saved, at } = useLocalSearchParams<{ saved?: string; at?: string }>();
   // Once the person leaves the tab, what they did before is no longer news.
   const [told, setTold] = useState<string>();
-  const { at } = params;
   useFocusEffect(useCallback(() => () => setTold(at), [at]));
   if (!scope) return null;
   return (
@@ -66,10 +59,10 @@ export function AssessmentsRoute() {
       // Drops the previous institution's assessments at once.
       key={scope.institutionId}
       client={scope.client}
-      notice={at === told ? null : savedText(params)}
+      notice={saved === 'draft' && at !== told ? DRAFT_KEPT : null}
       visits={visits}
       onNew={() => open(teacherHrefs.newAssessment())}
-      onEdit={(id) => open(editHref(id))}
+      onOpen={(id) => open(reviewHref(id))}
     />
   );
 }
@@ -131,16 +124,16 @@ function NewForm({ client, sections, wanted }: { client: AssessmentsClient; sect
   const [initial] = useState(() => newForm(sections, wanted));
   const state = useAssessmentForm(initial, sections, async (form) => {
     const input = inputOf(form);
-    const { questionCount } = await create(input);
-    created.current = savedHref({ saved: 'draft', questions: questionCount, requested: input.questionCount });
+    const { assessmentId, questionCount } = await create(input);
+    created.current = reviewHref(assessmentId, `?created=${questionCount}&requested=${input.questionCount}`);
   });
   return (
     <GuardedForm
       title="Nueva evaluación"
-      submitLabel="Guardar borrador"
+      submitLabel="Revisar preguntas"
       sections={sections}
       state={state}
-      onSaved={() => router.dismissTo(created.current)}
+      onSaved={() => router.replace(created.current)}
     />
   );
 }
@@ -155,9 +148,62 @@ export function EditAssessmentRoute() {
 function EditAssessment({ client, id }: { client: AssessmentsClient; id: number }) {
   const goBack = useGoBack();
   const { state, reload } = useLoad(() => client.detail(id));
-  if (state.status === 'ready') return <EditForm client={client} assessment={state.data} />;
+  if (state.status === 'ready' && state.data.phase !== 'closed') return <EditForm client={client} assessment={state.data} />;
   return (
     <TeacherFrame title="Datos de la evaluación" onBack={goBack}>
+      <LoadGate state={state} onRetry={reload}>
+        {() => <Notice message="Esta evaluación ya cerró. Reábrela para cambiar sus datos." />}
+      </LoadGate>
+    </TeacherFrame>
+  );
+}
+
+function EditForm({ client, assessment }: { client: AssessmentsClient; assessment: AssessmentSummary }) {
+  const goBack = useGoBack();
+  const [initial] = useState(() => formOf(assessment));
+  const save = async (form: AssessmentForm) => {
+    const changes = changesOf(initial, form);
+    if (!changes) return;
+    await client.update(assessment.assessmentId, changes);
+    if (assessment.status === 'published') void requestSync();
+  };
+  const state = useAssessmentForm(initial, null, save, assessment.status === 'published');
+  const { sectionName, subjectName, deckName } = assessment;
+  return (
+    <GuardedForm
+      title="Datos de la evaluación"
+      subtitle={`${sectionName} · ${subjectName} · mazo ${deckName}`}
+      submitLabel="Guardar cambios"
+      sections={null}
+      locked={lockedFields(assessment)}
+      state={state}
+      onSaved={goBack}
+    />
+  );
+}
+
+/** Revisar preguntas (31), and the assessment once it is published. */
+export function ReviewRoute() {
+  const scope = useScope();
+  const params = useLocalSearchParams<{ assessmentId: string; created?: string; requested?: string }>();
+  const id = toId(params.assessmentId);
+  const created = toId(params.created);
+  const requested = toId(params.requested);
+  const notice = created && requested ? adjustedText(created, requested) : null;
+  return scope && id !== null ? <LoadedReview key={`${scope.institutionId}:${id}`} client={scope.client} id={id} notice={notice} /> : null;
+}
+
+type ReviewProps = { client: AssessmentsClient; id: number; notice: string | null };
+
+function LoadedReview({ client, id, notice }: ReviewProps) {
+  const goBack = useGoBack();
+  // Back from changing its settings, what was shown is old.
+  const { state, outdated, reload, setData } = useLoad(() => client.detail(id), useVisits());
+  if (state.status === 'ready') {
+    return <ReviewForm client={client} id={id} notice={notice} assessment={state.data} onChange={setData} outdated={outdated} onReload={reload} />;
+  }
+  return (
+    <TeacherFrame title="Revisar preguntas" onBack={goBack}>
       <LoadGate state={state} onRetry={reload}>
         {() => null}
       </LoadGate>
@@ -165,23 +211,31 @@ function EditAssessment({ client, id }: { client: AssessmentsClient; id: number 
   );
 }
 
-function EditForm({ client, assessment }: { client: AssessmentsClient; assessment: AssessmentSummary }) {
+type LoadedProps = ReviewProps & { assessment: Assessment; onChange: (assessment: Assessment) => void; outdated: string | null; onReload: () => void };
+
+function ReviewForm({ client, id, notice, assessment, onChange, outdated, onReload }: LoadedProps) {
   const router = useRouter();
-  const [initial] = useState(() => formOf(assessment));
-  const state = useAssessmentForm(initial, null, async (form) => {
-    const changes = changesOf(initial, form);
-    if (changes) await client.update(assessment.assessmentId, changes);
-  });
-  const { sectionName, subjectName, deckName, questionCount } = assessment;
+  const open = useOpenOnce();
+  const goBack = useGoBack();
+  const review = useReview({ client, assessment, onChange, notice });
+  const { asking, stay, leave } = useLeaveGuard(review.dirty);
+  const keepDraft = async () => {
+    if (await review.flush()) leave(() => router.dismissTo(keptDraftHref()));
+  };
   return (
-    <GuardedForm
-      title="Datos de la evaluación"
-      subtitle={`${sectionName} · ${subjectName} · mazo ${deckName} · ${plural(questionCount, 'pregunta', 'preguntas')}`}
-      submitLabel="Guardar cambios"
-      sections={null}
-      state={state}
-      onSaved={() => router.dismissTo(savedHref({ saved: 'changes' }))}
-    />
+    <>
+      <ReviewScreen
+        assessment={assessment}
+        review={review}
+        outdated={outdated}
+        onReload={onReload}
+        loadCards={() => client.availableCards(id)}
+        onBack={goBack}
+        onSettings={() => open(editHref(id))}
+        onKeepDraft={() => void keepDraft()}
+      />
+      <LeaveSheet visible={asking} onStay={stay} onLeave={() => leave()} />
+    </>
   );
 }
 
@@ -197,11 +251,17 @@ function GuardedForm({ onSaved, ...form }: GuardedProps) {
   return (
     <>
       <AssessmentFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} />
-      <Sheet visible={asking} title="No has guardado los cambios" onClose={stay}>
-        <Text style={typography.body}>Si sales ahora, se pierde lo que escribiste.</Text>
-        <Button3D label="Seguir escribiendo" onPress={stay} />
-        <Button3D label="Salir sin guardar" size="secondary" tone="dark" onPress={() => leave()} />
-      </Sheet>
+      <LeaveSheet visible={asking} onStay={stay} onLeave={() => leave()} />
     </>
+  );
+}
+
+function LeaveSheet({ visible, onStay, onLeave }: { visible: boolean; onStay: () => void; onLeave: () => void }) {
+  return (
+    <Sheet visible={visible} title="No has guardado los cambios" onClose={onStay}>
+      <Text style={typography.body}>Si sales ahora, se pierde lo que cambiaste y no guardaste.</Text>
+      <Button3D label="Seguir aquí" onPress={onStay} />
+      <Button3D label="Salir sin guardar" size="secondary" tone="dark" onPress={onLeave} />
+    </Sheet>
   );
 }

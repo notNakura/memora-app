@@ -21,10 +21,11 @@ type Props = {
   /** Grows each time the person is back here. */
   visits: number;
   onNew: () => void;
-  onEdit: (assessmentId: number) => void;
+  /** Revisar preguntas (31), or the assessment once it is published. */
+  onOpen: (assessmentId: number) => void;
 };
 
-export function AssessmentsScreen({ client, notice, visits, onNew, onEdit }: Props) {
+export function AssessmentsScreen({ client, notice, visits, onNew, onOpen }: Props) {
   const { state, outdated, reload, setData } = useLoad(() => client.list(), visits);
   const [asked, setAsked] = useState<AssessmentSummary | null>(null);
   const [deleted, setDeleted] = useState<{ text: string; visits: number } | null>(null);
@@ -74,7 +75,7 @@ export function AssessmentsScreen({ client, notice, visits, onNew, onEdit }: Pro
           assessments.length === 0 ? (
             <EmptyState title="Aún no tienes evaluaciones" message="Crea una con las tarjetas de un mazo asignado a tu sección." />
           ) : (
-            assessments.map((a) => <AssessmentCard key={a.assessmentId} assessment={a} onEdit={() => onEdit(a.assessmentId)} onDelete={() => ask(a)} />)
+            assessments.map((a) => <AssessmentCard key={a.assessmentId} assessment={a} onOpen={() => onOpen(a.assessmentId)} onDelete={() => ask(a)} />)
           )
         }
       </LoadGate>
@@ -96,8 +97,9 @@ export function AssessmentsScreen({ client, notice, visits, onNew, onEdit }: Pro
 
 const TAG_COLORS = { draft: colors.amber, scheduled: colors.mint, open: colors.teal, closed: colors.lilac };
 
-function AssessmentCard({ assessment, onEdit, onDelete }: { assessment: AssessmentSummary; onEdit: () => void; onDelete: () => void }) {
+function AssessmentCard({ assessment, onOpen, onDelete }: { assessment: AssessmentSummary; onOpen: () => void; onDelete: () => void }) {
   const { title, phase, sectionName, subjectName, deckName, questionCount, minMastery, studentCount, submittedCount } = assessment;
+  const open = phase === 'draft' ? 'Continuar' : 'Ver';
   return (
     <Card3D>
       <View style={t.cardBody}>
@@ -111,9 +113,9 @@ function AssessmentCard({ assessment, onEdit, onDelete }: { assessment: Assessme
         {phase === 'open' || phase === 'closed' ? (
           <Text style={t.onLight}>{`${submittedCount} de ${plural(studentCount, 'estudiante la presentó', 'estudiantes la presentaron')}`}</Text>
         ) : null}
-        {phase === 'draft' ? (
-          <View style={styles.actions}>
-            <Button3D label="Continuar" accessibilityLabel={`Continuar ${title}`} size="secondary" tone="ink" onPress={onEdit} style={styles.action} />
+        <View style={styles.actions}>
+          <Button3D label={open} accessibilityLabel={`${open} ${title}`} size="secondary" tone="ink" onPress={onOpen} style={styles.action} />
+          {phase === 'draft' ? (
             <Button3D
               label="Eliminar"
               accessibilityLabel={`Eliminar el borrador ${title}`}
@@ -122,8 +124,8 @@ function AssessmentCard({ assessment, onEdit, onDelete }: { assessment: Assessme
               onPress={onDelete}
               style={styles.action}
             />
-          </View>
-        ) : null}
+          ) : null}
+        </View>
       </View>
     </Card3D>
   );

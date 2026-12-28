@@ -10,7 +10,12 @@ export const adjustedNotice = (available: string) =>
   `Este mazo solo tiene ${available} ${available === '1' ? 'tarjeta que puede ser pregunta' : 'tarjetas que pueden ser preguntas'}: ajustamos el número.`;
 
 /** `sections` is null when editing an assessment that exists. `save` rejects when nothing was saved. */
-export function useAssessmentForm(initial: AssessmentForm, sections: FormSection[] | null, save: (form: AssessmentForm) => Promise<void>) {
+export function useAssessmentForm(
+  initial: AssessmentForm,
+  sections: FormSection[] | null,
+  save: (form: AssessmentForm) => Promise<void>,
+  isPublished = false,
+) {
   const [form, setForm] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -53,7 +58,7 @@ export function useAssessmentForm(initial: AssessmentForm, sections: FormSection
   /** Resolves to whether it was saved. */
   const submit = async (): Promise<boolean> => {
     if (saving.current || fit(form)) return false;
-    const missing = checkForm(form, sections);
+    const missing = checkForm(form, sections, new Date(), isPublished);
     setErrors(missing);
     if (Object.keys(missing).length > 0) {
       setMessage({ tone: 'error', text: Object.values(missing).join(' ') });
