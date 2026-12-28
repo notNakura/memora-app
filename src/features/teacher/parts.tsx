@@ -47,24 +47,28 @@ export type Loaded<T> =
   | { status: 'error'; message: string }
   | { status: 'ready'; data: T };
 
-/** Loads once and on reload(); keeps only the answer of the latest load. */
-export function useLoad<T>(load: () => Promise<T>) {
+/**
+ * Loads once and on reload(); keeps only the answer of the latest load. It also loads again when `visits` changes (the
+ * person is back on the screen): if that one fails, what was shown stays.
+ */
+export function useLoad<T>(load: () => Promise<T>, visits = 0) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
   const latest = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
-  const reload = useCallback(async () => {
+  const run = useCallback(async (keepShown: boolean) => {
     const id = ++latest.current;
     try {
       const data = await loadRef.current();
       if (id === latest.current) setState({ status: 'ready', data });
     } catch (err) {
-      if (id === latest.current) setState({ status: 'error', message: errorMessage(err) });
+      if (id !== latest.current) return;
+      const failed = { status: 'error' as const, message: errorMessage(err) };
+      setState((shown) => (keepShown && shown.status === 'ready' ? shown : failed));
     }
   }, []);
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  const reload = useCallback(() => run(false), [run]);
+  useEffect(() => void run(visits > 0), [run, visits]);
   return { state, reload, setData: (data: T) => setState({ status: 'ready', data }) };
 }
 

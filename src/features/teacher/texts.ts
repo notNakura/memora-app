@@ -66,5 +66,9 @@ export function formatNationalId(id: string | null): string {
   return `${match[1]}-${match[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 }
 
+/** The server's reason: the one of the field when it checked one, instead of "Revisa los datos marcados.". */
+export const errorReason = (err: unknown) =>
+  (err instanceof ApiError ? Object.values(err.fields)[0] : undefined) ?? errorMessage(err);
+
 export const errorMessage = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Intenta de nuevo.';

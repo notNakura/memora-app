@@ -58,6 +58,20 @@ describe('teacherApi', () => {
     ]);
   });
 
+  it('endorsements, their decision and the pages of cards use the routes of the decks', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, {}));
+    await teacherApi.endorsements('tok', 7, 3);
+    await teacherApi.decideEndorsement('tok', 7, 3, 8, { decision: 'reject', comment: 'Falta la 3FN' });
+    await teacherApi.deckCards('tok', 7, 8, null);
+    await teacherApi.deckCards('tok', 7, 8, 140);
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      [`${base}/sections/3/endorsements`, 'GET', undefined],
+      [`${base}/sections/3/endorsements/8/decision`, 'POST', JSON.stringify({ decision: 'reject', comment: 'Falta la 3FN' })],
+      [`${base}/decks/8/cards?limit=100`, 'GET', undefined],
+      [`${base}/decks/8/cards?limit=100&after=140`, 'GET', undefined],
+    ]);
+  });
+
   it('passes the server error through', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(404, { error: { code: 'SECTION_NOT_FOUND', message: 'No encontramos esta sección.' } }),

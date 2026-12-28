@@ -1,6 +1,7 @@
 // Teacher panel routes of memora-api (memora-api src/teacher/teacher.routes.ts). The active institution goes in the
 // path (/institutions/:id/teacher/...), so `request` needs no extra header. Birth date and sex never come back.
 import { request } from './client';
+import type { CatalogDeck } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type AttentionReason = 'below_minimum' | 'inactive' | 'plan_incomplete' | 'assessment_missing';
@@ -88,6 +89,21 @@ export type RosterImport = {
   errorCount: number;
 };
 
+/** A deck of a student waiting for this teacher, oldest request first. */
+export type PendingEndorsement = { requestedAt: string; deck: CatalogDeck };
+export type EndorsementDecision = 'approve' | 'reject';
+
+/** A card as the teacher reads it before endorsing its deck. */
+export type TeacherCard = {
+  cardId: number;
+  unit: { unitId: number; number: number; name: string } | null;
+  type: 'basic' | 'cloze' | 'image_occlusion' | 'ordering';
+  front: string;
+  back: string;
+  imageUrl: string | null;
+  options: { optionId: number; text: string; isCorrect: boolean }[];
+};
+
 export type JoinSettingsPatch = { joinMode?: JoinMode; capacity?: number | null; codeExpiresOn?: string | null };
 
 const base = (institutionId: number) => `/institutions/${institutionId}/teacher`;
@@ -128,6 +144,22 @@ export const teacherApi = {
     request<RosterPreview>(`${sectionPath(institutionId, sectionId)}/roster/preview`, { method: 'POST', body: { csv }, token }),
   importRoster: (token: string, institutionId: number, sectionId: number, csv: string) =>
     request<RosterImport>(`${sectionPath(institutionId, sectionId)}/roster`, { method: 'POST', body: { csv }, token }),
+  endorsements: (token: string, institutionId: number, sectionId: number) =>
+    request<{ endorsements: PendingEndorsement[] }>(`${sectionPath(institutionId, sectionId)}/endorsements`, { token }),
+  /** A rejection needs a comment (RF-44). */
+  decideEndorsement: (
+    token: string,
+    institutionId: number,
+    sectionId: number,
+    deckId: number,
+    body: { decision: EndorsementDecision; comment: string | null },
+  ) => request<unknown>(`${sectionPath(institutionId, sectionId)}/endorsements/${deckId}/decision`, { method: 'POST', body, token }),
+  /** `after` is the `nextAfter` of the previous page, null on the first one. */
+  deckCards: (token: string, institutionId: number, deckId: number, after: number | null) =>
+    request<{ cards: TeacherCard[]; nextAfter: number | null }>(
+      `${base(institutionId)}/decks/${deckId}/cards?limit=100${after === null ? '' : `&after=${after}`}`,
+      { token },
+    ),
 };
 
 export type TeacherApi = typeof teacherApi;
