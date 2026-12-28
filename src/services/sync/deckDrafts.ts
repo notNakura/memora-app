@@ -1,12 +1,15 @@
 // Decks written on the phone and not published yet (docs/07_sincronizacion.md, "Borradores de mazos"). Each one is a row
 // of pending_change with the whole deck; the sync publishes the ones the person asked to publish.
 import { ApiError } from '../api/client';
-import { type DeckInput, decksApi, withDeadline } from '../api/decks';
+import { type CardInput, type DeckInput, decksApi, withDeadline } from '../api/decks';
+import { forgetUploads, uploadExpired, uploadPhotos } from '../cardImages/photos';
 import { runExclusive, type SyncDatabase } from './database';
 import { recordChange } from './recordChange';
 import type { SyncDeps, SyncOutcome } from './syncNow';
 
-export type DraftDeck = Omit<DeckInput, 'subjectId'> & { subjectId: number | null };
+/** `photo`: file of the phone (services/cardImages/photos.ts). With an `imageId` too, it was already sent. */
+export type DraftCard = CardInput & { photo?: string };
+export type DraftDeck = Omit<DeckInput, 'subjectId' | 'cards'> & { subjectId: number | null; cards: DraftCard[] };
 export type DraftOwner = { userId: number; institutionId: number };
 
 type Payload = {
@@ -193,22 +196,42 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
   for (const { change_id: id, record_id: draftId } of waiting) {
     const update = (payload: Payload, reason: string | null = null) =>
       db.runAsync('UPDATE pending_change SET payload_json = ?, rejected_reason = ? WHERE change_id = ?', [JSON.stringify(payload), reason, id]);
-    const payload = await runExclusive(db, async () => {
-      const row = await db.getFirstAsync<Row>('SELECT * FROM pending_change WHERE change_id = ?', [id]);
-      if (!row) return null;
-      const saved = JSON.parse(row.payload_json) as Payload;
-      // A draft already sent cannot be opened, so nobody is changing it.
-      if (holds.get(draftId) === 'writing' && !saved.sent) {
-        skipped.add(draftId);
-        return null;
-      }
-      await update({ ...saved, sent: true });
-      return saved;
-    });
+    /** Null when it is no longer this one, or it is being written. */
+    const take = (change?: (saved: Payload) => Payload) =>
+      runExclusive(db, async () => {
+        const row = await db.getFirstAsync<Row>('SELECT * FROM pending_change WHERE change_id = ?', [id]);
+        if (!row) return null;
+        const saved = JSON.parse(row.payload_json) as Payload;
+        // A draft already sent cannot be opened, so nobody is changing it.
+        if (holds.get(draftId) === 'writing' && !saved.sent) {
+          skipped.add(draftId);
+          return null;
+        }
+        if (change) await update(change(saved));
+        return saved;
+      });
+    let payload = await take();
     if (!payload) continue;
+    /** An earlier try had no answer: the server may have it. */
+    let maybeSent = payload.sent;
+    const send = async (cards: DraftCard[]) => {
+      // The photos go first: until the deck itself is sent, the person can still open the draft and change it.
+      const deck = { ...payload!.deck, cards: await uploadPhotos(call, { userId, institutionId: payload!.institution_id }, cards) };
+      const taken = await take((saved) => ({ ...saved, deck, sent: true }));
+      if (!taken) return false;
+      payload = { ...taken, deck };
+      const input = { ...deck, cards: deck.cards.map(({ photo: _, ...card }) => card), clientId: taken.client_id } as DeckInput & { clientId: string };
+      await withDeadline(call((token) => decksApi.create(token, taken.institution_id, input), userId), PUBLISH_WAIT_MS);
+      return true;
+    };
     try {
-      const input = { ...payload.deck, clientId: payload.client_id } as DeckInput & { clientId: string };
-      await withDeadline(call((token) => decksApi.create(token, payload.institution_id, input), userId), PUBLISH_WAIT_MS);
+      const done = await send(payload.deck.cards).catch((err) => {
+        const { cards } = payload!.deck;
+        if (!uploadExpired(err, cards)) throw err;
+        maybeSent = false;
+        return send(forgetUploads(cards));
+      });
+      if (!done) continue;
       outcome.sent += 1;
       published.push(id);
     } catch (err) {
@@ -219,9 +242,9 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
       await runExclusive(db, () =>
         later
           ? // As it was: this failure does not tell whether an earlier try, whose answer was lost, was published.
-            update(payload)
+            update({ ...payload!, sent: maybeSent })
           : update(
-              { ...payload, sent: false, fields, ...(code === 'CLIENT_ID_USED' && { client_id: null }) },
+              { ...payload!, sent: false, fields, ...(code === 'CLIENT_ID_USED' && { client_id: null }) },
               code === 'CLIENT_ID_USED' ? SPENT_ID : err.message,
             ),
       );
