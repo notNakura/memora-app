@@ -223,3 +223,20 @@ it('what was written when the app went to the background is recovered over the d
   await press('Salir sin guardar');
   expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).toBeNull();
 });
+
+it('a card half written, given up after coming back from the background, is not offered again', async () => {
+  const view = await show();
+  await press(/^Tarjeta 1\./);
+  await write('Respuesta', 'a medias');
+  await background();
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).not.toBeNull();
+  await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+  await press('Salir sin guardarla');
+  expect(mockUnsaved).toBe(false);
+  await view.unmount();
+
+  await show();
+  expect(screen.queryByLabelText(RECOVERED)).toBeNull();
+  expect(mockUnsaved).toBe(false);
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).toBeNull();
+});

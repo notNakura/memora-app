@@ -106,25 +106,34 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
   const write = (form: DeckForm, publish: boolean) => saveDraft(db, scope, draftId, { deck: toDraft(form), publish, newId: newRecordId });
   /** The draft (null: there was none) the safety copy replaced; undefined while the person's own version is the one saved. */
   const replaced = useRef<Draft | null>(undefined);
-  const copied = useSafetyCopy(
-    () => deck.unsaved(),
-    async (form) => {
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  const copy = useSafetyCopy({
+    unsaved: () => deck.unsaved(),
+    write: async (form) => {
       const before = replaced.current === undefined ? await readDraft(db, scope, draftId) : replaced.current;
       await write(form, false);
       replaced.current = before;
     },
-  );
-  const keep = async (form: DeckForm, publish: boolean) => {
-    await copied();
-    await write(form, publish);
-    replaced.current = undefined;
-  };
-  const discard = async () => {
-    await copied();
-    if (replaced.current === null) await deleteDraft(db, scope.userId, draftId);
-    else if (replaced.current) await saveDraft(db, scope, draftId, { ...replaced.current, newId: newRecordId });
-    replaced.current = undefined;
-  };
+    undo: async () => {
+      const before = replaced.current;
+      if (before === null) await deleteDraft(db, scope.userId, draftId);
+      else if (before) await saveDraft(db, scope, draftId, { ...before, newId: newRecordId });
+      replaced.current = undefined;
+      // Closing the form publishes it, but it closed before it was back in the queue.
+      if (before?.publish && closed.current) void requestSync();
+    },
+  });
+  const keep = (form: DeckForm, publish: boolean) =>
+    copy.replace(async () => {
+      await write(form, publish);
+      replaced.current = undefined;
+    });
 
   // Saved on the phone first: neither closing the app nor a lost answer loses it or publishes it twice.
   const publish = async (form: DeckForm) => {
@@ -151,7 +160,7 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
       deck={deck}
       lost="Puedes guardarlo como borrador en este teléfono y seguir después. Si sales sin guardar, se pierde lo que escribiste."
       onSaved={() => finish(result.current)}
-      onDiscard={discard}
+      copy={copy}
       onKeep={async () => (await keepDraft()) && (() => finish('draft'))}
     />
   );
@@ -160,14 +169,13 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
 type GuardedProps = Pick<Parameters<typeof DeckFormScreen>[0], 'role' | 'mode' | 'subjects' | 'deck'> & {
   lost: string;
   onSaved: () => void;
-  /** Leaves on the phone only what the person saved. */
-  onDiscard: () => Promise<void>;
+  copy: ReturnType<typeof useSafetyCopy>;
   /** Saves it as a draft; resolves to how to leave, or false when it could not. */
   onKeep?: () => Promise<false | (() => void)>;
 };
 
 /** The form, which asks before leaving with changes that are not saved. */
-function GuardedForm({ lost, onSaved, onDiscard, onKeep, ...form }: GuardedProps) {
+function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   const goBack = useGoBack(form.role);
   const { asking, stay, leave } = useLeaveGuard(form.deck.dirty);
   const submit = async () => {
@@ -180,12 +188,12 @@ function GuardedForm({ lost, onSaved, onDiscard, onKeep, ...form }: GuardedProps
   };
   const giveUp = async () => {
     // What is being saved goes on, and nobody waits for it.
-    if (!form.deck.busy) await onDiscard().catch(() => undefined);
+    if (!form.deck.busy) await copy.discard().catch(() => undefined);
     leave();
   };
   return (
     <>
-      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} />
+      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} onCardClosed={copy.refresh} />
       <Sheet visible={asking} title={form.mode === 'new' ? 'No has publicado este mazo' : 'No has guardado los cambios'} onClose={stay}>
         <Text style={typography.body}>{lost}</Text>
         {onKeep ? <Button3D label="Guardar borrador" onPress={() => void keep(onKeep)} /> : null}
@@ -249,11 +257,13 @@ function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck;
   const current = useRef<DeckForm | null>(own.form);
 
   const write = (form: DeckForm) => saveEdit(db, scope, deckId, { base: own.form, form } satisfies SavedEdit);
-  const copied = useSafetyCopy(() => deck.unsaved(), write);
-  const discard = async () => {
-    await copied();
-    await deleteEdit(db, scope, deckId);
-  };
+  const copy = useSafetyCopy({
+    unsaved: () => deck.unsaved(),
+    write,
+    undo: async () => {
+      await deleteEdit(db, scope, deckId);
+    },
+  });
 
   const send = async (form: DeckForm) => {
     current.current ??= (await readFreshDeck(db, scope, deckId, EDIT_TEXTS.notSaved)).form;
@@ -279,9 +289,8 @@ function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck;
     }
   };
   const save = async (form: DeckForm) => {
-    await copied();
     // The phone may close the app before the answer. Without this copy it can be saved just the same.
-    await write(form).catch(() => undefined);
+    await copy.replace(() => write(form).catch(() => undefined));
     await send(form).catch((err) => {
       if (!isOutdated(err)) throw err;
       return send(form); // Over the deck as it is now.
@@ -299,7 +308,7 @@ function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck;
       deck={deck}
       lost="Si sales ahora, se pierden los cambios."
       onSaved={goBack}
-      onDiscard={discard}
+      copy={copy}
     />
   );
 }

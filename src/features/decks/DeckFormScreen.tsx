@@ -1,6 +1,6 @@
 // Pantalla 19 · Nuevo mazo and Editar mazo (RF-05, RF-07, RF-31, CU-05, CU-06, CU-22), for the student and the teacher. "Importar archivo" arrives with
 // its own Issue. Visual reference: design/pantallas_png/19_Subir_mazo.png
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -49,6 +49,8 @@ type Props = {
   deck: ReturnType<typeof useDeckForm>;
   onBack: () => void;
   onSubmit: () => void;
+  /** The card editor closed, and the form already has the card if it was saved. */
+  onCardClosed: () => void;
 };
 
 const MODES = {
@@ -56,18 +58,25 @@ const MODES = {
   edit: { title: 'Editar mazo', submit: 'Guardar cambios', busy: 'Guardando…' },
 };
 
-export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }: Props) {
+export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit, onCardClosed }: Props) {
   const { form, errors, cardErrors, message, busy } = deck;
   const [editing, setEditing] = useState<{ card: FormCard | null } | null>(null);
   const subject = subjects.find((s) => s.subjectId === form.subjectId);
   const full = form.cards.length >= MAX_CARDS;
   const wrong = form.cards.findIndex((c) => cardErrors[c.key]);
 
+  const isEditing = editing !== null;
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !isEditing) onCardClosed();
+    wasEditing.current = isEditing;
+  }, [isEditing, onCardClosed]);
+
   /** Not while it is being saved: see useDeckForm. */
   const open = useCallback((card: FormCard | null) => (busy ? undefined : setEditing({ card })), [busy]);
   const renderCard = useCallback(
-    ({ item, index }: { item: FormCard; index: number }) => <CardRow card={item} number={index + 1} error={cardErrors[item.key]} onOpen={open} />,
-    [cardErrors, open],
+    ({ item, index }: { item: FormCard; index: number }) => <CardRow card={item} number={index + 1} error={cardErrors[item.key]} disabled={busy} onOpen={open} />,
+    [busy, cardErrors, open],
   );
 
   return (
@@ -107,7 +116,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
             {full ? (
               <Notice message={`Un mazo puede tener hasta ${MAX_CARDS} tarjetas.`} />
             ) : (
-              <Card3D accessibilityLabel="Escribir tarjetas" contentStyle={styles.write} onPress={() => open(null)}>
+              <Card3D accessibilityLabel="Escribir tarjetas" contentStyle={styles.write} disabled={busy} onPress={() => open(null)}>
                 <PencilIcon color={colors.textOnLight} />
                 <Text style={styles.writeText}>Escribir tarjetas</Text>
               </Card3D>
@@ -123,6 +132,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
                   title={title}
                   description={consequence(value, role, subject)}
                   selected={form.visibility === value}
+                  disabled={busy}
                   onPress={() => deck.change({ visibility: value })}
                 />
               ))}
@@ -138,7 +148,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
       <View style={styles.footer}>
         {message ? <Notice tone={message.tone} message={message.text} /> : null}
         {wrong >= 0 ? (
-          <Button3D label={`Corregir la tarjeta ${wrong + 1}`} size="secondary" tone="dark" onPress={() => open(form.cards[wrong])} />
+          <Button3D label={`Corregir la tarjeta ${wrong + 1}`} size="secondary" tone="dark" disabled={busy} onPress={() => open(form.cards[wrong])} />
         ) : null}
         <Button3D label={busy ? MODES[mode].busy : MODES[mode].submit} disabled={busy} onPress={onSubmit} />
       </View>
@@ -158,18 +168,20 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
   );
 }
 
-type RowProps = { card: FormCard; number: number; error?: string; onOpen: (card: FormCard) => void };
+type RowProps = { card: FormCard; number: number; error?: string; disabled: boolean; onOpen: (card: FormCard) => void };
 
-const CardRow = memo(function CardRow({ card, number, error, onOpen }: RowProps) {
+const CardRow = memo(function CardRow({ card, number, error, disabled, onOpen }: RowProps) {
   const type = TYPE_NAMES[card.type];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[`Tarjeta ${number}`, type, spokenFront(card.front), ...(error ? [error] : [])].join('. ')}
       accessibilityHint="Abre la tarjeta para corregirla o quitarla"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPressIn={tapFeedback}
       onPress={() => onOpen(card)}
-      style={({ pressed }) => [styles.row, error ? styles.rowError : null, pressed && styles.rowPressed]}
+      style={({ pressed }) => [styles.row, error ? styles.rowError : null, pressed && styles.rowPressed, disabled && styles.disabled]}
     >
       <Text style={typography.label}>{number}</Text>
       <View style={styles.rowText}>
@@ -207,5 +219,6 @@ const styles = StyleSheet.create({
   },
   rowError: { borderColor: colors.amber },
   rowPressed: { backgroundColor: colors.surfaceEdge },
+  disabled: { opacity: 0.5 },
   rowText: { flex: 1, gap: 2 },
 });

@@ -53,10 +53,10 @@ export function useDeckForm(opened: DeckForm, subjects: FormSubject[], save: Sav
   /** The card open in the editor, half written; null when it has nothing new. */
   const writing = useRef<FormCard | null>(null);
 
-  /** What would be lost if the app closed now, or null; what is being saved is already on the phone. */
-  const unsaved = (): DeckForm | null => {
+  /** What would be lost if the app closed now, or null; undefined while it is being saved: it is already on the phone. */
+  const unsaved = (): DeckForm | null | undefined => {
     const { form: now, saved: before } = latest.current;
-    if (saving.current) return null;
+    if (saving.current) return undefined;
     if (writing.current) return { ...now, cards: withCard(now.cards, writing.current) };
     return now === before ? null : now;
   };

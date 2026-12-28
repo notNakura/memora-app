@@ -1,5 +1,6 @@
 // When to sync, without a NetInfo dependency. On start, every time the app returns to the foreground, on demand, and after a
-// run without connection or in which the server failed, with growing delays until one succeeds.
+// run without connection or in which the server failed, with growing delays until one succeeds. Without connection it goes on
+// with the last delay; a server that keeps failing is left alone after the last one, until the next opening or request.
 import { AppState } from 'react-native';
 import type { SyncOutcome } from './syncNow';
 
@@ -21,6 +22,8 @@ export function startAutoSync({
 }) {
   let stopped = false;
   let retries = 0;
+  /** Runs in a row in which the server failed: each one may send a whole deck again. */
+  let serverFailures = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const clearTimer = () => {
@@ -34,15 +37,25 @@ export function startAutoSync({
     if (stopped) return outcome;
     clearTimer(); // Another attempt may have scheduled its retry meanwhile.
     if (outcome.offline || outcome.retry) {
+      if (!outcome.offline) {
+        serverFailures += 1;
+        if (serverFailures > retryDelaysMs.length) return outcome;
+      }
       const delay = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)];
       retries += 1;
-      timer = setTimeout(() => void syncNow(), delay);
+      timer = setTimeout(() => void attempt(false), delay);
     } else {
       retries = 0;
+      serverFailures = 0;
     }
     return outcome;
   };
-  const syncNow = () => attempt(false);
+  /** Opening the app or asking for a sync: a server that was failing is tried again. */
+  const request = (afterChange: boolean) => {
+    serverFailures = 0;
+    return attempt(afterChange);
+  };
+  const syncNow = () => request(false);
 
   const subscription = appState.addEventListener('change', (state) => {
     if (state === 'active') void syncNow();
@@ -53,7 +66,7 @@ export function startAutoSync({
     /** Manual sync ("Sincronizar ahora"); never throws. */
     syncNow,
     /** After joining or leaving on the server; retried like the others. Never throws. */
-    syncAfterChange: () => attempt(true),
+    syncAfterChange: () => request(true),
     stop() {
       stopped = true;
       clearTimer();

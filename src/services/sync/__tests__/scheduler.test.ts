@@ -99,6 +99,45 @@ describe('startAutoSync (app start, back to foreground, retries with backoff; no
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it('stops when the server keeps failing, until the app is opened again or a sync is asked for', async () => {
+    const run = jest.fn(async () => outcome({ result: 'partial', retry: true }));
+    const { appState, emit } = fakeAppState();
+    const auto = startAutoSync({ run, appState, retryDelaysMs: [1000, 5000] });
+    const wait = async () => {
+      for (let i = 0; i < 10; i++) {
+        await flush();
+        jest.advanceTimersByTime(5000);
+      }
+      await flush();
+    };
+    await wait();
+    expect(run).toHaveBeenCalledTimes(3);
+    emit('active');
+    await wait();
+    expect(run).toHaveBeenCalledTimes(6);
+    await auto.syncAfterChange();
+    await wait();
+    expect(run).toHaveBeenCalledTimes(9);
+  });
+
+  it('without connection it never stops, and that time does not count when the server fails later', async () => {
+    let result = outcome({ result: 'failed', offline: true, retry: true });
+    const run = jest.fn(async () => result);
+    startAutoSync({ run, appState: fakeAppState().appState, retryDelaysMs: [1000] });
+    const wait = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        await flush();
+        jest.advanceTimersByTime(1000);
+      }
+      await flush();
+    };
+    await wait(10);
+    expect(run).toHaveBeenCalledTimes(11);
+    result = outcome({ result: 'partial', retry: true });
+    await wait(5);
+    expect(run).toHaveBeenCalledTimes(13);
+  });
+
   it('two overlapping offline runs leave a single retry', async () => {
     const run = jest.fn(async () => outcome({ result: 'failed', offline: true }));
     const auto = startAutoSync({ run, appState: fakeAppState().appState, retryDelaysMs: [1000, 1000] });
