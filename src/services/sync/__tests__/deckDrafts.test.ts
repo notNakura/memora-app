@@ -169,6 +169,34 @@ it('each account sees and publishes only its own, in each institution', async ()
   expect(await statuses(ANA)).toEqual(['d2:queued']);
 });
 
+it('when another account signs in while one is being sent, the rest are not published in its name', async () => {
+  await save('d1');
+  await save('d2');
+  await save('d3', true, ANA);
+  let signedIn = 3;
+  const syncAs = (userId: number) =>
+    syncNow({
+      db: fixture.db, api: { push: jest.fn(), pull }, userId, device: 'Android',
+      call: async (fn, owner) => {
+        if (owner !== signedIn) throw new ApiError(401, 'SESSION_CHANGED', 'x');
+        return fn(`token-${signedIn}`);
+      },
+    });
+  create.mockImplementationOnce(async () => {
+    signedIn = 4;
+    return { deck: { deckId: 40 } };
+  });
+  await syncAs(3);
+  const calls = () => create.mock.calls.map(([token, , body]) => [token, body.clientId]);
+  expect(calls()).toEqual([['token-3', 'client-1']]);
+  // d1 waits for its deck to arrive; d2 was never sent, so it can still be corrected.
+  expect(await statuses()).toEqual(['d2:queued', 'd1:sent']);
+  await syncAs(4);
+  expect(calls()).toEqual([['token-3', 'client-1'], ['token-4', 'client-3']]);
+  expect(await statuses()).toEqual(['d2:queued', 'd1:sent']);
+  expect(await statuses(ANA)).toEqual([]);
+});
+
 it('leaving an institution discards the drafts of this account before publishing them, not those of another', async () => {
   await save('d1');
   await save('d2', true, ANA);

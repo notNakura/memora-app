@@ -3,7 +3,6 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { ApiError } from '../api/client';
 import { syncApi } from '../api/sync';
 import type { SyncDatabase } from './database';
 import { registerSyncRunner } from './requestSync';
@@ -20,18 +19,12 @@ export function useAutoSync({ userId, call }: { userId: number | null; call: Syn
 
   useEffect(() => {
     if (userId === null) return;
-    let signedIn = true;
     const s = startAutoSync({
       run: (afterChange) =>
         (afterChange ? syncAfterChange : syncNow)({
           db,
           api: syncApi,
-          // A run still going when another account signs in must not send this person's changes as theirs.
-          call: (fn) =>
-            callRef.current((token) => {
-              if (!signedIn) throw new ApiError(0, 'NETWORK', 'Se cerró la sesión durante la sincronización.');
-              return fn(token);
-            }),
+          call: (fn, owner) => callRef.current(fn, owner),
           userId,
           device: deviceName(),
         }),
@@ -39,7 +32,6 @@ export function useAutoSync({ userId, call }: { userId: number | null; call: Syn
     auto.current = s;
     const unregister = registerSyncRunner(s.syncAfterChange);
     return () => {
-      signedIn = false;
       unregister();
       s.stop();
       auto.current = null;

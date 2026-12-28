@@ -43,8 +43,11 @@ type SessionState =
   | { status: 'signedIn'; user: User };
 
 type SessionContextValue = SessionState & {
-  /** Calls the API with the access token, renewing it once on 401 (used by the sync engine). */
-  withAccess<T>(call: (token: string) => Promise<T>): Promise<T>;
+  /**
+   * Calls the API with the access token, renewing it once on 401. It never uses the token of another person: with
+   * `userId` (the sync engine) the call is only made in their session; without it, in the session that asked.
+   */
+  withAccess<T>(call: (token: string) => Promise<T>, userId?: number): Promise<T>;
   /** Keeps the user a route returned (preferences, leaving a section…) as the signed-in user. */
   applyUser(user: User): Promise<void>;
   /** Choice saved in step 1 on this phone, or null. */
@@ -112,6 +115,8 @@ export function SessionProvider({
   const [activeInstitutionId, setActiveInstitutionId] = useState<number | null>(null);
   const [activeRole, setActiveRole] = useState<MembershipRole | null>(null);
   const accessToken = useRef<string | null>(null);
+  /** Whose the access token is. Changes at once, unlike the state: calls in progress check it. */
+  const signedInId = useRef<number | null>(null);
 
   /** Keeps the newest user; the signup choice is no longer needed once a membership is active. */
   const applyUser = useCallback(
@@ -120,19 +125,29 @@ export function SessionProvider({
         await choiceStore.clear().catch(() => undefined);
         setSignupChoice(null);
       }
-      setState({ status: 'signedIn', user });
+      // An answer that arrives after signing out must not open the session again.
+      if (signedInId.current === user.id) setState({ status: 'signedIn', user });
     },
     [choiceStore],
   );
 
   const start = useCallback(
     async (session: Session) => {
-      await store.set(session.refreshToken);
       accessToken.current = session.accessToken;
+      signedInId.current = session.user.id;
+      await store.set(session.refreshToken);
       setLastEmail(null);
       await applyUser(session.user);
     },
     [store, applyUser],
+  );
+
+  /** Session a route answered for the signed-in person: ignored if they signed out meanwhile. */
+  const keepSession = useCallback(
+    async (session: Session) => {
+      if (signedInId.current === session.user.id) await start(session);
+    },
+    [start],
   );
 
   const chooseActiveInstitution = useCallback(
@@ -146,6 +161,7 @@ export function SessionProvider({
 
   const endSession = useCallback(async () => {
     accessToken.current = null;
+    signedInId.current = null;
     await store.clear();
     setState({ status: 'signedOut', user: null });
   }, [store]);
@@ -181,7 +197,12 @@ export function SessionProvider({
 
   /** Calls the API with the access token; when it expired (401), renews it once with the refresh token. */
   const withAccess = useCallback(
-    async <T,>(call: (token: string) => Promise<T>): Promise<T> => {
+    async <T,>(call: (token: string) => Promise<T>, userId?: number): Promise<T> => {
+      const owner = userId ?? signedInId.current;
+      const assertSameSession = () => {
+        if (signedInId.current !== owner) throw new ApiError(401, 'SESSION_CHANGED', 'La sesión cambió. Intenta de nuevo.');
+      };
+      assertSameSession();
       const token = accessToken.current;
       if (token) {
         try {
@@ -191,16 +212,22 @@ export function SessionProvider({
         }
       }
       const saved = await store.get();
+      assertSameSession();
       if (!saved) {
         await endSession();
         throw new ApiError(401, 'SESSION_EXPIRED', 'Tu sesión terminó. Inicia sesión de nuevo.');
       }
+      let renewed: Session;
       try {
-        await start(await api.refresh(saved));
+        renewed = await api.refresh(saved);
       } catch (err) {
+        assertSameSession();
         if (err instanceof ApiError && err.code !== 'NETWORK') await endSession();
         throw err;
       }
+      assertSameSession();
+      await start(renewed);
+      assertSameSession();
       return call(accessToken.current as string);
     },
     [api, store, start, endSession],
@@ -218,9 +245,9 @@ export function SessionProvider({
         setSignupChoice(choice);
         await start(await api.register({ email: email.trim(), password }));
       },
-      verifyEmail: async (code) => start(await withAccess((token) => api.verifyEmail(token, code))),
+      verifyEmail: async (code) => keepSession(await withAccess((token) => api.verifyEmail(token, code))),
       resendCode: async () => withAccess((token) => api.resendCode(token)),
-      completeProfile: async (data) => start(await withAccess((token) => api.updateProfile(token, data))),
+      completeProfile: async (data) => keepSession(await withAccess((token) => api.updateProfile(token, data))),
       signIn: async (email, password) => start(await api.login(email.trim(), password)),
       requestPasswordReset: (email) => api.forgotPassword(email.trim()),
       resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
@@ -273,6 +300,7 @@ export function SessionProvider({
       activeStore,
       onboardingApi,
       start,
+      keepSession,
       applyUser,
       chooseActiveInstitution,
       withAccess,

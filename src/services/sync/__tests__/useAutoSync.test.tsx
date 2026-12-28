@@ -7,20 +7,16 @@ jest.mock('../syncNow', () => ({ syncNow: (deps: SyncDeps) => mockSyncNow(deps),
 
 import { useAutoSync } from '../useAutoSync';
 
-it('a sync still running when another account signs in cannot send anything in its name', async () => {
+it('every call says whose sync it is, so the session refuses one still running when another account signs in', async () => {
   mockSyncNow.mockResolvedValue({ offline: false });
-  const call = (token: string) => (fn: (token: string) => Promise<unknown>) => fn(token);
-  const hook = await renderHook((props: { userId: number; call: ReturnType<typeof call> }) => useAutoSync(props as Parameters<typeof useAutoSync>[0]), {
-    initialProps: { userId: 3, call: call('luis') },
+  const call = jest.fn(async (fn: (token: string) => Promise<unknown>, _userId: number) => fn('token'));
+  const hook = await renderHook((props: { userId: number }) => useAutoSync({ ...props, call: call as SyncDeps['call'] }), {
+    initialProps: { userId: 3 },
   });
-  const [luis] = mockSyncNow.mock.calls[0] as [SyncDeps];
+  await hook.rerender({ userId: 4 });
+  const [[luis], [ana]] = mockSyncNow.mock.calls as [SyncDeps][];
   const send = jest.fn(async (token: string) => token);
-  await expect(luis.call(send)).resolves.toBe('luis');
-
-  await hook.rerender({ userId: 4, call: call('ana') });
-  send.mockClear();
-  await expect((async () => luis.call(send))()).rejects.toMatchObject({ code: 'NETWORK' });
-  expect(send).not.toHaveBeenCalled();
-  const [ana] = mockSyncNow.mock.calls[1] as [SyncDeps];
-  await expect(ana.call(send)).resolves.toBe('ana');
+  await luis.call(send, luis.userId);
+  await ana.call(send, ana.userId);
+  expect(call.mock.calls).toEqual([[send, 3], [send, 4]]);
 });
