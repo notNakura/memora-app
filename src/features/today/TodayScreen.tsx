@@ -16,7 +16,7 @@ import { colors, depth, fonts, radius, sizes, spacing, typography } from '../../
 import type { ChallengeOffer } from '../challenge/challenge';
 import { OfferCard } from '../challenge/OfferCard';
 import { plural } from '../review/reviewTexts';
-import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { LoadGate, type Loaded } from '../teacher/parts';
 import { percentLabel, percentText } from '../teacher/texts';
 import type { TodayData, TodayDeck } from './todayData';
@@ -40,9 +40,10 @@ type Props = {
 };
 
 export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, onPostponeChallenge, onJoinSection, onOpenDeck, onOpenDecks, action, footer }: Props) {
+  const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]}>
         <View style={styles.column}>
           <View style={styles.top}>
             {state.status === 'ready' ? <StreakChip days={state.data.streakDays} /> : <View />}
@@ -193,7 +194,7 @@ function DeckTile({ deck: { name, daysToExam, mastery }, width, onPress }: { dec
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
-  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: TAB_BAR_SPACE, alignItems: 'center' },
+  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, alignItems: 'center' },
   column: { width: '100%', maxWidth: 560, gap: spacing.block },
   top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   streak: { minHeight: sizes.minTouch, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, flexGrow: 0 },

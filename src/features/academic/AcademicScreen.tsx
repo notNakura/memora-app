@@ -22,6 +22,8 @@ import type {
 import { ApiError } from '../../services/api/client';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
+import { useOnReturn } from '../shell/useVisits';
 import type { AcademicClient } from './academicClient';
 import { SectionForm, SubjectForm, TermForm, UnitForm } from './forms';
 import { PendingBanner, PendingTeachersList, SectionRow, SubjectCard, TermBar } from './panels';
@@ -33,6 +35,8 @@ type Props = {
   roleLabel: string;
   /** Opens Usuarios (36); only the institution admin has it (no tab without it). */
   onOpenUsers?: () => void;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
   /** At the right of the title. */
   action?: ReactNode;
 };
@@ -54,7 +58,7 @@ const messageOf = (err: unknown) => (err instanceof ApiError ? err.message : UNE
 /** The open term that starts last, otherwise the most recent one (the server sorts newest first). */
 const defaultTerm = (terms: Term[]) => terms.find((t) => t.status === 'open') ?? terms[0] ?? null;
 
-export function AcademicScreen({ client, roleLabel, onOpenUsers, action }: Props) {
+export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, action }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AcademicOverview | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -86,6 +90,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, action }: Props
   useEffect(() => {
     load();
   }, [load]);
+  // The areas and the people change in other tabs.
+  useOnReturn(visits, () => void load());
 
   useEffect(() => {
     if (areaId === null) return;
@@ -106,7 +112,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, action }: Props
     return () => {
       cancelled = true;
     };
-  }, [client, areaId, termId]);
+  }, [client, areaId, termId, visits]);
 
   /** Runs an action; its error shows above the content (or in the open sheet). */
   const act = async (work: () => Promise<void>) => {
@@ -436,9 +442,10 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, action }: Props
 }
 
 function Screen({ children }: { children: ReactNode }) {
+  const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -469,7 +476,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingTop: 20,
     paddingHorizontal: spacing.screenX,
-    paddingBottom: 28,
     gap: 20,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

@@ -1,11 +1,12 @@
 // Teacher screens 24-28 connected to the session (withAccess, active institution) and to Expo Router.
 // Screen 24 is the teacher shell's Resumen tab; 25-28 are stack screens under src/app/(app)/section/.
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Share } from 'react-native';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { NoticesButton } from '../notifications/NoticesButton';
+import { useVisits } from '../shell/useVisits';
 import { EndorsementsScreen } from './EndorsementsScreen';
 import { InviteScreen } from './InviteScreen';
 import { RequestsScreen } from './RequestsScreen';
@@ -52,21 +53,6 @@ function useBack() {
   return () => (router.canGoBack() ? router.back() : router.replace(teacherHrefs.dashboard));
 }
 
-/** Grows each time the person is back on this screen, where what others changed may be old. */
-export function useVisits() {
-  const [visits, setVisits] = useState(0);
-  const left = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (left.current) setVisits((n) => n + 1);
-      return () => {
-        left.current = true;
-      };
-    }, []),
-  );
-  return visits;
-}
-
 /** Panel docente (24). */
 export function TeacherDashboardRoute() {
   const { user, activeInstitutionId } = useSession();
@@ -97,6 +83,7 @@ export function SectionRoute() {
   const client = useTeacherClient();
   const router = useRouter();
   const back = useBack();
+  const visits = useVisits();
   const sectionId = toId(useLocalSearchParams<{ sectionId: string }>().sectionId);
   if (!client || sectionId === null) return null;
   return (
@@ -108,6 +95,7 @@ export function SectionRoute() {
       onRequests={() => router.push(teacherHrefs.requests(sectionId))}
       onStudent={(studentId) => router.push(teacherHrefs.student(sectionId, studentId))}
       onUnits={() => router.navigate(teacherHrefs.dashboard)}
+      visits={visits}
     />
   );
 }

@@ -8,7 +8,8 @@ import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { useDeckScope } from '../decks/useDeckScope';
 import { LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
-import { toId, useVisits } from '../teacher/routes';
+import { useVisits } from '../shell/useVisits';
+import { toId } from '../teacher/routes';
 import { ReportsScreen } from './ReportsScreen';
 import { useDismiss } from './useDismiss';
 

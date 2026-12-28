@@ -1,5 +1,5 @@
 // The tabs stay mounted when the person changes the active institution: nothing of one may be sent to the other (Issue #80).
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 const admin = (institutionId: number, institutionName: string) => ({
@@ -10,6 +10,22 @@ const mockUser = { id: 1, memberships: [admin(1, 'UNERG'), admin(2, 'Academia Ll
 const mockWithAccess = (call: (token: string) => unknown) => call('tok');
 jest.mock('../../auth/session', () => ({
   useSession: () => ({ user: mockUser, activeInstitutionId: mockActive, withAccess: mockWithAccess }),
+}));
+const mockFocus = { now: () => undefined as void };
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  // The tab stays mounted: `mockFocus.now` leaves it and comes back.
+  useFocusEffect: (effect: () => () => void) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(() => {
+      let leave = effect();
+      mockFocus.now = () => {
+        leave();
+        leave = effect();
+      };
+      return () => leave();
+    }, [effect]);
+  },
 }));
 jest.mock('../../notifications/NoticesButton', () => ({ NoticesButton: () => null }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -69,4 +85,18 @@ it.each([
   await rerender(view(Route));
   expect(await screen.findByText(/Academia Llanos/)).toBeTruthy();
   expect(screen.queryByText(/Rosa Marín/)).toBeNull();
+});
+
+it.each([
+  ['Áreas', AreasRoute, /overview/],
+  ['Usuarios', UsersRoute, /members/],
+  ['Moderación', ModerationRoute, /audit/],
+] as const)('%s asks again for what other tabs may have changed when the person is back', async (_, Route, path) => {
+  await render(view(Route));
+  await act(async () => undefined);
+  const asked = () => mockFetch.mock.calls.filter(([url]) => path.test(url)).length;
+  const first = asked();
+  expect(first).toBeGreaterThan(0);
+  await act(async () => mockFocus.now());
+  expect(asked()).toBeGreaterThan(first);
 });

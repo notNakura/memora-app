@@ -15,6 +15,7 @@ import type { CsvFile } from '../../services/csvFile';
 import type { JoinRequest, LastImport, Member, MemberFilters, RosterResult } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
 import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
+import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { agoText, importSummary, memberLine, requestLine } from './adminText';
@@ -42,6 +43,8 @@ type Props = {
   service: Service;
   /** Institution admins manage members; area admins only handle the requests of their areas. */
   canManageMembers: boolean;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
   now?: () => Date;
 };
 
@@ -60,7 +63,7 @@ const filterQuery = (filter: Filter, q: string): MemberFilters => ({
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function UsersScreen({ institutionName, service, canManageMembers, now = () => new Date() }: Props) {
+export function UsersScreen({ institutionName, service, canManageMembers, visits = 0, now = () => new Date() }: Props) {
   const { busy, error, run } = useAction();
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -89,11 +92,14 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
     if (result) setRequests(result.requests);
   }, [run, service]);
 
+  /** Only the latest answer is shown: the filter may change while the screen is loaded again. */
+  const latestMembers = useRef(0);
   const loadMembers = useCallback(
     async (f: Filter, q: string) => {
       if (!canManageMembers) return;
+      const turn = ++latestMembers.current;
       const result = await run(() => service.members(filterQuery(f, q)));
-      if (result) setMembers(result.members);
+      if (result && turn === latestMembers.current) setMembers(result.members);
     },
     [run, service, canManageMembers],
   );
@@ -110,10 +116,13 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
     void loadLastImport();
   }, [loadRequests, loadMembers, loadLastImport]);
 
+  const shown = useRef({ filter, query });
+  shown.current = { filter, query };
   const reload = async () => {
     await loadRequests();
-    await loadMembers(filter, query);
+    await loadMembers(shown.current.filter, shown.current.query);
   };
+  useOnReturn(visits, () => void reload());
 
   /** Runs a change; on success closes the open options and reloads. */
   const change = async (work: () => Promise<unknown>) => {
