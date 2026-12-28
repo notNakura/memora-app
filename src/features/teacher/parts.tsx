@@ -22,10 +22,12 @@ type FrameProps = {
   onBack?: () => void;
   /** Tab screens leave room for the floating tab bar. */
   inTabs?: boolean;
+  /** At the right of the title. */
+  action?: ReactNode;
   children: ReactNode;
 };
 
-export function TeacherFrame({ title, subtitle, onBack, inTabs, children }: FrameProps) {
+export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children }: FrameProps) {
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ['top'] : ['top', 'bottom']}>
       <ScrollView
@@ -33,8 +35,13 @@ export function TeacherFrame({ title, subtitle, onBack, inTabs, children }: Fram
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.column}>
-          <ScreenHeader title={title} onBack={onBack} fontSize={28} />
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          <View style={styles.header}>
+            <View style={styles.titles}>
+              <ScreenHeader title={title} onBack={onBack} fontSize={28} />
+              {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
+            </View>
+            {action}
+          </View>
           {children}
         </View>
       </ScrollView>
@@ -183,10 +190,11 @@ export const teacherStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  titles: { flex: 1, gap: 8 },
   safe: { flex: 1, backgroundColor: colors.appBackground },
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, alignItems: 'center' },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: 16 },
-  subtitle: { ...typography.secondary, marginTop: -8 },
   loading: { marginTop: 40 },
   gap: { gap: 12 },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 24 },

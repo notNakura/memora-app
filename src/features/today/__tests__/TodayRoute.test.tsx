@@ -67,6 +67,8 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
   expect(screen.getByRole('header', { name: /^Buen(os|as) (días|tardes|noches), Luisa$/ })).toBeTruthy();
   expect(screen.getByLabelText('Racha de 0 días')).toBeTruthy();
 
+  expect(screen.getByRole('button', { name: 'Avisos' })).toBeTruthy();
+
   const start = screen.getByRole('button', { name: 'Empezar' });
   await fireEvent.press(start);
   await fireEvent.press(start);
@@ -111,10 +113,11 @@ it.each([
 it.each([
   ['there is no connection', new ApiError(0, 'NETWORK', 'x'), /Revisa tu conexión/],
   ['the server fails', new ApiError(500, 'INTERNAL', 'x'), /el servidor de Memora tuvo un problema/],
-])('when nothing could be downloaded because %s, it says so', async (_, error, message) => {
+])('when nothing could be downloaded because %s, it says so and the notices can still be opened', async (_, error, message) => {
   raw.exec('DELETE FROM membership');
   const fail = () => Promise.reject(error);
   await syncNow({ db: mockDb, api: { push: fail, pull: fail }, call: (fn) => fn('t'), userId: 3, device: 'Web' });
   await open();
   expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Avisos' })).toBeTruthy();
 });

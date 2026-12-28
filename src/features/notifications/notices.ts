@@ -33,6 +33,11 @@ export async function readNotices(db: SyncDatabase, userId: number): Promise<Not
   return rows.map(({ created_at, read_at, ...row }) => ({ ...row, createdAt: parseUtc(created_at), isRead: read_at !== null }));
 }
 
+export async function countUnread(db: SyncDatabase, userId: number): Promise<number> {
+  const row = await db.getFirstAsync<{ unread: number }>('SELECT COUNT(*) AS unread FROM notification WHERE user_id = ? AND read_at IS NULL', [userId]);
+  return row?.unread ?? 0;
+}
+
 /** Marks one notice as read, or all of them without `id`. */
 export async function markRead(db: SyncDatabase, userId: number, id: number | null = null): Promise<void> {
   await runExclusive(db, () =>

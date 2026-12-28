@@ -33,6 +33,8 @@ type Props = {
   roleLabel: string;
   /** Opens Usuarios (36); only the institution admin has it (no tab without it). */
   onOpenUsers?: () => void;
+  /** At the right of the title. */
+  action?: ReactNode;
 };
 
 type Tab = 'users' | 'subjects' | 'sections';
@@ -52,7 +54,7 @@ const messageOf = (err: unknown) => (err instanceof ApiError ? err.message : UNE
 /** The open term that starts last, otherwise the most recent one (the server sorts newest first). */
 const defaultTerm = (terms: Term[]) => terms.find((t) => t.status === 'open') ?? terms[0] ?? null;
 
-export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
+export function AcademicScreen({ client, roleLabel, onOpenUsers, action }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AcademicOverview | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -127,7 +129,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
   if (loadError && !overview) {
     return (
       <Screen>
-        <Header roleLabel={roleLabel} institutionName={null} />
+        <Header roleLabel={roleLabel} institutionName={null} action={action} />
         <Notice tone="error" message={loadError} />
         <Button3D label="Reintentar" size="secondary" tone="dark" onPress={load} />
       </Screen>
@@ -136,7 +138,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
   if (!overview) {
     return (
       <Screen>
-        <Header roleLabel={roleLabel} institutionName={null} />
+        <Header roleLabel={roleLabel} institutionName={null} action={action} />
         <Text style={styles.muted}>Cargando…</Text>
       </Screen>
     );
@@ -196,7 +198,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
 
   return (
     <Screen>
-      <Header roleLabel={roleLabel} institutionName={overview.institutionName} />
+      <Header roleLabel={roleLabel} institutionName={overview.institutionName} action={action} />
 
       {overview.areas.length === 0 ? (
         <Notice message="Todavía no hay áreas. Créalas en Áreas y administradores." />
@@ -443,13 +445,16 @@ function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-function Header({ roleLabel, institutionName }: { roleLabel: string; institutionName: string | null }) {
+function Header({ roleLabel, institutionName, action }: { roleLabel: string; institutionName: string | null; action?: ReactNode }) {
   return (
     <View style={styles.header}>
-      <Text style={styles.role}>{institutionName ? `${roleLabel} · ${institutionName}` : roleLabel}</Text>
-      <Text accessibilityRole="header" style={styles.title}>
-        Gestión académica
-      </Text>
+      <View style={styles.headerTexts}>
+        <Text style={styles.role}>{institutionName ? `${roleLabel} · ${institutionName}` : roleLabel}</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          Gestión académica
+        </Text>
+      </View>
+      {action}
     </View>
   );
 }
@@ -467,7 +472,8 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     gap: 20,
   },
-  header: { gap: 4 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  headerTexts: { flex: 1, gap: 4 },
   role: { fontFamily: fonts.body, fontSize: 14, color: colors.textSecondaryOnDark },
   title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark },
   staticField: {

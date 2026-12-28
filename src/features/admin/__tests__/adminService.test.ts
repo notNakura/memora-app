@@ -3,6 +3,8 @@ import { adminApi } from '../../../services/api/admin';
 import { bindAdminService } from '../adminService';
 import { adminInstitution } from '../routes';
 
+jest.mock('expo-sqlite', () => ({}));
+jest.mock('expo-crypto', () => ({}));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 describe('bindAdminService', () => {
