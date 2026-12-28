@@ -37,6 +37,19 @@
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
   sincronización al llegar como notificación push.
 
+## Borradores de mazos
+
+- Un mazo nuevo se guarda completo en una fila de `pending_change` (tabla `deck`) con su autor, su institución y el
+  `clientId` con el que se publica. Cerrar la aplicación o la sesión no lo borra; solo lo ve y lo publica su autor,
+  aunque otras cuentas usen el mismo teléfono.
+- Cada sincronización envía los cambios, recibe los del servidor y después publica los borradores que la persona pidió
+  publicar. Luego recibe otra vez, y el borrador se borra cuando su mazo ya está en el teléfono.
+- **Sin conexión** el borrador espera. Si la respuesta del servidor se pierde, se vuelve a enviar con el mismo `clientId`,
+  que no crea otro mazo, y no se puede corregir hasta saber si llegó.
+- **Si el servidor lo rechaza** se conserva con el motivo y no se reintenta hasta que la persona lo corrija y lo publique.
+- Un borrador abierto en el formulario no se publica hasta que se cierre o se pida publicar.
+- Editar y eliminar un mazo ya publicado necesitan conexión.
+
 ## Identificadores
 
 `review_log`, `challenge` y `attempt` usan UUID generados en el teléfono (`expo-crypto`) para que dos

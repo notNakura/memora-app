@@ -1,12 +1,10 @@
 // Sync status of Perfil (21): the latest sync_log row and the
-// pending_change count of the signed-in account, read again after every finished sync. "Sincronizar" runs one
-// sync with the session's access helper; SyncRunner keeps running the automatic ones.
+// pending_change count of the signed-in account, read again after every finished sync. "Sincronizar" asks for one
+// to the automatic sync of the signed-in person (SyncRunner).
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { countPending, onSyncFinished, syncNow } from '../../services/sync';
-import { syncApi } from '../../services/api/sync';
+import { countPending, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
-import { deviceName } from '../../services/sync/useAutoSync';
 import { useSession } from '../auth/session';
 import type { SyncStatus } from './preferences';
 
@@ -32,7 +30,7 @@ async function readStatus(db: SyncDatabase, userId: number): Promise<Omit<SyncSt
 
 export function useSyncStatus(): { status: SyncStatus; sync: () => Promise<void> } {
   const db: SyncDatabase = useSQLiteContext();
-  const { user, withAccess } = useSession();
+  const { user } = useSession();
   const [status, setStatus] = useState<SyncStatus>({ online: true, pendingReviews: 0, lastSyncedAt: null, syncing: false });
 
   const userId = user?.id;
@@ -55,15 +53,14 @@ export function useSyncStatus(): { status: SyncStatus; sync: () => Promise<void>
   }, [refresh]);
 
   const sync = useCallback(async () => {
-    if (!user) return;
     setStatus((current) => ({ ...current, syncing: true }));
     try {
-      await syncNow({ db, api: syncApi, call: withAccess, userId: user.id, device: deviceName() });
+      await requestSync();
     } finally {
       setStatus((current) => ({ ...current, syncing: false }));
       await refresh();
     }
-  }, [db, user, withAccess, refresh]);
+  }, [refresh]);
 
   return { status, sync };
 }

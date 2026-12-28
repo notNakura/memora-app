@@ -27,7 +27,7 @@ const mockDb: FakeDb = {
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 let mockFinished: ((o: SyncOutcome) => void) | null = null;
-const mockSyncNow = jest.fn();
+const mockRequestSync = jest.fn(async () => undefined);
 jest.mock('../../../services/sync', () => ({
   onSyncFinished: (listener: (o: SyncOutcome) => void) => {
     mockFinished = listener;
@@ -35,13 +35,10 @@ jest.mock('../../../services/sync', () => ({
       mockFinished = null;
     };
   },
-  syncNow: (...args: unknown[]) => mockSyncNow(...args),
+  requestSync: () => mockRequestSync(),
   countPending: jest.requireActual('../../../services/sync/pending').countPending,
 }));
-jest.mock('../../../services/sync/useAutoSync', () => ({ deviceName: () => 'iOS – Memora' }));
-
-const mockWithAccess = jest.fn();
-jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 7 }, withAccess: mockWithAccess }) }));
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 7 } }) }));
 
 import { localDay } from '../../../services/review/dates';
 import { useStreakInfo } from '../useStreakInfo';
@@ -76,7 +73,7 @@ beforeEach(() => {
   mockDb.lastSuccess = null;
   mockDb.pending = 0;
   mockDb.streak = null;
-  mockSyncNow.mockReset();
+  mockRequestSync.mockClear();
 });
 
 describe('useSyncStatus (latest sync_log row)', () => {
@@ -97,13 +94,10 @@ describe('useSyncStatus (latest sync_log row)', () => {
     }
   });
 
-  it('refreshes after every finished sync and runs one with the session helper', async () => {
+  it('refreshes after every finished sync and asks for one to the automatic sync', async () => {
     await render(<SyncProbe />);
-    mockSyncNow.mockResolvedValue(outcome({}));
     await fireEvent.press(screen.getByRole('button', { name: 'sync' }));
-    expect(mockSyncNow).toHaveBeenCalledWith(
-      expect.objectContaining({ db: mockDb, call: mockWithAccess, userId: 7, device: 'iOS – Memora' }),
-    );
+    expect(mockRequestSync).toHaveBeenCalledTimes(1);
 
     mockDb.lastLog = { occurred_at: '2026-11-21 09:00:00', result: 'success' };
     mockDb.lastSuccess = { occurred_at: '2026-11-21 09:00:00' };

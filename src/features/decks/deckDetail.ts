@@ -137,7 +137,7 @@ export const copyClientId = (db: SyncDatabase, { userId, institutionId, deckId }
   runExclusive(db, async () => {
     const saved = await db.getFirstAsync<{ record_id: string }>(
       `SELECT record_id FROM pending_change WHERE table_name = 'deck'
-          AND json_extract(payload_json, '$.author_id') = ? AND json_extract(payload_json, '$.source_deck_id') = ?`,
+          AND user_id = ? AND json_extract(payload_json, '$.source_deck_id') = ?`,
       [userId, deckId],
     );
     if (saved) return saved.record_id;

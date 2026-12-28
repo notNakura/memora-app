@@ -4,6 +4,9 @@ import { randomUUID } from 'expo-crypto';
 export { recordChange, isInstitutionReadOnly, ReadOnlyInstitutionError, READ_ONLY_MESSAGE } from './recordChange';
 export { countPending } from './pending';
 export { syncNow, isSyncing, lastSyncOutcome, onSyncFinished, type SyncOutcome, type SyncDeps } from './syncNow';
+export {
+  deleteDraft, type Draft, type DraftDeck, type DraftOwner, type DraftSummary, holdDraft, listDrafts, readDraft, releaseDraft, saveDraft,
+} from './deckDrafts';
 export { requestSync } from './requestSync';
 export { startAutoSync } from './scheduler';
 export { useAutoSync } from './useAutoSync';
