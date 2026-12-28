@@ -23,6 +23,9 @@
 
 - **Varias instituciones:** se descargan todas las instituciones y membresías activas del usuario; el selector
   de institución activa funciona sin conexión.
+- **Abrir sin conexión:** el teléfono guarda cifrado quién tiene la sesión abierta, así que la aplicación abre de inmediato en su
+  primera pantalla y renueva la sesión después, sola, cuando el servidor responde. Un fallo pasajero del servidor o de la red no
+  la cierra; que haya vencido, se haya revocado o la cuenta esté bloqueada, sí. Al cerrar sesión se borra.
 - **Suspensión o retiro:** si en la descarga una institución viene `suspended` o una membresía `removed`, el
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
