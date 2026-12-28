@@ -149,7 +149,7 @@ export function EndorsementsRoute() {
   );
 }
 
-/** One of them, with all its cards. */
+/** One of them: its cards and the decision. */
 export function ReviewDeckRoute() {
   const client = useTeacherClient();
   const router = useRouter();

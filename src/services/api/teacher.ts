@@ -91,6 +91,7 @@ export type RosterImport = {
 
 /** A deck of a student waiting for this teacher, oldest request first. */
 export type PendingEndorsement = { requestedAt: string; deck: CatalogDeck };
+export type EndorsementDecision = 'approve' | 'reject';
 
 /** A card as the teacher reads it before endorsing its deck. */
 export type TeacherCard = {
@@ -145,6 +146,14 @@ export const teacherApi = {
     request<RosterImport>(`${sectionPath(institutionId, sectionId)}/roster`, { method: 'POST', body: { csv }, token }),
   endorsements: (token: string, institutionId: number, sectionId: number) =>
     request<{ endorsements: PendingEndorsement[] }>(`${sectionPath(institutionId, sectionId)}/endorsements`, { token }),
+  /** A rejection needs a comment (RF-44). */
+  decideEndorsement: (
+    token: string,
+    institutionId: number,
+    sectionId: number,
+    deckId: number,
+    body: { decision: EndorsementDecision; comment: string | null },
+  ) => request<unknown>(`${sectionPath(institutionId, sectionId)}/endorsements/${deckId}/decision`, { method: 'POST', body, token }),
   /** `after` is the `nextAfter` of the previous page, null on the first one. */
   deckCards: (token: string, institutionId: number, deckId: number, after: number | null) =>
     request<{ cards: TeacherCard[]; nextAfter: number | null }>(

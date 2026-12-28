@@ -40,7 +40,7 @@ export function EndorsementsScreen({ client, sectionId, visits, onBack, onOpenDe
             <EmptyState title="No hay mazos por avalar" message="Cuando un estudiante comparta un mazo con esta sección, aparecerá aquí." />
           ) : (
             <>
-              <Text style={t.onDarkSecondary}>Abre un mazo para leer sus tarjetas. Necesitas conexión a internet.</Text>
+              <Text style={t.onDarkSecondary}>Abre un mazo para leer sus tarjetas y decidir. Necesitas conexión a internet.</Text>
               <View style={styles.list}>
                 {pending.map((endorsement, index) => (
                   <DeckCard

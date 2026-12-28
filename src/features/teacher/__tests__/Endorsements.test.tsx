@@ -1,15 +1,26 @@
-// Mazos por avalar and the review of one deck (CU-07): what the teacher reads.
-import { fireEvent, screen } from '@testing-library/react-native';
+// Mazos por avalar and the review of one deck (CU-07): what the teacher reads and what happens with each answer.
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { TeacherApi } from '../../../services/api/teacher';
+import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { EndorsementsScreen } from '../EndorsementsScreen';
-import { ReviewDeckScreen } from '../ReviewDeckScreen';
+import { REVIEW_TEXTS, ReviewDeckScreen } from '../ReviewDeckScreen';
 import { bindTeacherApi } from '../teacherClient';
 import { fakeClient, pendingDeck, renderWithSafeArea, teacherCard } from '../__fixtures__/teacherFixtures';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 const offline = () => new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+const notPending = () => new ApiError(409, 'ENDORSEMENT_NOT_PENDING', 'Este mazo ya no espera tu aval. Actualiza la lista.');
+const sync = jest.fn(async () => undefined);
+let unregister: () => void;
+beforeEach(() => {
+  sync.mockClear();
+  unregister = registerSyncRunner(sync);
+});
+afterEach(() => unregister());
+
+const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
 describe('Mazos por avalar', () => {
   const renderList = async (client = fakeClient()) => {
@@ -63,15 +74,67 @@ describe('Revisar mazo', () => {
     expect(screen.getByText('2. Repasar')).toBeTruthy();
   });
 
-  it('explains that the deck no longer waits, also when it stops being visible while it loads', async () => {
+  it('endorses in one step; a double tap sends it once', async () => {
+    const client = await renderDeck();
+    const button = screen.getByRole('button', { name: 'Avalar' });
+    await act(async () => {
+      button.props.onClick();
+      button.props.onClick();
+    });
+    expect(await screen.findByText('Avalaste «Normalización»')).toBeTruthy();
+    expect(client.decideEndorsement.mock.calls).toEqual([[1, 8, 'approve', null]]);
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not endorse cards the teacher has not read', async () => {
+    const deckCards = jest.fn().mockResolvedValueOnce([teacherCard(1)]).mockResolvedValue([teacherCard(1, { back: 'Otra' })]);
+    const client = await renderDeck({ deckCards });
+    await press('Avalar');
+    expect(await screen.findByText(REVIEW_TEXTS.changed)).toBeTruthy();
+    expect(screen.getByText('Otra')).toBeTruthy();
+    expect(client.decideEndorsement).not.toHaveBeenCalled();
+    await press('Avalar');
+    expect(client.decideEndorsement).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs a comment to reject, and keeps it when sending fails', async () => {
+    const decideEndorsement = jest.fn().mockRejectedValueOnce(offline()).mockResolvedValue(undefined);
+    await renderDeck({ decideEndorsement });
+    await press('Rechazar');
+    await press('Rechazar mazo');
+    expect(screen.getByText(REVIEW_TEXTS.commentMissing)).toBeTruthy();
+    expect(decideEndorsement).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText('Comentario para el autor'), ' Falta la 3FN ');
+    await press('Rechazar mazo');
+    expect(await screen.findByText(REVIEW_TEXTS.offline)).toBeTruthy();
+    expect(screen.getByLabelText('Comentario para el autor').props.value).toBe(' Falta la 3FN ');
+    await press('Rechazar mazo');
+    expect(await screen.findByText('Rechazaste «Normalización»')).toBeTruthy();
+    expect(decideEndorsement).toHaveBeenLastCalledWith(1, 8, 'reject', 'Falta la 3FN');
+  });
+
+  it('explains that somebody else decided, or that the lost answer was a yes', async () => {
+    await renderDeck({ decideEndorsement: jest.fn().mockRejectedValue(notPending()) });
+    await press('Avalar');
+    expect(await screen.findByText(REVIEW_TEXTS.gone)).toBeTruthy();
+    expect(sync).toHaveBeenCalled();
+    await screen.unmount();
+
+    await renderDeck({ decideEndorsement: jest.fn().mockRejectedValueOnce(offline()).mockRejectedValue(notPending()) });
+    await press('Avalar');
+    await press('Avalar');
+    expect(await screen.findByText(REVIEW_TEXTS.maybeSent)).toBeTruthy();
+  });
+
+  it('shows the reason of the server, and a deck that is no longer in the list', async () => {
+    const invalid = new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { comment: 'El comentario no es válido.' });
+    await renderDeck({ decideEndorsement: jest.fn().mockRejectedValue(invalid) });
+    await press('Avalar');
+    expect(await screen.findByText('El comentario no es válido.')).toBeTruthy();
+    await screen.unmount();
     await renderDeck({ pendingEndorsements: jest.fn(async () => []) });
     expect(screen.getByText('Este mazo ya no espera tu aval')).toBeTruthy();
-    await screen.unmount();
-    const notFound = new ApiError(404, 'DECK_NOT_FOUND', 'No encontramos ese mazo.');
-    await renderWithSafeArea(
-      <ReviewDeckScreen client={fakeClient({ deckCards: jest.fn().mockRejectedValue(notFound) })} sectionId={1} deckId={8} onBack={jest.fn()} />,
-    );
-    expect(await screen.findByText('Este mazo ya no espera tu aval')).toBeTruthy();
   });
 });
 
