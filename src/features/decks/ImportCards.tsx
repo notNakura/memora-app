@@ -1,6 +1,6 @@
 // "Importar archivo" of Nuevo mazo and Editar mazo (RF-06, CU-05 step 4a): what the file has to be like, and what is in it
 // before adding anything. Nothing changes in the form until "Agregar". Everything happens on the phone.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -73,7 +73,7 @@ export function ImportCards({ units, countThatFit, onPickFile, onAdd, onClose }:
     }
   };
 
-  const { count, limit } = file ? countThatFit(file.cards.map((c) => c.card)) : { count: 0, limit: null };
+  const { count, limit } = useMemo(() => (file ? countThatFit(file.cards.map((c) => c.card)) : { count: 0, limit: null }), [file, countThatFit]);
   const add = () => {
     if (!file) return;
     onAdd(file.cards.slice(0, count).map((c) => c.card));
