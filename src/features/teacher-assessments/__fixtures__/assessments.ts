@@ -4,6 +4,7 @@ export const summary = (over: Partial<AssessmentSummary> = {}): AssessmentSummar
   assessmentId: 40,
   sectionId: 1,
   sectionName: 'Sección 1',
+  isSectionArchived: false,
   subjectName: 'SI III',
   deckId: 1,
   deckName: 'Modelo ER',

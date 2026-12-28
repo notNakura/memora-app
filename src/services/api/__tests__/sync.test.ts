@@ -17,7 +17,7 @@ describe('syncApi', () => {
     expect(res.cursor).toBe('c2');
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sync/pull?since=2026-11-20T12%3A00%3A00.000000`, {
       method: 'GET',
-      headers: { Accept: 'application/json', Authorization: 'Bearer tok' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' },
       body: undefined,
     });
   });
@@ -34,7 +34,7 @@ describe('syncApi', () => {
     await syncApi.push('tok', body);
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sync/push`, {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
       body: JSON.stringify(body),
     });
   });

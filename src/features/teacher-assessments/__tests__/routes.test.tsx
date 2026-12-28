@@ -39,7 +39,7 @@ jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 import { teacherAssessmentsApi as api } from '../../../services/api/teacherAssessments';
 import { LOCKED } from '../AssessmentFormScreen';
 import { OFFLINE } from '../client';
-import { AssessmentsRoute, EditAssessmentRoute, NewAssessmentRoute } from '../routes';
+import { ArchivedAssessmentsRoute, AssessmentsRoute, EditAssessmentRoute, NewAssessmentRoute } from '../routes';
 
 const settle = (work: () => unknown = () => undefined) =>
   act(async () => {
@@ -84,10 +84,25 @@ describe('Evaluaciones', () => {
     await show(<AssessmentsRoute />);
     for (const text of ['Borrador', 'Publicada · abierta', 'Cerrada', '5 de 32 estudiantes la presentaron']) expect(screen.getAllByText(text)[0]).toBeTruthy();
     expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual([
-      'Nueva evaluación', 'Continuar Evaluación Modelo ER', 'Eliminar el borrador Evaluación Modelo ER', 'Ver Parcial', 'Ver Quiz',
+      'Nueva evaluación', 'Continuar Evaluación Modelo ER', 'Eliminar el borrador Evaluación Modelo ER', 
+      'Notas de Parcial', 'Ver Parcial', 'Notas de Quiz', 'Ver Quiz', 'Secciones archivadas',
     ]);
     await press('Nueva evaluación');
     expect(mockRouter.push.mock.calls).toEqual([['/teacher-assessment/new']]);
+  });
+
+  it('opens the grades of a published one, and only them in an archived section', async () => {
+    const published = { status: 'published', phase: 'open', title: 'Parcial' } as const;
+    list.mockResolvedValue({ assessments: [summary(published)] });
+    await show(<AssessmentsRoute />);
+    await press('Notas de Parcial');
+    expect(mockRouter.push.mock.calls).toEqual([['/teacher-assessment/40/grades']]);
+    await screen.unmount();
+    list.mockResolvedValue({ assessments: [summary({ ...published, isSectionArchived: true }), summary({ assessmentId: 41, title: 'Nunca publicada' })] });
+    await show(<ArchivedAssessmentsRoute />);
+    expect(list).toHaveBeenLastCalledWith('tok', 1, true);
+    expect(screen.getAllByRole('button').map((b) => b.props.accessibilityLabel)).toEqual(['Volver', 'Notas de Parcial']);
+    expect(screen.queryByText('Nunca publicada')).toBeNull();
   });
 
   it('deletes a draft after asking, once, and explains that it needs a connection', async () => {
