@@ -1,6 +1,6 @@
 // Pantalla 09 · Sesión de repaso (CU-10, RF-11 a RF-15).
 // Visual reference: design/pantallas_png/09_Sesion_de_repaso.png
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -22,9 +22,14 @@ import { WhyCard } from './WhyCard';
 const LOAD_FAILED = 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.';
 const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 
-type Props = { session: ReviewSession; onExit: () => void };
+type Props = {
+  session: ReviewSession;
+  onExit: () => void;
+  /** Shown at the end instead of the summary of the day. */
+  end?: ReactNode;
+};
 
-export function ReviewScreen({ session, onExit }: Props) {
+export function ReviewScreen({ session, onExit, end }: Props) {
   const { state, notice, flip, rate, explain, ignoreNextTap, retry } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
@@ -79,7 +84,7 @@ export function ReviewScreen({ session, onExit }: Props) {
             </>
           ) : null}
           {state.phase === 'done' || state.phase === 'empty' ? (
-            <SummaryView summary={state.summary} finished={state.phase === 'done'} onExit={onExit} />
+            (end ?? <SummaryView summary={state.summary} finished={state.phase === 'done'} onExit={onExit} />)
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>

@@ -1,13 +1,13 @@
-// Pantalla 12 · Evaluar (CU-13, CU-14, RF-17, RF-27, RF-33). Visual reference: design/pantallas_png/12_Evaluar.png
+// Pantalla 12 · Evaluar (CU-13, CU-14, RF-17, RF-27, RF-32, RF-33). Visual reference: design/pantallas_png/12_Evaluar.png
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { tapFeedback } from '../../components/feedback';
 import { Notice } from '../../components/Notice';
-import { colors, fonts, radius } from '../../theme';
+import { base3D, colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
-import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, factsText, percentText, phaseText, presentedText, refusalText } from './assessmentTexts';
+import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 type Props = {
@@ -17,21 +17,24 @@ type Props = {
   /** Starts the assessment, or goes on with the attempt in progress. */
   onOpen: (assessmentId: number) => void;
   onOpenResult: (attemptId: string) => void;
+  onStartPlan: (attemptId: string) => void;
   /** Why the last one could not be opened. */
   error: string | null;
 };
 
-export function AssessScreen({ state, onRetry, onOpen, onOpenResult, error }: Props) {
+export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan, error }: Props) {
   return (
     <TeacherFrame title="Evaluar" inTabs>
       {error ? <Notice tone="error" message={error} /> : null}
       <LoadGate state={state} onRetry={onRetry}>
         {({ assessments, results, at }) => {
           const current = assessments.filter((a) => a.phase === 'in_progress' || a.phase === 'open' || a.phase === 'upcoming');
+          const plans = results.filter((r) => r.plan?.pending.length);
+          const waiting = results.filter((r) => r.retake === 'after_sync');
           const closed = assessments.filter((a) => a.phase === 'closed');
           return (
             <>
-              {current.length === 0 ? (
+              {current.length + plans.length === 0 ? (
                 <EmptyState
                   title="No tienes evaluaciones pendientes"
                   message="Cuando se publique una en tus secciones aparecerá aquí. Podrás presentarla también sin conexión."
@@ -40,13 +43,19 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, error }: Pr
               {current.map((a) => (
                 <CurrentCard key={a.assessmentId} assessment={a} now={at} onOpen={() => onOpen(a.assessmentId)} />
               ))}
+              {plans.map((r) => (
+                <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
+              ))}
+              {waiting.map((r) => (
+                <Notice key={r.attemptId} message={retakeAfterSync(r.title)} />
+              ))}
               {closed.length ? <SectionTitle>Cerradas</SectionTitle> : null}
               {closed.map((a) => (
                 <ClosedRow key={a.assessmentId} assessment={a} now={at} />
               ))}
               {results.length ? <SectionTitle>Historial</SectionTitle> : null}
               {results.map((r) => (
-                <ResultRow key={r.attemptId} result={r} now={at} onPress={() => onOpenResult(r.attemptId)} />
+                <ResultRow key={r.attemptId} result={r} refusal={refusalAfter(r, assessments)} now={at} onPress={() => onOpenResult(r.attemptId)} />
               ))}
             </>
           );
@@ -89,6 +98,33 @@ function CurrentCard({ assessment, now, onOpen }: CardProps & { onOpen: () => vo
   );
 }
 
+/** Progress of a reinforcement plan (RF-32). The bar repeats the numbers. */
+function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { result: AttemptResult; onStart: () => void }) {
+  if (!plan) return null;
+  const { label, note } = planAction(plan);
+  return (
+    <Card3D tone="dark" contentStyle={styles.card}>
+      <View style={styles.planHeader}>
+        <Text accessibilityRole="header" style={styles.planTitle}>
+          Plan de refuerzo
+        </Text>
+        <Text style={styles.planDay}>{`Día ${plan.day} de ${plan.days}`}</Text>
+      </View>
+      <Text style={styles.planText}>{`${title} · ${planProgressText(plan)}`}</Text>
+      <View style={styles.track} aria-hidden>
+        <View style={[styles.fill, { width: `${(100 * plan.done) / plan.total}%` }]} />
+      </View>
+      {note ? <Text style={styles.planText}>{note}</Text> : null}
+      {retake ? <Text style={styles.planNext}>{RETAKE_AFTER_PLAN}</Text> : null}
+      {isSuspended ? null : <Button3D label={label} accessibilityLabel={`${label}: ${title}`} size="secondary" onPress={onStart} style={styles.action} />}
+    </Card3D>
+  );
+}
+
+/** Why a second attempt was refused, next to the first one. In the other phases its own card says it. */
+const refusalAfter = ({ assessmentId, number }: AttemptResult, assessments: AssessmentSummary[]) =>
+  number === 1 ? (assessments.find((a) => a.assessmentId === assessmentId && a.phase === 'presented')?.refusal ?? null) : null;
+
 function ClosedRow({ assessment, now }: CardProps) {
   return (
     <View accessible style={styles.row}>
@@ -101,9 +137,11 @@ function ClosedRow({ assessment, now }: CardProps) {
 }
 
 /** One attempt with its result; it opens Resultados (14). */
-function ResultRow({ result, now, onPress }: { result: AttemptResult; now: Date; onPress: () => void }) {
+type ResultRowProps = { result: AttemptResult; refusal: string | null; now: Date; onPress: () => void };
+
+function ResultRow({ result, refusal, now, onPress }: ResultRowProps) {
   const { title, number, masteryPct, grade, counts } = result;
-  const lines = [`Intento ${number} · ${percentText(masteryPct)} de dominio`, presentedText(result, now), ...(counts ? [COUNTS] : [])];
+  const lines = [`Intento ${number} · ${percentText(masteryPct)} de dominio`, presentedText(result, now), ...(counts ? [COUNTS] : []), ...(refusal === null ? [] : [refusalText(refusal)])];
   const spokenGrade = grade === null ? [] : [`Nota ${decimalText(grade)} de 20`];
   return (
     <Pressable
@@ -135,6 +173,13 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 22, lineHeight: 27 },
   facts: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19 },
   action: { alignSelf: 'flex-start', marginTop: 6 },
+  planHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  planTitle: { fontFamily: fonts.bodySemi, fontSize: 16, lineHeight: 21, color: colors.textOnDark },
+  planDay: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnDark },
+  planText: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnDark },
+  track: { height: 8, marginVertical: 4, borderRadius: radius.pill, backgroundColor: base3D.dark },
+  fill: { height: 8, borderRadius: radius.pill, backgroundColor: colors.amber },
+  planNext: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.mint },
   row: { gap: 3, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.field, backgroundColor: colors.surface },
   result: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   resultText: { flex: 1, gap: 3 },

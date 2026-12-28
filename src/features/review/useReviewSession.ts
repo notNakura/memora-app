@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mistakeFeedback, successFeedback } from '../../components/feedback';
-import { type CardExplanation, explainCard, getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview } from '../../services/review';
+import { type CardExplanation, explainCard, getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview, type ReviewSource } from '../../services/review';
 import { onSyncFinished, ReadOnlyInstitutionError } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type SessionCard } from './sessionData';
@@ -31,7 +31,10 @@ export type ReviewState =
  */
 const IGNORE_TAPS_MS = 500;
 
-export function useReviewSession(db: SyncDatabase, studentId: number) {
+/** Cards to review instead of the queue of the day; asked again when they run out. Keep the same object between renders. */
+export type OtherCards = { source: ReviewSource; load: (now: Date) => Promise<number[]> };
+
+export function useReviewSession(db: SyncDatabase, studentId: number, other?: OtherCards) {
   const [state, setState] = useState<ReviewState>({ phase: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef(state);
@@ -80,8 +83,8 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
       const now = new Date();
       const cardId = nextCard(queue.current, now);
       if (cardId === null) {
-        const { cards } = await getDailyQueue(db, { studentId, now });
-        const pending = cards.map((c) => c.cardId).filter((id) => !skipped.current.has(id));
+        const ids = other ? await other.load(now) : (await getDailyQueue(db, { studentId, now })).cards.map((c) => c.cardId);
+        const pending = ids.filter((id) => !skipped.current.has(id));
         if (pending.length) {
           queue.current = { ...queue.current, pending };
           continue;
@@ -98,7 +101,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
       skipped.current.add(cardId);
       queue.current = withoutCard(queue.current, cardId);
     }
-  }, [db, studentId, show, restart]);
+  }, [db, studentId, other, show, restart]);
 
   /** True when the card can no longer be reviewed, so the session has to go on without it. */
   const skipIfGone = useCallback(
@@ -149,7 +152,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
         const { at, responseTimeMs } = current.answered;
         show({ ...current, saving: true, saveFailed: false });
         try {
-          const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs });
+          const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs, source: other?.source });
           queue.current = afterAnswer(queue.current, cardId, saved.intervalDays === 0 ? saved.memory.dueAt : null);
         } catch (err) {
           if (!(await skipIfGone(cardId, err))) return show({ ...current, saveFailed: true });
@@ -160,15 +163,16 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
         else if (rating === 1) mistakeFeedback();
       });
     },
-    [db, studentId, run, show, advance, skipIfGone, tappedTooSoon],
+    [db, studentId, other, run, show, advance, skipIfGone, tappedTooSoon],
   );
 
   /** Data of "¿Por qué veo esta tarjeta?" as of the moment the card was answered. */
   const explain = useCallback(async (): Promise<CardExplanation> => {
     const current = latest.current;
     if (current.phase !== 'answer') throw new Error('There is no answered card on screen');
-    return explainCard(db, { studentId, cardId: current.shown.card.cardId, now: current.answered.at });
-  }, [db, studentId]);
+    const why = await explainCard(db, { studentId, cardId: current.shown.card.cardId, now: current.answered.at });
+    return other?.source === 'reinforcement' ? { ...why, reason: 'plan' } : why;
+  }, [db, studentId, other]);
 
   const retry = useCallback(() => run(advance), [run, advance]);
 

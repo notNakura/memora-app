@@ -123,7 +123,7 @@ it('goes from the first question to the end without telling the result, and a do
   await screen.unmount();
   await show(<AssessRoute />);
   expect(screen.getByRole('header', { name: 'Historial' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /^(Empezar|Continuar)/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^(Empezar|Continuar) Unidad 2/ })).toBeNull();
 });
 
 it('moves on when the time of a question runs out, also in the background, and ends with the total', async () => {
