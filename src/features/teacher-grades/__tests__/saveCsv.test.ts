@@ -1,32 +1,53 @@
-// The grades file goes to the folder the teacher chooses; nothing else is written.
+// The grades file goes to the folder the teacher chooses or to another app; no copy stays in this one.
 import { Platform } from 'react-native';
 
+/** What is in the phone: files by path. */
+const mockFiles = new Map<string, string>();
 const mockPick = jest.fn();
+const mockCreate = jest.fn();
 const mockWrite = jest.fn();
-const mockDelete = jest.fn();
-const mockCreate = jest.fn((folder: string, name: string, _mime: string) => ({ uri: `${folder}/${name}` }));
-let mockModule: object | null;
-jest.mock('expo', () => ({ requireOptionalNativeModule: () => mockModule }));
+const mockShare = jest.fn();
+jest.mock('expo-file-system', () => {
+  class File {
+    readonly uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
+    }
+    async write(content: string) {
+      mockFiles.set(this.uri, content);
+      await mockWrite(this.uri);
+    }
+    delete() {
+      if (!mockFiles.delete(this.uri)) throw new Error('does not exist');
+    }
+  }
+  class Directory extends File {
+    static pickDirectoryAsync = async () => new Directory(await mockPick());
+    get exists() {
+      return [...mockFiles.keys()].some((path) => path.startsWith(`${this.uri}/`));
+    }
+    create() {}
+    createFile(name: string, mime: string) {
+      mockCreate(this.uri, name, mime);
+      return new File(this, name);
+    }
+    delete() {
+      if (!this.exists) throw new Error('does not exist');
+      for (const path of [...mockFiles.keys()]) if (path.startsWith(`${this.uri}/`)) mockFiles.delete(path);
+    }
+  }
+  return { File, Directory, Paths: { cache: new Directory('file:///cache') } };
+});
+jest.mock('expo-sharing', () => ({ shareAsync: (uri: string, options: object) => mockShare(uri, options) }));
 
-import { csvName, saveCsv } from '../saveCsv';
+import { csvName, deleteSharedCsv, saveCsv, shareCsv } from '../saveCsv';
 
 const CSV = '\uFEFFCédula;Nombre\r\n';
+const SHARED = 'file:///cache/shared-grades/notas.csv';
 beforeEach(() => {
   jest.resetAllMocks();
-  mockPick.mockResolvedValue({ uri: 'content://folder' });
-  mockCreate.mockImplementation((folder, name) => ({ uri: `${folder}/${name}` }));
-  mockModule = {
-    pickDirectoryAsync: mockPick,
-    FileSystemDirectory: class {
-      constructor(readonly uri: string) {}
-      createFile = (name: string, mime: string) => mockCreate(this.uri, name, mime);
-    },
-    FileSystemFile: class {
-      constructor(readonly uri: string) {}
-      write = (content: string) => mockWrite(this.uri, content);
-      delete = () => mockDelete(this.uri);
-    },
-  };
+  mockFiles.clear();
+  mockPick.mockResolvedValue('content://folder');
 });
 
 it('writes it once in the chosen folder, with the mark Excel needs', async () => {
@@ -34,8 +55,8 @@ it('writes it once in the chosen folder, with the mark Excel needs', async () =>
   expect(mockCreate.mock.calls).toEqual([['content://folder', 'notas.csv', 'text/csv']]);
   // Reading the answer as text removes the mark.
   await saveCsv('notas.csv', CSV.slice(1));
-  expect(mockWrite.mock.calls).toEqual([['content://folder/notas.csv', CSV], ['content://folder/notas.csv', CSV]]);
-  expect(mockDelete).not.toHaveBeenCalled();
+  expect(mockWrite).toHaveBeenCalledTimes(2);
+  expect([...mockFiles]).toEqual([['content://folder/notas.csv', CSV]]);
 });
 
 it('does nothing when no folder is chosen, on Android and on iPhone', async () => {
@@ -49,11 +70,32 @@ it('does nothing when no folder is chosen, on Android and on iPhone', async () =
 it('leaves no half file when it cannot be written, and says that it failed', async () => {
   mockWrite.mockRejectedValue(new Error('full'));
   await expect(saveCsv('notas.csv', CSV)).rejects.toThrow('full');
-  expect(mockDelete).toHaveBeenCalledWith('content://folder/notas.csv');
+  expect(mockFiles.size).toBe(0);
   mockPick.mockRejectedValueOnce(new Error('denied'));
   await expect(saveCsv('notas.csv', CSV)).rejects.toThrow('denied');
-  mockModule = null;
-  await expect(saveCsv('notas.csv', CSV)).rejects.toThrow();
+});
+
+it('shares it from the temporary folder and deletes it when the person is back', async () => {
+  mockShare.mockImplementation(async (uri: string) => expect([...mockFiles]).toEqual([[uri, CSV]]));
+  await shareCsv('notas.csv', CSV.slice(1));
+  expect(mockShare.mock.calls).toEqual([[SHARED, { mimeType: 'text/csv', dialogTitle: 'Compartir las notas' }]]);
+  expect(mockFiles.size).toBe(0);
+});
+
+it('also deletes it when it could not be written or shared', async () => {
+  mockShare.mockRejectedValue(new Error('no app'));
+  await expect(shareCsv('notas.csv', CSV)).rejects.toThrow('no app');
+  expect(mockFiles.size).toBe(0);
+  mockWrite.mockRejectedValue(new Error('full'));
+  await expect(shareCsv('notas.csv', CSV)).rejects.toThrow('full');
+  expect(mockFiles.size).toBe(0);
+});
+
+it('deletes what a closed app left behind, and nothing else', () => {
+  mockFiles.set(SHARED, CSV).set('file:///cache/other.txt', 'x');
+  deleteSharedCsv();
+  expect([...mockFiles.keys()]).toEqual(['file:///cache/other.txt']);
+  deleteSharedCsv();
 });
 
 it('downloads it on the web', async () => {
@@ -71,6 +113,10 @@ it('downloads it on the web', async () => {
     jest.runAllTimers();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1');
     expect(mockPick).not.toHaveBeenCalled();
+    // Without expo-file-system, which the browser does not have.
+    mockFiles.set(SHARED, CSV);
+    deleteSharedCsv();
+    expect(mockFiles.size).toBe(1);
   } finally {
     globalThis.document = before.document;
     URL.createObjectURL = before.create;

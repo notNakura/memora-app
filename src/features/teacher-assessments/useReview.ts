@@ -1,8 +1,8 @@
 // State of Revisar preguntas (31): what is being written or moved, and each change sent to the server.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
 import type { Assessment } from '../../services/api/teacherAssessments';
-import { requestSync } from '../../services/sync';
+import { onSyncFinished, requestSync } from '../../services/sync';
 import { errorMessage } from '../teacher/texts';
 import { type AssessmentsClient, isUncertain } from './client';
 
@@ -21,15 +21,44 @@ export const canEditQuestions = ({ phase, hasAttempts }: Pick<Assessment, 'phase
 
 const idsOf = ({ questions }: Assessment) => questions.map((q) => q.questionId);
 
-type Options = { client: AssessmentsClient; assessment: Assessment; onChange: (assessment: Assessment) => void; notice: string | null };
+const hasCards = (now: Assessment, cardIds: number[]) => cardIds.every((cardId) => now.questions.some((q) => q.cardId === cardId));
+const addedText = ({ length }: number[]) => (length === 1 ? 'Agregaste una pregunta al final.' : `Agregaste ${length} preguntas al final.`);
 
-export function useReview({ client, assessment, onChange, notice }: Options) {
+type Options = {
+  client: AssessmentsClient;
+  assessment: Assessment;
+  onChange: (assessment: Assessment) => void;
+  /** Loads it again without losing what is shown. */
+  onRefresh: () => void;
+  notice: string | null;
+};
+
+export function useReview({ client, assessment, onChange, onRefresh, notice }: Options) {
   const id = assessment.assessmentId;
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState<Message | null>(notice ? { tone: 'info', text: notice } : null);
   const [busy, setBusy] = useState(false);
   /** Changes at once, unlike `busy`: a double tap must not send it twice. */
   const working = useRef(false);
+
+  /** Cards that may have been added: the answer was lost, and so was the one that would have told. */
+  const [unseen, setUnseen] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (unseen === null) return undefined;
+    // The sync knows when the connection is back: it tries again by itself until then.
+    const stop = onSyncFinished(({ offline }) => {
+      if (!offline) onRefresh();
+    });
+    void requestSync();
+    return stop;
+  }, [unseen, onRefresh]);
+  // What the server has now settles it.
+  useEffect(() => {
+    if (unseen === null) return;
+    if (hasCards(assessment, unseen)) setMessage({ tone: 'info', text: addedText(unseen) });
+    setUnseen(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assessment]);
 
   const textOf = (questionId: number) => assessment.questions.find((q) => q.questionId === questionId)?.prompt;
   const dirty =
@@ -73,6 +102,8 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
   /** Saves what is pending, before anything else. Resolves to whether there is nothing left to save. */
   const flush = async (): Promise<boolean> => {
     if (working.current) return false;
+    // It opened meanwhile: that text can no longer be saved, and it must not stop anything else.
+    if (pending?.kind === 'prompt' && !canEditQuestions(assessment)) return true;
     if (pending && dirty) {
       if (pending.kind === 'prompt' && !pending.text.trim()) {
         setMessage({ tone: 'error', text: 'Escribe el enunciado.' });
@@ -84,7 +115,6 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
     setPending(null);
     return true;
   };
-  const hasCards = (now: Assessment, cardIds: number[]) => cardIds.every((cardId) => now.questions.some((q) => q.cardId === cardId));
   /** After a lost answer it looks whether they were added: their cards would leave the sheet without showing up here. */
   const addCards = async (cardIds: number[]): Promise<Assessment> => {
     try {
@@ -92,6 +122,7 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
     } catch (err) {
       const now = isUncertain(err) ? await client.detail(id).catch(() => null) : null;
       if (now && hasCards(now, cardIds)) return now;
+      if (!now && isUncertain(err)) setUnseen(cardIds);
       throw err;
     }
   };
@@ -116,7 +147,8 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
       setPending({ kind: 'order', questionId, order: idsOf(assessment) });
       return true;
     }),
-    cancelMoving: () => {
+    /** Gives up what is pending. */
+    discard: () => {
       if (working.current) return;
       setPending(null);
       setMessage(null);
@@ -135,11 +167,20 @@ export function useReview({ client, assessment, onChange, notice }: Options) {
       if (removed) setPending(null);
       return removed;
     },
+    loadCards: async () => {
+      const cards = await client.availableCards(id);
+      if (unseen !== null) onRefresh();
+      return cards;
+    },
+    /** Leaving the sheet: what may have been added is not left untold. */
+    stopAdding: () => {
+      if (unseen !== null) onRefresh();
+    },
     add: (cardIds: number[]) =>
       after(() =>
         run(
           () => addCards(cardIds),
-          cardIds.length === 1 ? 'Agregaste una pregunta al final.' : `Agregaste ${cardIds.length} preguntas al final.`,
+          addedText(cardIds),
           (now) => hasCards(now, cardIds),
         ),
       ),
