@@ -133,6 +133,11 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
 }
 
 const inFlight = new WeakMap<SyncDatabase, Promise<SyncOutcome>>();
+/** Run asked with syncAfterChange that starts when the current one ends. */
+const queued = new WeakMap<SyncDatabase, Promise<SyncOutcome>>();
+
+/** A run is in progress or about to start. In an onSyncFinished listener, the finished run no longer counts. */
+export const isSyncing = (db: SyncDatabase) => inFlight.has(db) || queued.has(db);
 
 /**
  * Pushes then pulls; one run at a time per database (a second call while one runs gets the same result).
@@ -155,10 +160,27 @@ export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
       }),
     )
     .then((outcome) => {
+      inFlight.delete(deps.db);
       listeners.forEach((l) => l(outcome));
       return outcome;
-    })
-    .finally(() => inFlight.delete(deps.db));
+    });
   inFlight.set(deps.db, promise);
   return promise;
+}
+
+/**
+ * Sync after a change made on the server (joining or leaving a section): a run already in progress may have
+ * read the server before the change, so this one waits for it and runs again. Never throws.
+ */
+export function syncAfterChange(deps: SyncDeps): Promise<SyncOutcome> {
+  const running = inFlight.get(deps.db);
+  if (!running) return syncNow(deps);
+  const waiting = queued.get(deps.db);
+  if (waiting) return waiting;
+  const next = running.then(() => {
+    queued.delete(deps.db);
+    return syncNow(deps);
+  });
+  queued.set(deps.db, next);
+  return next;
 }

@@ -69,6 +69,35 @@ describe('startAutoSync (app start, back to foreground, retries with backoff; no
     expect(run).toHaveBeenCalledTimes(3);
   });
 
+  it('syncAfterChange tells the run that the server changed, and a failed one is retried like the others', async () => {
+    const results = [outcome(), outcome({ result: 'failed', offline: true }), outcome()];
+    const run = jest.fn(async (_afterChange: boolean) => results.shift() ?? outcome());
+    const auto = startAutoSync({ run, appState: fakeAppState().appState, retryDelaysMs: [1000] });
+    await flush();
+
+    await expect(auto.syncAfterChange()).resolves.toMatchObject({ result: 'failed' });
+    expect(run.mock.calls).toEqual([[false], [true]]);
+
+    jest.advanceTimersByTime(1000);
+    await flush();
+    expect(run).toHaveBeenCalledTimes(3);
+    jest.advanceTimersByTime(60_000);
+    await flush();
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it('two overlapping offline runs leave a single retry', async () => {
+    const run = jest.fn(async () => outcome({ result: 'failed', offline: true }));
+    const auto = startAutoSync({ run, appState: fakeAppState().appState, retryDelaysMs: [1000, 1000] });
+    await auto.syncAfterChange();
+    await flush();
+    expect(run).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(1000);
+    await flush();
+    expect(run).toHaveBeenCalledTimes(3);
+    auto.stop();
+  });
+
   it('syncNow runs a manual sync and returns its outcome', async () => {
     const run = jest.fn(async () => outcome({ received: 4 }));
     const { appState } = fakeAppState();

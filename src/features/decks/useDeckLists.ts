@@ -1,11 +1,17 @@
 // Deck lists of Mazos (17): read again every time the tab gets the focus and after every finished sync.
+// Until the first sync brings the institution's data, it is loading instead of saying there are no decks.
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onSyncFinished } from '../../services/sync';
+import { isSyncing, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { Loaded } from '../teacher/parts';
-import { readDeckLists, type DeckLists, type DeckRole } from './deckList';
+import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } from './deckList';
+
+/** A connection that never answers must not keep the screen loading. */
+export const MAX_WAIT_MS = 20_000;
+export const NOT_DOWNLOADED = 'No pudimos descargar tus mazos. Revisa tu conexión a internet e intenta de nuevo.';
+const NOT_READ = 'No pudimos leer tus mazos. Intenta de nuevo.';
 
 export function useDeckLists(userId: number, institutionId: number, role: DeckRole) {
   const db: SyncDatabase = useSQLiteContext();
@@ -14,13 +20,25 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
 
   const reload = useCallback(async () => {
     const id = ++latest.current;
+    const show = (next: Loaded<DeckLists>) => {
+      if (id === latest.current) setState(next);
+    };
     try {
-      const data = await readDeckLists(db, { userId, institutionId, role });
-      if (id === latest.current) setState({ status: 'ready', data });
+      // Asked before reading: a sync that ends in between reloads the lists again.
+      const download = await institutionDownload(db, { userId, institutionId }, isSyncing(db));
+      if (download === 'waiting') return show({ status: 'loading' });
+      if (download === 'failed') return show({ status: 'error', message: NOT_DOWNLOADED });
+      show({ status: 'ready', data: await readDeckLists(db, { userId, institutionId, role }) });
     } catch {
-      if (id === latest.current) setState({ status: 'error', message: 'No pudimos leer tus mazos. Intenta de nuevo.' });
+      show({ status: 'error', message: NOT_READ });
     }
   }, [db, userId, institutionId, role]);
+
+  const retry = useCallback(async () => {
+    setState({ status: 'loading' });
+    await requestSync();
+    await reload();
+  }, [reload]);
 
   useFocusEffect(
     useCallback(() => {
@@ -29,5 +47,12 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
   );
   useEffect(() => onSyncFinished(() => void reload()), [reload]);
 
-  return { state, reload };
+  const loading = state.status === 'loading';
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setState({ status: 'error', message: NOT_DOWNLOADED }), MAX_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  return { state, retry };
 }

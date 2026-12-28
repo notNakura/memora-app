@@ -52,6 +52,16 @@ describe('adminApi', () => {
     });
   });
 
+  it('resetMemberPassword posts without a body and accepts 204', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204 } as Response);
+    await expect(adminApi.resetMemberPassword('tok', 7, 31)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(`${P}/members/31/password-reset`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', ...auth },
+      body: undefined,
+    });
+  });
+
   it('importRoster sends the file as text/csv with its name in the query', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { roster: { created: 1 } }));
     await adminApi.importRoster('tok', 7, 'cedula;nombres\n', 'inscritos_SI3_2026-II.csv');

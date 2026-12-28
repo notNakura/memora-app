@@ -25,6 +25,12 @@ export type ReviewState =
   /** done: there were cards in this session; empty: there was nothing to review. */
   | { phase: 'done' | 'empty'; summary: DaySummary };
 
+/**
+ * The rating buttons appear where "Ver respuesta" was, and the other way round: the second tap of a double tap would
+ * rate a card the student has not read. Taps this soon after a face appears are ignored.
+ */
+const IGNORE_TAPS_MS = 500;
+
 export function useReviewSession(db: SyncDatabase, studentId: number) {
   const [state, setState] = useState<ReviewState>({ phase: 'loading' });
   const [notice, setNotice] = useState<string | null>(null);
@@ -33,11 +39,18 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
   /** Cards that cannot be reviewed now (a sync removed them or suspended their institution). */
   const skipped = useRef(new Set<number>());
   const busy = useRef(false);
+  const faceShownAt = useRef(0);
   const { restart, read } = useActiveTimer();
 
   const show = useCallback((next: ReviewState) => {
+    if (next.phase !== latest.current.phase) faceShownAt.current = Date.now();
     latest.current = next;
     setState(next);
+  }, []);
+
+  const tappedTooSoon = useCallback(() => {
+    const elapsed = Date.now() - faceShownAt.current;
+    return elapsed >= 0 && elapsed < IGNORE_TAPS_MS;
   }, []);
 
   /** One action at a time: a second tap while the first one is being saved does nothing. */
@@ -96,7 +109,8 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
   );
 
   const flip = useCallback(
-    (answer: string | null) => {
+    async (answer: string | null) => {
+      if (tappedTooSoon()) return;
       const responseTimeMs = read();
       const at = new Date();
       return run(async () => {
@@ -117,12 +131,13 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
         }
       });
     },
-    [db, studentId, run, read, show, advance, skipIfGone],
+    [db, studentId, run, read, show, advance, skipIfGone, tappedTooSoon],
   );
 
   const rate = useCallback(
-    (rating: Rating) =>
-      run(async () => {
+    async (rating: Rating) => {
+      if (tappedTooSoon()) return;
+      return run(async () => {
         const current = latest.current;
         if (current.phase !== 'answer') return;
         const { cardId } = current.shown.card;
@@ -138,8 +153,9 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
         await advance();
         if (latest.current.phase === 'done' || rating >= 3) successFeedback();
         else if (rating === 1) mistakeFeedback();
-      }),
-    [db, studentId, run, show, advance, skipIfGone],
+      });
+    },
+    [db, studentId, run, show, advance, skipIfGone, tappedTooSoon],
   );
 
   /** Data of "¿Por qué veo esta tarjeta?" as of the moment the card was answered. */

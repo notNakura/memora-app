@@ -68,15 +68,22 @@ async function open() {
     </SafeAreaProvider>,
   );
   await settle();
+  await wait(NEW_FACE_MS);
 }
 /** Lets the chained database reads of one action finish. */
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 200; i++) await Promise.resolve();
   });
-const press = async (name: string | RegExp) => {
+/** Taps right after a face appears are ignored, so each step leaves it on screen for a moment. */
+const NEW_FACE_MS = 600;
+const tap = async (name: string | RegExp) => {
   await fireEvent.press(screen.getByRole('button', { name }));
   await settle();
+};
+const press = async (name: string | RegExp) => {
+  await tap(name);
+  await wait(NEW_FACE_MS);
 };
 const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
 const logs = () => db.all<{ card_id: number; rating: number; response_time_ms: number }>('SELECT card_id, rating, response_time_ms FROM review_log ORDER BY rowid');
@@ -88,7 +95,7 @@ it('measures the answer without the background, shows real intervals and saves e
   expect(screen.queryByText('Un objeto del que se guarda información')).toBeNull();
   expect(screen.queryByText(/\d+ s/)).toBeNull();
 
-  await wait(4000);
+  await wait(4000 - NEW_FACE_MS);
   await act(async () => appState('background'));
   await wait(60_000);
   await act(async () => appState('active'));
@@ -116,6 +123,25 @@ it('measures the answer without the background, shows real intervals and saves e
   await open();
   expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
   expect(screen.getByText('1 / 1')).toBeTruthy();
+});
+
+it('ignores the second tap of a double tap, both when the card turns and when the next one appears', async () => {
+  await open();
+  await tap('Ver respuesta');
+  await wait(300);
+  await tap(/^Fácil/);
+  expect(logs()).toEqual([]);
+  expect(screen.getByText('Un objeto del que se guarda información')).toBeTruthy();
+
+  await wait(300);
+  await tap(/^Fácil/);
+  expect(logs()).toHaveLength(1);
+  await wait(300);
+  await tap('Ver respuesta');
+  expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
+  await wait(300);
+  await tap('Ver respuesta');
+  expect(screen.getByRole('button', { name: /^Fácil/ })).toBeTruthy();
 });
 
 it('shows a failed card again in the same session and ends with the summary of the day', async () => {

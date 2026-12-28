@@ -14,7 +14,8 @@ export function startAutoSync({
   appState = AppState as unknown as AppStateLike,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
 }: {
-  run: () => Promise<SyncOutcome>;
+  /** `afterChange`: the server just changed, so a run already in progress is not enough. */
+  run: (afterChange: boolean) => Promise<SyncOutcome>;
   appState?: AppStateLike;
   retryDelaysMs?: number[];
 }) {
@@ -22,11 +23,16 @@ export function startAutoSync({
   let retries = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const syncNow = async (): Promise<SyncOutcome> => {
+  const clearTimer = () => {
     if (timer) clearTimeout(timer);
     timer = null;
-    const outcome = await run();
+  };
+
+  const attempt = async (afterChange: boolean): Promise<SyncOutcome> => {
+    clearTimer();
+    const outcome = await run(afterChange);
     if (stopped) return outcome;
+    clearTimer(); // Another attempt may have scheduled its retry meanwhile.
     if (outcome.offline) {
       const delay = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)];
       retries += 1;
@@ -36,6 +42,7 @@ export function startAutoSync({
     }
     return outcome;
   };
+  const syncNow = () => attempt(false);
 
   const subscription = appState.addEventListener('change', (state) => {
     if (state === 'active') void syncNow();
@@ -45,9 +52,11 @@ export function startAutoSync({
   return {
     /** Manual sync ("Sincronizar ahora"); never throws. */
     syncNow,
+    /** After joining or leaving on the server; retried like the others. Never throws. */
+    syncAfterChange: () => attempt(true),
     stop() {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      clearTimer();
       subscription.remove();
     },
   };
