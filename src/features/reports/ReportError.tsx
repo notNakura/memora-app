@@ -13,9 +13,10 @@ import { CloseIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
+import type { ReportReason } from '../../services/api/reports';
 import { colors, fonts, spacing, typography } from '../../theme';
 import { spokenFront } from '../review/cardContent';
-import { DESCRIPTION_MAX, REASONS, type Report, type ReportableCard, type ReportReason } from './reportCard';
+import { DESCRIPTION_MAX, REASONS, type Report, type ReportableCard } from './reportCard';
 
 export const REPORT_TEXTS = {
   saved: 'Guardamos tu reporte y lo enviaremos cuando haya conexión.',

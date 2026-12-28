@@ -47,6 +47,8 @@ type Props = {
   mode: 'new' | 'edit';
   subjects: FormSubject[];
   deck: ReturnType<typeof useDeckForm>;
+  /** cardId of a card to correct at once. */
+  openCard?: number;
   onBack: () => void;
   onSubmit: () => void;
   /** The card editor closed, and the form already has the card if it was saved. */
@@ -58,9 +60,12 @@ const MODES = {
   edit: { title: 'Editar mazo', submit: 'Guardar cambios', busy: 'Guardando…' },
 };
 
-export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit, onCardClosed }: Props) {
+export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, onSubmit, onCardClosed }: Props) {
   const { form, errors, cardErrors, message, busy } = deck;
-  const [editing, setEditing] = useState<{ card: FormCard | null } | null>(null);
+  const [editing, setEditing] = useState<{ card: FormCard | null } | null>(() => {
+    const card = form.cards.find((c) => c.cardId !== undefined && c.cardId === openCard);
+    return card ? { card } : null;
+  });
   const subject = subjects.find((s) => s.subjectId === form.subjectId);
   const full = form.cards.length >= MAX_CARDS;
   const wrong = form.cards.findIndex((c) => cardErrors[c.key]);

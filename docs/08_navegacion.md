@@ -79,6 +79,8 @@ flowchart TB
     MS --> INV["26 Invitar a la sección"]:::prof
     MS --> SOL["27 Solicitudes de ingreso"]:::prof
     MS --> DE["28 Desempeño del estudiante"]:::prof
+    MZ -->|"su autor"| RP
+    RP -->|"Corregir tarjeta"| P19
     PD --> RP["29 Reportes y tarjetas problemáticas"]:::prof
     PD -->|"pestaña Evaluaciones"| CE["30 Crear evaluación"]:::prof --> RV["31 Revisar preguntas"]:::prof
     PD --> NT["32 Notas de la evaluación"]:::prof

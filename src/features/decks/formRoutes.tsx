@@ -166,7 +166,7 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
   );
 }
 
-type GuardedProps = Pick<Parameters<typeof DeckFormScreen>[0], 'role' | 'mode' | 'subjects' | 'deck'> & {
+type GuardedProps = Pick<Parameters<typeof DeckFormScreen>[0], 'role' | 'mode' | 'subjects' | 'deck' | 'openCard'> & {
   lost: string;
   onSaved: () => void;
   copy: ReturnType<typeof useSafetyCopy>;
@@ -204,12 +204,12 @@ function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   );
 }
 
-/** Editar mazo (CU-22): it starts from what the server has now, so it needs a connection. */
+/** Editar mazo (CU-22): it starts from what the server has now, so it needs a connection. `card` opens that card at once. */
 export function EditDeckRoute() {
   const scope = useDeckScope();
-  const raw = useLocalSearchParams<{ deckId: string }>().deckId;
+  const { deckId: raw, card } = useLocalSearchParams<{ deckId: string; card?: string }>();
   if (!scope || !/^[1-9]\d{0,9}$/.test(raw ?? '')) return null;
-  return <EditDeck key={`${scope.institutionId}:${raw}`} scope={scope} deckId={Number(raw)} />;
+  return <EditDeck key={`${scope.institutionId}:${raw}`} scope={scope} deckId={Number(raw)} cardId={Number(card)} />;
 }
 
 async function readFreshDeck(db: SyncDatabase, scope: FormScope, deckId: number, offline: string): Promise<OwnDeck> {
@@ -223,9 +223,9 @@ async function readFreshDeck(db: SyncDatabase, scope: FormScope, deckId: number,
   return deck;
 }
 
-type EditProps = { scope: FormScope; deckId: number };
+type EditProps = { scope: FormScope; deckId: number; cardId: number };
 
-function EditDeck({ scope, deckId }: EditProps) {
+function EditDeck({ scope, deckId, cardId }: EditProps) {
   const db = useSQLiteContext();
   const goBack = useGoBack(scope.role);
   const { state, reload } = useLoad(async () => {
@@ -235,7 +235,7 @@ function EditDeck({ scope, deckId }: EditProps) {
     if (edit && !recovered) await deleteEdit(db, scope, deckId); // The server already has them.
     return { own, recovered };
   });
-  if (state.status === 'ready') return <EditForm scope={scope} deckId={deckId} {...state.data} />;
+  if (state.status === 'ready') return <EditForm scope={scope} deckId={deckId} cardId={cardId} {...state.data} />;
   return (
     <TeacherFrame title="Editar mazo" onBack={goBack}>
       <LoadGate state={state} onRetry={reload}>
@@ -249,7 +249,7 @@ function EditDeck({ scope, deckId }: EditProps) {
 const isOutdated = (err: unknown) =>
   err instanceof ApiError && err.status === 400 && Object.keys(err.fields).some((field) => /^(cards\.\d+\.cardId|deletedCardIds)$/.test(field));
 
-function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck; recovered: DeckForm | null }) {
+function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: OwnDeck; recovered: DeckForm | null }) {
   const db = useSQLiteContext();
   const goBack = useGoBack(scope.role);
   const { withAccess } = useSession();
@@ -306,6 +306,7 @@ function EditForm({ scope, deckId, own, recovered }: EditProps & { own: OwnDeck;
       mode="edit"
       subjects={[own.subject]}
       deck={deck}
+      openCard={cardId}
       lost="Si sales ahora, se pierden los cambios."
       onSaved={goBack}
       copy={copy}

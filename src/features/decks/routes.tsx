@@ -68,6 +68,7 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
       loadCatalog={loadCatalog}
       onOpenDeck={(deckId) => open(deckHref(deckId))}
       onNewDeck={() => open(NEW_DECK)}
+      onReports={() => open('/reports' as Href)}
       onOpenDraft={(draftId) => open(`/deck/new?draft=${draftId}` as Href)}
       onDeleteDraft={(draftId) => void deleteDraft(db, userId, draftId).then(reload)}
       saved={saved}
