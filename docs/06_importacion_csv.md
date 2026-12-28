@@ -67,7 +67,8 @@ Qué hace la carga por fila:
 
 Reglas:
 
-- CSV en UTF-8, separador coma o punto y coma, primera fila con los nombres de las columnas, hasta 2000 filas.
+- CSV en UTF-8, separador coma o punto y coma, primera fila con los nombres de las columnas, hasta 2000 filas y 1 MB. Se elige el archivo del
+  teléfono o se pega su contenido.
 - Vista previa con las filas válidas y las que tienen error antes de confirmar; la carga queda en la bitácora.
 - Las membresías `invited` se activan solo cuando la persona **verifica ese mismo correo** al registrarse
   (`docs/01_producto.md`, Registro).

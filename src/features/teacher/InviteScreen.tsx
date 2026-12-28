@@ -1,18 +1,21 @@
 // Pantalla 26 · Invitar a la sección (RF-45, RF-48, RF-63, RF-65, CU-37): code, link
 // memora.app/u/<CODE> and QR to project in class, join mode, roster CSV, capacity, expiry and a new code.
-// The CSV is pasted as text for now; choosing the file on the phone comes later.
+// The CSV is a file of the phone or pasted text.
 // Visual reference: design/pantallas_png/26_Invitar_a_la_seccion.png
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { FieldError } from '../../components/form/FieldError';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
 import { ApiError } from '../../services/api/client';
+import type { CsvFile } from '../../services/csvFile';
 import type { RosterPreview, SectionHeader } from '../../services/api/teacher';
 import { colors, fonts, spacing, typography } from '../../theme';
+import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
 import { LoadGate, QrCode, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { errorMessage, JOIN_MODES, plural, shortDate } from './texts';
@@ -47,6 +50,11 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [rosterOpen, setRosterOpen] = useState(false);
   const [csv, setCsv] = useState('');
+  /** Used instead of the pasted text, which stays as it was. */
+  const [file, setFile] = useState<CsvFile | null>(null);
+  const source = file?.text ?? csv;
+  const latest = useRef(source);
+  latest.current = source;
   const [preview, setPreview] = useState<RosterPreview | null>(null);
 
   const ready = state.status === 'ready' ? state.data : null;
@@ -156,27 +164,49 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
             {rosterOpen ? (
               <View style={styles.panel}>
                 <Text style={t.onDarkSecondary}>
-                  Pega el contenido del archivo CSV con las columnas cedula, nombres, apellidos y correo. Desde aquí solo se
-                  cargan estudiantes. Elegir el archivo desde el teléfono estará disponible pronto.
+                  Elige un archivo CSV con las columnas cedula, nombres, apellidos y correo, de hasta 2000 filas. Desde aquí
+                  solo se cargan estudiantes.
                 </Text>
-                <TextField
-                  label="Contenido del archivo CSV"
-                  value={csv}
-                  onChangeText={(text) => {
-                    setCsv(text);
+                <RosterFile
+                  file={file}
+                  disabled={busy}
+                  onChange={(f) => {
+                    setFile(f);
                     setPreview(null);
+                    setFieldErrors({});
                   }}
-                  multiline
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  error={fieldErrors.csv}
                 />
+                {file ? (
+                  <FieldError message={fieldErrors.csv} />
+                ) : (
+                  <>
+                    <Text style={t.onDarkSecondary}>También puedes pegar aquí el contenido del archivo.</Text>
+                    <TextField
+                      label="Contenido del archivo CSV"
+                      value={csv}
+                      onChangeText={(text) => {
+                        setCsv(text);
+                        setPreview(null);
+                      }}
+                      multiline
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      error={fieldErrors.csv}
+                    />
+                  </>
+                )}
                 <Button3D
                   label="Revisar archivo"
                   size="secondary"
                   tone="dark"
-                  disabled={busy || csv.trim() === ''}
-                  onPress={() => run(async () => setPreview(await client.previewRoster(sectionId, csv)))}
+                  disabled={busy || source.trim() === ''}
+                  onPress={() => 
+                    run(async () => {
+                      const result = await client.previewRoster(sectionId, source);
+                      // It is of what was sent, not of a text changed meanwhile.
+                      if (latest.current === source) setPreview(result);
+                    })
+                  }
                 />
                 {preview ? (
                   <View style={styles.panel}>
@@ -185,9 +215,11 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                     </Text>
                     {preview.rows
                       .filter((r) => r.status === 'error')
+                      .slice(0, MAX_ERRORS)
                       .map((r) => (
                         <Text key={r.line} style={styles.rowError}>{`Fila ${r.line}: ${r.error}`}</Text>
                       ))}
+                    {moreErrors(preview.errorCount) ? <Text style={styles.rowError}>{moreErrors(preview.errorCount)}</Text> : null}
                     {preview.validCount > 0 ? (
                       <Button3D
                         label={`Cargar ${plural(preview.validCount, 'persona', 'personas')}`}
@@ -195,9 +227,10 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                         disabled={busy}
                         onPress={() =>
                           run(async () => {
-                            const result = await client.importRoster(sectionId, csv);
+                            const result = await client.importRoster(sectionId, source);
                             setPreview(null);
                             setCsv('');
+                            setFile(null);
                             setRosterOpen(false);
                             await reload();
                             setInfo(

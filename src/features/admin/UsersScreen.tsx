@@ -1,9 +1,9 @@
 // Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-64, RF-67). Members search, roster import
 // from CSV, requests to confirm (one by one or in bulk) and options per member. Area admins only see the
 // requests that name their area. The password reset (RF-50) emails a code to the member; the admin never sees it.
-// The CSV is pasted as text until a file picker is installed.
+// The CSV is a file of the phone or pasted text.
 // Visual reference: design/pantallas_png/36_Usuarios.png
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -11,8 +11,10 @@ import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
 import { TextLink } from '../../components/TextLink';
+import type { CsvFile } from '../../services/csvFile';
 import type { JoinRequest, LastImport, Member, MemberFilters, RosterResult } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
+import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { agoText, importSummary, memberLine, requestLine } from './adminText';
@@ -73,6 +75,11 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
   const [importing, setImporting] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
+  /** Used instead of the pasted text, which stays as it was. */
+  const [file, setFile] = useState<CsvFile | null>(null);
+  const source = file?.text ?? csv;
+  const latest = useRef(source);
+  latest.current = source;
   const [preview, setPreview] = useState<RosterResult | null>(null);
 
   const loadRequests = useCallback(async () => {
@@ -149,30 +156,44 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                 Columnas: cedula, nombres, apellidos, correo y, si quieres, rol (estudiante o profesor) y seccion.
                 Hasta 2000 filas.
               </Text>
-              <TextField
-                label="Contenido del archivo CSV"
-                value={csv}
-                onChangeText={(t) => {
-                  setCsv(t);
+              <RosterFile
+                file={file}
+                disabled={busy}
+                onChange={(f) => {
+                  setFile(f);
                   setPreview(null);
                 }}
-                multiline
-                placeholder="cedula;nombres;apellidos;correo;rol;seccion"
-                autoCapitalize="none"
               />
-              <TextField
-                label="Nombre del archivo"
-                value={fileName}
-                onChangeText={setFileName}
-                placeholder="inscritos_SI3_2026-II.csv"
-                autoCapitalize="none"
-              />
+              {file ? null : (
+                <>
+                  <Text style={adminStyles.muted}>También puedes pegar aquí el contenido del archivo.</Text>
+                  <TextField
+                    label="Contenido del archivo CSV"
+                    value={csv}
+                    onChangeText={(t) => {
+                      setCsv(t);
+                      setPreview(null);
+                    }}
+                    multiline
+                    placeholder="cedula;nombres;apellidos;correo;rol;seccion"
+                    autoCapitalize="none"
+                  />
+                  <TextField
+                    label="Nombre del archivo"
+                    value={fileName}
+                    onChangeText={setFileName}
+                    placeholder="inscritos_SI3_2026-II.csv"
+                    autoCapitalize="none"
+                  />
+                </>
+              )}
               <PillButton
                 label="Vista previa"
-                disabled={busy || !csv.trim()}
+                disabled={busy || !source.trim()}
                 onPress={async () => {
-                  const result = await run(() => service.previewRoster(csv));
-                  if (result) setPreview(result.roster);
+                  const result = await run(() => service.previewRoster(source));
+                  // It is of what was sent, not of a text changed meanwhile.
+                  if (result && latest.current === source) setPreview(result.roster);
                 }}
               />
               {preview ? (
@@ -182,9 +203,11 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                   </Text>
                   {preview.rows
                     .filter((r) => r.error)
+                    .slice(0, MAX_ERRORS)
                     .map((r) => (
-                      <Text key={r.line} style={adminStyles.muted}>{`Fila ${r.line} (${r.nationalId}): ${r.error}`}</Text>
+                      <Text key={r.line} style={adminStyles.muted}>{`Fila ${r.line}${r.nationalId ? ` (${r.nationalId})` : ''}: ${r.error}`}</Text>
                     ))}
+                  {moreErrors(preview.errorCount) ? <Text style={adminStyles.muted}>{moreErrors(preview.errorCount)}</Text> : null}
                   {validRows > 0 ? (
                     <Button3D
                       label={`Importar ${plural(validRows, 'fila válida', 'filas válidas')}`}
@@ -192,11 +215,12 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                       tone="amber"
                       disabled={busy}
                       onPress={async () => {
-                        const result = await run(() => service.importRoster(csv, fileName.trim() || null));
+                        const result = await run(() => service.importRoster(source, file ? file.name : fileName.trim() || null));
                         if (result) {
                           setImporting(false);
                           setPreview(null);
                           setCsv('');
+                          setFile(null);
                           setNotice(
                             importSummary({
                               fileName: result.roster.fileName,

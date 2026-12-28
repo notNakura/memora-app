@@ -1,7 +1,7 @@
 // Institution administration routes (memora-api src/admin/admin.routes.ts):
 // screens 34, 36 and 37. The institution goes in the path, so the shared request helper is enough; only
 // the roster CSV goes as text/csv (it can be larger than the server's JSON limit).
-import { API_URL, ApiError, NETWORK_ERROR_MESSAGE, request, type MembershipRole } from './client';
+import { postCsv, request, type MembershipRole } from './client';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type MemberStatus = 'invited' | 'pending' | 'active' | 'rejected' | 'removed';
@@ -115,31 +115,6 @@ const query = (params: Record<string, string | number | undefined>) => {
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
   return parts.length ? `?${parts.join('&')}` : '';
 };
-
-/** POST of the roster file as text/csv, with the same error handling as request(). */
-async function postCsv<T>(path: string, token: string, csv: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'text/csv', Authorization: `Bearer ${token}` },
-      body: csv,
-    });
-  } catch {
-    throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
-  }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const err = data?.error;
-    throw new ApiError(
-      res.status,
-      err?.code ?? 'UNKNOWN',
-      err?.message ?? 'Ocurrió un error inesperado. Intenta de nuevo.',
-      err?.fields ?? {},
-    );
-  }
-  return data as T;
-}
 
 export const adminApi = {
   // Áreas y administradores (34)
