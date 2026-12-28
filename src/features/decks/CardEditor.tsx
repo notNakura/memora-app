@@ -1,6 +1,6 @@
 // Editor of one card of Nuevo mazo (19): question and answer, fill in the gap or put steps in order (RF-05). The mockup
 // only has "Escribir tarjetas"; this full-screen sheet follows its fields and buttons.
-import { useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -64,12 +64,14 @@ type Props = {
   units: FormSubject['units'];
   /** What the server said about it. */
   error?: string;
+  /** Where it leaves what is written and not saved yet, in case the phone closes the app. */
+  writing: RefObject<FormCard | null>;
   onSave: (card: FormCard) => void;
   onRemove: (key: string) => void;
   onClose: () => void;
 };
 
-export function CardEditor({ card, number, units, error, onSave, onRemove, onClose }: Props) {
+export function CardEditor({ card, number, units, error, writing, onSave, onRemove, onClose }: Props) {
   const [draft, setDraft] = useState(() => fromCard(card));
   const [start, setStart] = useState(draft);
   const [errors, setErrors] = useState<CardErrors>({});
@@ -80,6 +82,14 @@ export function CardEditor({ card, number, units, error, onSave, onRemove, onClo
   const { type } = draft;
   /** A copied deck may bring them; their editor has its own Issue. */
   const isImage = card?.type === 'image_occlusion';
+
+  useEffect(() => {
+    const unsaved = draft === start ? null : toCard(draft, card ?? { key: newKey() });
+    writing.current = unsaved && (unsaved.front || unsaved.back || unsaved.options.length > 0) ? unsaved : null;
+    return () => {
+      writing.current = null;
+    };
+  }, [card, draft, start, writing]);
 
   const change = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
