@@ -111,17 +111,33 @@ describe('SettingsScreen (23)', () => {
 
   it('shows the local streak and its freezes when it exists', async () => {
     const onFreeze = jest.fn();
-    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }, onFreeze });
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }, onFreeze });
     expect(screen.getByText('Racha de 6 días')).toBeTruthy();
     expect(screen.getByText('1 congelación disponible para un día sin repasar')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
     expect(onFreeze).toHaveBeenCalled();
   });
 
+  it('without a review today, says that freezing tomorrow does not save the streak before spending it', async () => {
+    const onFreeze = jest.fn();
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: false }, onFreeze });
+    const freeze = () => fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
+    await freeze();
+    expect(screen.getByRole('header', { name: 'Todavía no has repasado hoy' })).toBeTruthy();
+    expect(screen.getByText(/si hoy no repasas, pierdes la racha/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+    expect(onFreeze).not.toHaveBeenCalled();
+    await freeze();
+    await fireEvent.press(screen.getByRole('button', { name: 'Congelar de todos modos' }));
+    expect(onFreeze).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+  });
+
   it.each([
-    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false }],
-    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false }],
-    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true }],
+    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }],
+    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: true }],
+    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true, reviewedToday: true }],
   ])('does not offer to freeze when %s', async (_, streak) => {
     await setup({ streak, onFreeze: jest.fn() });
     expect(screen.queryByRole('button', { name: 'Congelar mañana' })).toBeNull();

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { AppState, Pressable, Text } from 'react-native';
 import type { StreakRow } from '../../../services/review/streakRules';
 import type { SyncOutcome } from '../../../services/sync';
 
@@ -124,9 +124,24 @@ describe('useStreakInfo (local streak row)', () => {
       student_id: 7, current_days: 6, best_streak: 9, last_activity_date: localDay(new Date()), freezes_available: 1, last_freeze_date: null,
     };
     await act(async () => mockFinished?.(outcome({})));
-    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }))).toBeTruthy();
+    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }))).toBeTruthy();
     mockDb.streak.last_activity_date = '2026-01-01';
     await act(async () => mockFinished?.(outcome({})));
     expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
+  });
+
+  it('is read again when the application returns to the foreground on another day', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    mockDb.streak = {
+      student_id: 7, current_days: 6, best_streak: 9, last_activity_date: localDay(new Date()), freezes_available: 1, last_freeze_date: null,
+    };
+    await render(<StreakProbe />);
+    expect(await screen.findByText(/"currentDays":6/)).toBeTruthy();
+    jest.useFakeTimers({ now: Date.now() + 2 * 86_400_000, doNotFake: ['setTimeout', 'setImmediate', 'queueMicrotask', 'nextTick'] });
+    const change = listen.mock.calls.findLast(([type]) => type === 'change')![1];
+    await act(async () => change('active'));
+    jest.useRealTimers();
+    expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
+    listen.mockRestore();
   });
 });

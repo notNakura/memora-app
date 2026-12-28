@@ -1,8 +1,9 @@
 // Inicio (6) over the real SQLite schema: only the router, the signed-in user and the network are doubles.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Sex } from '../../../services/api/client';
+import { ApiError, type Sex } from '../../../services/api/client';
 import { recordReview } from '../../../services/review';
+import { syncNow } from '../../../services/sync';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
@@ -105,4 +106,15 @@ it.each([
   expect(screen.queryByText('Tus mazos')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección' }));
   expect(mockRouter.push).toHaveBeenCalledWith('/join-section');
+});
+
+it.each([
+  ['there is no connection', new ApiError(0, 'NETWORK', 'x'), /Revisa tu conexión/],
+  ['the server fails', new ApiError(500, 'INTERNAL', 'x'), /el servidor de Memora tuvo un problema/],
+])('when nothing could be downloaded because %s, it says so', async (_, error, message) => {
+  raw.exec('DELETE FROM membership');
+  const fail = () => Promise.reject(error);
+  await syncNow({ db: mockDb, api: { push: fail, pull: fail }, call: (fn) => fn('t'), userId: 3, device: 'Web' });
+  await open();
+  expect(await screen.findByText(message)).toBeTruthy();
 });

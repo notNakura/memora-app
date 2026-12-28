@@ -2,7 +2,7 @@
 export { recordReview, previewRatings, explainCard } from './reviews';
 export type { CardExplanation, RatingPreview, RecordedReview, RecordReviewInput, ReviewSource } from './reviews';
 export type { CardMemory, CardStatus, Rating } from './fsrs';
-export { getDailyQueue } from './dailyQueue';
+export { getDailyQueue, studiesSomeDeck } from './dailyQueue';
 export type { DailyQueue, QueueCard } from './dailyQueue';
 export { freezeTomorrow, getStreak } from './streak';
 export type { Streak } from './streak';
