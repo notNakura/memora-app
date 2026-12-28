@@ -99,7 +99,7 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:300
 
 const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null);
 
-export async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+export async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string; as?: 'json' | 'text' } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -115,6 +115,11 @@ export async function request<T>(path: string, init: { method?: string; body?: u
     throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
   }
   if (res.status === 204) return undefined as T;
+  if (res.ok && init.as === 'text') {
+    return (await res.text().catch(() => {
+      throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+    })) as T;
+  }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = data?.error;
