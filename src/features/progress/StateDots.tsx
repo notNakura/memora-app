@@ -16,7 +16,7 @@ const PER_ROW = 15;
 
 export function StateDot({ state, size = '100%' }: { state: CardState; size?: number | '100%' }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 16 16">
+    <Svg width={size} height={size} viewBox="-1 -1 18 18">
       {state === 'mastered' ? (
         <>
           <Circle cx="8" cy="8" r="8" fill={colors.teal} />
