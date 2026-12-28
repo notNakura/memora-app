@@ -105,6 +105,10 @@ export function lockedFields({ phase, hasAttempts }: Pick<AssessmentSummary, 'ph
   return ['minMastery', 'updatesCards', 'createsPlan', 'allowsRetake', ...(phase === 'open' ? ['opensAt' as const] : []), ...(hasAttempts ? ['showGrade' as const] : [])];
 }
 
+/** A draft keeps a closing date that went by: another one is only needed to publish it. */
+export const hasClosed = ({ closesAt }: Pick<AssessmentForm, 'closesAt'>, now = new Date()) =>
+  closesAt !== null && Date.parse(closesAt) <= now.getTime();
+
 /** `sections` is null when editing: neither they nor the number of questions change there. */
 export function checkForm(form: AssessmentForm, sections: FormSection[] | null, now = new Date(), isPublished = false): FormErrors {
   const errors: FormErrors = {};
@@ -122,11 +126,9 @@ export function checkForm(form: AssessmentForm, sections: FormSection[] | null, 
   if (form.timePerQuestionSec && !isBetween(form.timePerQuestionSec, 5, 3600)) {
     errors.timePerQuestionSec = 'El tiempo por pregunta debe estar entre 5 y 3600 segundos.';
   }
-  if (form.closesAt) {
-    if (form.opensAt && Date.parse(form.closesAt) <= Date.parse(form.opensAt)) {
-      errors.closesAt = 'El cierre debe ser posterior a la apertura.';
-    } else if (Date.parse(form.closesAt) <= now.getTime()) errors.closesAt = 'La fecha de cierre ya pasó: elige una posterior.';
-  }
+  if (form.closesAt && form.opensAt && Date.parse(form.closesAt) <= Date.parse(form.opensAt)) {
+    errors.closesAt = 'El cierre debe ser posterior a la apertura.';
+  } else if (isPublished && hasClosed(form, now)) errors.closesAt = 'La fecha de cierre ya pasó: elige una posterior.';
   return errors;
 }
 

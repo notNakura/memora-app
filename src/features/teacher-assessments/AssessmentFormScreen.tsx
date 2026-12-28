@@ -10,7 +10,7 @@ import { OptionRow } from '../../components/OptionRow';
 import { typography } from '../../theme';
 import { SectionTitle, TeacherFrame } from '../teacher/parts';
 import { DateTimeField } from './DateTimeField';
-import { type AssessmentForm, decksOf, type FormSection, MAX_TITLE } from './form';
+import { type AssessmentForm, decksOf, type FormSection, hasClosed, MAX_TITLE } from './form';
 import type { useAssessmentForm } from './useAssessmentForm';
 
 const EFFECTS = [
@@ -139,7 +139,11 @@ export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, l
           />
         </Half>
       </View>
-      {form.closesAt ? null : <Text style={typography.secondary}>Para publicarla hará falta la fecha de cierre.</Text>}
+      {state.isPublished || (form.closesAt && !hasClosed(form)) ? null : (
+        <Text style={typography.secondary}>
+          {form.closesAt ? 'La fecha de cierre ya pasó: para publicarla hará falta una posterior.' : 'Para publicarla hará falta la fecha de cierre.'}
+        </Text>
+      )}
       {effects.length > 0 ? <SectionTitle>Qué pasa con los resultados</SectionTitle> : null}
       <View style={styles.effects}>
         {effects.map(({ field, ...texts }) => (
