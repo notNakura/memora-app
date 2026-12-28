@@ -18,7 +18,7 @@ import { teacherInstitutionFor } from '../teacher/teacherClient';
 import { AssessmentFormScreen } from './AssessmentFormScreen';
 import { ArchivedScreen } from './ArchivedScreen';
 import { AssessmentsScreen } from './AssessmentsScreen';
-import { type AssessmentsClient, bindAssessments } from './client';
+import { type AssessmentsClient, bindAssessments, isUncertain } from './client';
 import { type AssessmentForm, changesOf, formOf, type FormSection, inputOf, isDraftOf, lockedFields, newForm, readSections } from './form';
 import { ReviewScreen } from './ReviewScreen';
 import { adjustedText } from './texts';
@@ -116,15 +116,24 @@ function NewAssessmentScreen({ scope, wanted }: { scope: Scope; wanted: number |
 }
 
 /**
- * The server cannot tell a repeated creation, so a retry first looks for the draft that a lost answer may have left. Only
- * one newer than all that were there before the first try can be it: nothing is sent until those are known.
+ * The server cannot tell a repeated creation, so after a lost answer the retry first looks for the draft it may have left.
+ * Only one newer than all that were there before that try can be it: nothing is sent until those are known. When the
+ * server said no there is nothing to look for.
  */
 function useCreate(client: AssessmentsClient) {
+  /** The newest one before the first try whose answer was lost. */
   const newestBefore = useRef<number | null>(null);
   return async (input: NewAssessment): Promise<AssessmentSummary> => {
     const all = await client.list();
-    const newest = (newestBefore.current ??= Math.max(0, ...all.map((a) => a.assessmentId)));
-    return all.find((a) => a.assessmentId > newest && isDraftOf(a, input)) ?? client.create(input);
+    const lost = newestBefore.current;
+    const left = lost === null ? undefined : all.find((a) => a.assessmentId > lost && isDraftOf(a, input));
+    if (left) return left;
+    try {
+      return await client.create(input);
+    } catch (err) {
+      if (isUncertain(err)) newestBefore.current ??= Math.max(0, ...all.map((a) => a.assessmentId));
+      throw err;
+    }
   };
 }
 
@@ -228,7 +237,7 @@ function ReviewForm({ client, id, notice, assessment, onChange, outdated, onRefr
   const router = useRouter();
   const open = useOpenOnce();
   const goBack = useGoBack();
-  const review = useReview({ client, assessment, onChange, notice });
+  const review = useReview({ client, assessment, onChange, onRefresh, notice });
   const { asking, stay, leave } = useLeaveGuard(review.dirty);
   const keepDraft = async () => {
     if (await review.flush()) leave(() => router.dismissTo(keptDraftHref()));
@@ -240,7 +249,7 @@ function ReviewForm({ client, id, notice, assessment, onChange, outdated, onRefr
         review={review}
         outdated={outdated}
         onRefresh={onRefresh}
-        loadCards={() => client.availableCards(id)}
+        loadCards={review.loadCards}
         onBack={goBack}
         onSettings={() => open(editHref(id))}
         onKeepDraft={() => void keepDraft()}

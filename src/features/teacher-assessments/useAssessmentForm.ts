@@ -82,5 +82,5 @@ export function useAssessmentForm(
     }
   };
 
-  return { form, errors, message, busy, dirty: form !== saved, change, setSection, setDeck, fitCount: () => void fit(form), submit };
+  return { form, errors, message, busy, isPublished, dirty: form !== saved, change, setSection, setDeck, fitCount: () => void fit(form), submit };
 }

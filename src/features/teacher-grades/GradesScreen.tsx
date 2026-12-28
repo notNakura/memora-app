@@ -122,7 +122,8 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
       {isStacked ? null : <View style={styles.column}>{buttons}</View>}
       <CloseSheet
         visible={asking === 'close'}
-        assessment={assessment}
+        // The same count as above: with those who presented it and left the section.
+        counts={summary}
         problem={problem}
         busy={busy !== null}
         onClose={() => ask(null)}
