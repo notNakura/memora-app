@@ -146,8 +146,9 @@ const styles = StyleSheet.create({
   personTexts: { flex: 1, gap: 2 },
   name: { fontFamily: fonts.display, fontSize: 26, color: colors.textOnDark },
   subtitle: { fontFamily: fonts.body, fontSize: 14, color: colors.textSecondaryOnDark },
-  syncFace: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 18 },
-  syncTexts: { flex: 1 },
+  // With a large letter the button goes under the text.
+  syncFace: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 18 },
+  syncTexts: { flex: 1, minWidth: 140 },
   syncTitle: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   syncDetail: { fontFamily: fonts.body, fontSize: 13, color: colors.textOnLight },
   block: { gap: 10 },
