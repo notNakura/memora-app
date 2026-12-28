@@ -39,8 +39,10 @@ export function SelectField<V extends string>({ label, value, options, onChange,
       <FieldError message={error} />
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Cerrar" style={styles.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => undefined}>
+        <View style={styles.backdrop}>
+          {/* Next to the options, not around them: VoiceOver does not reach what is inside another accessible element. */}
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+          <View style={styles.sheet}>
             <Text accessibilityRole="header" style={typography.heading}>
               {label}
             </Text>
@@ -57,8 +59,8 @@ export function SelectField<V extends string>({ label, value, options, onChange,
                 />
               ))}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );

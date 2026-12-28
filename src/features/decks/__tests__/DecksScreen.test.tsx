@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Loaded } from '../../teacher/parts';
-import type { DeckLists, DeckRole, DeckSummary } from '../deckList';
+import type { DeckRole, DeckSummary } from '../deckList';
+import type { MyDecks } from '../useDeckLists';
 import { DecksScreen } from '../DecksScreen';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -20,13 +21,13 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
   lockedUnits: [],
   ...over,
 });
-const ready = (lists: Partial<DeckLists>): Loaded<DeckLists> => ({ status: 'ready', data: { assigned: [], mine: [], ...lists } });
+const ready = (lists: Partial<MyDecks>): Loaded<MyDecks> => ({ status: 'ready', data: { assigned: [], mine: [], drafts: [], ...lists } });
 
-async function show(role: DeckRole, state: Loaded<DeckLists>) {
-  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn(), onNewDeck: jest.fn() };
+async function show(role: DeckRole, state: Loaded<MyDecks>) {
+  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn(), onNewDeck: jest.fn(), onOpenDraft: jest.fn(), onDeleteDraft: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} loadCatalog={jest.fn()} onOpenDeck={handlers.onOpenDeck} onNewDeck={handlers.onNewDeck} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
+      <DecksScreen role={role} state={state} loadCatalog={jest.fn()} {...handlers} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
     </SafeAreaProvider>,
   );
   return handlers;
@@ -88,6 +89,44 @@ describe('Mazos (17)', () => {
     expect(screen.queryByRole('button', { name: 'Unirme a una sección con código' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /^Resumen propio\./ }));
     expect(onOpenDeck).toHaveBeenCalledWith(1);
+  });
+
+  it('Míos shows first the decks not published yet, with their state and what can be done', async () => {
+    const draft = { subjectName: null, cardCount: 2, reason: null };
+    const { onOpenDraft, onDeleteDraft } = await show('student', ready({
+      drafts: [
+        { ...draft, draftId: 'a', name: '', status: 'draft' },
+        { ...draft, draftId: 'b', name: 'Redes', status: 'queued' },
+        { ...draft, draftId: 'c', name: 'Costos', status: 'sent' },
+        { ...draft, draftId: 'd', name: 'Álgebra', status: 'rejected', reason: 'La materia ya no existe.' },
+      ],
+    }));
+    expect(screen.queryByText('Redes')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    expect(screen.getByText('Borrador. Se publicará solo cuando haya conexión.')).toBeTruthy();
+    expect(screen.getByText('No se publicó. La materia ya no existe.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continuar Costos' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuar Mazo sin nombre' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Corregir Álgebra' }));
+    expect(onOpenDraft.mock.calls).toEqual([['a'], ['d']]);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Eliminar el borrador Redes' }));
+    expect(onDeleteDraft).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Eliminar borrador' }));
+    expect(onDeleteDraft).toHaveBeenCalledWith('b');
+  });
+
+  it('the notice of a deck waiting to be published goes away once it is published', async () => {
+    const saved = { saved: 'queued', notice: 'Se publicará solo.', at: '1' } as const;
+    const screenWith = (lists: Partial<MyDecks>) => (
+      <SafeAreaProvider initialMetrics={metrics}>
+        <DecksScreen role="student" state={ready(lists)} saved={saved} loadCatalog={jest.fn()} onRetry={jest.fn()} onOpenDeck={jest.fn()} onNewDeck={jest.fn()} onOpenDraft={jest.fn()} onDeleteDraft={jest.fn()} />
+      </SafeAreaProvider>
+    );
+    const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, cardCount: 1, reason: null, status: 'queued' }] }));
+    expect(screen.getByText('Se publicará solo.')).toBeTruthy();
+    await view.rerender(screenWith({ mine: [deck({ name: 'Redes' })] }));
+    expect(screen.queryByText('Se publicará solo.')).toBeNull();
   });
 
   it('each empty tab explains itself, for the teacher too', async () => {

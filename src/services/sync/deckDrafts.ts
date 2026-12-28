@@ -48,7 +48,10 @@ const holds = new Map<string, Hold>();
 const skipped = new Set<string>();
 
 /** `publishing`: the screen waits for the sync and shows the result itself. */
-export const holdDraft = (draftId: string, hold: Hold) => void holds.set(draftId, hold);
+export function holdDraft(draftId: string, hold: Hold) {
+  holds.set(draftId, hold);
+  skipped.delete(draftId);
+}
 /** Returns whether a sync skipped it meanwhile. */
 export function releaseDraft(draftId: string): boolean {
   holds.delete(draftId);

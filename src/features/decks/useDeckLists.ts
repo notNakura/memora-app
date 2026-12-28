@@ -3,10 +3,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isSyncing, lastSyncOutcome, onSyncFinished, requestSync } from '../../services/sync';
+import { type DraftSummary, isSyncing, lastSyncOutcome, listDrafts, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { Loaded } from '../teacher/parts';
 import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } from './deckList';
+
+export type MyDecks = DeckLists & { drafts: DraftSummary[] };
 
 /** A connection that never answers must not keep the screen loading. */
 export const MAX_WAIT_MS = 20_000;
@@ -16,12 +18,12 @@ const NOT_READ = 'No pudimos leer tus mazos. Intenta de nuevo.';
 
 export function useDeckLists(userId: number, institutionId: number, role: DeckRole) {
   const db: SyncDatabase = useSQLiteContext();
-  const [state, setState] = useState<Loaded<DeckLists>>({ status: 'loading' });
+  const [state, setState] = useState<Loaded<MyDecks>>({ status: 'loading' });
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
     const id = ++latest.current;
-    const show = (next: Loaded<DeckLists>) => {
+    const show = (next: Loaded<MyDecks>) => {
       if (id === latest.current) setState(next);
     };
     try {
@@ -32,7 +34,8 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
         const serverFailed = lastSyncOutcome(db)?.offline === false;
         return show({ status: 'error', message: serverFailed ? SERVER_FAILED : NOT_DOWNLOADED });
       }
-      show({ status: 'ready', data: await readDeckLists(db, { userId, institutionId, role }) });
+      const lists = await readDeckLists(db, { userId, institutionId, role });
+      show({ status: 'ready', data: { ...lists, drafts: await listDrafts(db, { userId, institutionId }) } });
     } catch {
       show({ status: 'error', message: NOT_READ });
     }
@@ -58,5 +61,5 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
     return () => clearTimeout(timer);
   }, [loading]);
 
-  return { state, retry };
+  return { state, retry, reload };
 }
