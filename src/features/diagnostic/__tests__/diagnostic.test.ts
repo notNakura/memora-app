@@ -153,6 +153,18 @@ describe('when the server refuses it', () => {
     expect((await getDailyQueue(node.db, { studentId: 3, now: later(60) })).cards.some((c) => c.cardId === 501)).toBe(true);
   });
 
+  it('also when another account synced on this phone before it was sent', async () => {
+    await answerAll([true, true, true]);
+    const pull: SyncApi['pull'] = async () => ({ cursor: '2026-12-20T15:30:00', tables: { assessment: [], question: [], deck: [], card: [] } });
+    await syncNow({ db: node.db, api: { push: jest.fn(), pull }, call: (fn) => fn('token'), userId: 4, device: 'Web – Memora' });
+    expect(states()).toHaveLength(3);
+    await sync({ assessment: [], question: [] });
+    expect(states()).toEqual([]);
+    // Nothing waits any more: the next download takes the questions away.
+    await sync({ question: [] });
+    expect(node.all('SELECT question_id FROM question')).toEqual([]);
+  });
+
   it('keeps what another phone presented, with its cards, and a review made here since', async () => {
     await answerAll([true, true, false]);
     await recordReview(node.db, { studentId: 3, cardId: 502, now: later(90), rating: 3, responseTimeMs: 5000 });

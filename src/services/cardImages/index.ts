@@ -1,19 +1,17 @@
 // Card images on the phone (docs/07_sincronizacion.md, "Imágenes de las tarjetas"): they are downloaded after each sync,
 // apart from it, so a slow or failed image never holds back nor fails the sync.
 import { ApiError } from '../api/client';
-import { withDeadline } from '../api/decks';
 import { imagesApi } from '../api/images';
 import type { SyncDatabase } from '../sync/database';
 import { deleteOtherAccounts, imageUri, keepImages, saveImage } from './files';
 import { tidyPhotos } from './photos';
+import { shareTransfers } from './transfers';
 
 export { imageUri };
 
 /** An API call in the session of that person; it fails in any other. */
 export type AccountCall = <T>(fn: (accessToken: string) => Promise<T>, userId: number) => Promise<T>;
 
-/** For one image of up to 1 MB with a slow connection. */
-const IMAGE_WAIT_MS = 60_000;
 const AT_ONCE = 2;
 
 const listeners = new Set<() => void>();
@@ -34,20 +32,19 @@ export function holdImage(imageId: string): () => void {
   };
 }
 
-const running = new Map<string, Promise<string>>();
+/** The last account that signed in: an image of another one that arrives late is not kept. */
+let account: number | null = null;
+const share = shareTransfers<string>();
 /** Resolves to the address of the image on the phone. Asking twice for the same one downloads it once. */
-export function fetchImage(call: AccountCall, userId: number, imageId: string): Promise<string> {
-  const key = `${userId}/${imageId}`;
-  const current = running.get(key);
-  if (current) return current;
-  const download = withDeadline(call((token) => imagesApi.download(token, imageId), userId), IMAGE_WAIT_MS)
-    .then((file) => saveImage(userId, imageId, file))
-    .finally(() => running.delete(key));
-  running.set(key, download);
-  // The other cards that wait for it. Whoever asked hears about the failure.
-  download.then(() => [...listeners].forEach((listener) => listener()), () => undefined);
-  return download;
-}
+export const fetchImage = (call: AccountCall, userId: number, imageId: string): Promise<string> =>
+  share(`${userId}/${imageId}`, async () => {
+    const file = await call((token) => imagesApi.download(token, imageId), userId);
+    if (account !== null && account !== userId) throw new ApiError(401, 'SESSION_CHANGED', 'Another account signed in');
+    const uri = await saveImage(userId, imageId, file);
+    // The cards that wait for it, also when whoever asked no longer does.
+    [...listeners].forEach((listener) => listener());
+    return uri;
+  });
 
 /** Quietly: a file that cannot be deleted now is tried again the next time. */
 function tidy(work: () => void) {
@@ -59,7 +56,10 @@ function tidy(work: () => void) {
 }
 
 /** When an account signs in. */
-export const forgetOtherAccounts = (userId: number) => tidy(() => deleteOtherAccounts(userId));
+export function forgetOtherAccounts(userId: number) {
+  account = userId;
+  tidy(() => deleteOtherAccounts(userId));
+}
 
 /**
  * Deletes the images and photos no card uses and downloads the missing ones. Call it after a pull of `userId`, when the cards of the

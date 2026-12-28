@@ -116,13 +116,13 @@ async function upsert(db: SyncDatabase, table: string, row: SyncRow) {
 }
 
 /** Deletes local rows of a snapshot table that the server no longer sends, unless it has not heard of them yet. */
-async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], stillPending: ReadonlySet<string>) {
+async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], stillPending: ReadonlySet<string>, alsoKeep?: ReadonlySet<string>) {
   const keys = PRIMARY_KEYS[table];
   const keep = new Set(rows.map((r) => recordIdOf(table, r)));
   const local = await db.getAllAsync<SyncRow>(`SELECT ${keys.join(', ')} FROM ${table}`, []);
   for (const row of local) {
     const id = recordIdOf(table, row);
-    if (keep.has(id) || stillPending.has(`${table}|${id}`)) continue;
+    if (keep.has(id) || alsoKeep?.has(id) || stillPending.has(`${table}|${id}`)) continue;
     await db.runAsync(
       `DELETE FROM ${table} WHERE ${keys.map((k) => `${k} = ?`).join(' AND ')}`,
       keys.map((k) => toBindValue(row[k])),
@@ -238,6 +238,14 @@ export async function applyPull(
         WHERE type = 'diagnostic' AND EXISTS (SELECT 1 FROM attempt t WHERE t.assessment_id = a.assessment_id)`, [],
     );
     for (const { id } of presented) stillPending.add(`assessment|${id}`);
+    // Nor what a diagnostic waiting to be sent asked, also when it is of another account: if the server refuses it, these say
+    // which cards are new again (settleRefusedDiagnostics).
+    const unsentQuestions = await db.getAllAsync<{ id: number }>(
+      `SELECT q.question_id AS id FROM question q JOIN assessment a ON a.assessment_id = q.assessment_id AND a.type = 'diagnostic'
+        WHERE EXISTS (SELECT 1 FROM attempt t JOIN pending_change p ON p.table_name IN ('attempt', 'answer')
+          AND substr(p.record_id, 1, length(t.attempt_id)) = t.attempt_id WHERE t.assessment_id = a.assessment_id)`, [],
+    );
+    const unsent = new Set(unsentQuestions.map(({ id }) => String(id)));
     let received = 0;
     for (const [table, rows] of Object.entries(tables)) {
       if (!PRIMARY_KEYS[table] || (NEVER_ON_PHONE as readonly string[]).includes(table)) continue;
@@ -254,7 +262,7 @@ export async function applyPull(
         if (replaced) result.push(replaced);
         await upsert(db, table, row);
       }
-      if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending);
+      if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending, table === 'question' ? unsent : undefined);
     }
     return { received, notices: result, voidedAttempts };
   });

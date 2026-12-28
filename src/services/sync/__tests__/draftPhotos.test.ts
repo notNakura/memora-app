@@ -61,6 +61,27 @@ it('sends each photo once, before the deck, which names it by its image', async 
   expect(imageUri(3, 'image-1')).not.toBeNull();
 });
 
+it('a photo that takes more than a minute is not sent again while it is still going up', async () => {
+  await save([card(photo)]);
+  jest.useFakeTimers();
+  try {
+    let finish: (sent: { image: { imageId: string } }) => void;
+    upload.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const first = sync();
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(await first).toMatchObject({ offline: true, retry: true });
+    const next = sync();
+    await jest.advanceTimersByTimeAsync(5_000);
+    finish!({ image: { imageId: 'slow' } });
+    await jest.advanceTimersByTimeAsync(0);
+    expect((await next).result).toBe('success');
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(sentCards()[0].map((c: DraftCard) => c.imageId)).toEqual(['slow']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('without a connection it waits, can still be opened, and does not send twice what did arrive', async () => {
   const other = await take();
   await save([card(photo), card(other)]);

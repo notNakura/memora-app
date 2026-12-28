@@ -64,6 +64,8 @@
   se pide aparte, con `GET /images/:imageId`, y se guarda en una carpeta de la cuenta dentro de los documentos de la aplicación.
 - **No frenan la sincronización:** las que faltan se bajan cuando ya terminó, de dos en dos y con un minuto de espera para cada
   una. Si una falla, las demás esperan a la próxima sincronización; si solo es que la imagen ya no existe, se sigue con la otra.
+  Una que tarda más de un minuto no se corta: se guarda cuando llega, y hasta los tres minutos volver a pedirla espera a la misma.
+  Con las fotos que se suben pasa igual.
 - **Si falta al repasar,** la tarjeta lo dice y ofrece «Reintentar» y «Dejarla para después», que pasa a la siguiente sin
   calificarla. El tiempo de respuesta cuenta desde que la imagen se ve.
 - **Limpieza:** después de cada sincronización se borran las que ya no usa ninguna tarjeta activa del teléfono, menos la que está
