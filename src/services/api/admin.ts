@@ -2,6 +2,7 @@
 // screens 34, 36 and 37. The institution goes in the path, so the shared request helper is enough; only
 // the roster CSV goes as text/csv (it can be larger than the server's JSON limit).
 import { postCsv, request, type MembershipRole } from './client';
+import type { Pictured } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type MemberStatus = 'invited' | 'pending' | 'active' | 'rejected' | 'removed';
@@ -90,7 +91,8 @@ export type ReportedDeck = {
   reportCount: number;
   isHidden: boolean;
 };
-export type ReportedCard = { cardId: number; deckId: number; deckName: string; front: string; reportCount: number; isHidden: boolean };
+/** An image card brings its image while the administrator can see it: until the report is settled. */
+export type ReportedCard = Pictured & { cardId: number; deckId: number; deckName: string; front: string; reportCount: number; isHidden: boolean };
 
 export type AuditEntry = {
   auditId: string;

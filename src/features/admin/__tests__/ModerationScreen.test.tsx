@@ -4,6 +4,9 @@ import type { AuditEntry } from '../../../services/api/admin';
 import { auditDescription, whenText } from '../adminText';
 import { ModerationScreen } from '../ModerationScreen';
 
+const mockCall = jest.fn();
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 1 }, withAccess: mockCall }) }));
+jest.mock('expo-file-system', () => jest.requireActual('../../../services/cardImages/__fixtures__/phoneFiles'));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -65,6 +68,28 @@ async function renderScreen(service = makeService()) {
   await screen.findByText('ocultó el mazo Física I – fórmulas');
   return service;
 }
+
+it('shows the image of a reported card only when asked, and nothing without it', async () => {
+  mockCall.mockResolvedValue({ bytes: new Uint8Array([1]), type: 'image/png' });
+  const card = { deckId: 5, deckName: 'Célula', reportCount: 1, isHidden: false };
+  const zones = [{ x: 0, y: 0, width: 0.5, height: 0.5, text: 'Núcleo' }];
+  const service = makeService();
+  service.reported.mockResolvedValue({
+    decks: (await makeService().reported()).decks,
+    cards: [
+      { ...card, cardId: 71, front: 'Partes', imageId: 'img', zones },
+      { ...card, cardId: 72, front: 'Sin imagen', imageId: null, zones: [] },
+    ],
+  } as never);
+  await renderScreen(service);
+  expect(screen.getAllByRole('button', { name: /^Ver la imagen/ })).toHaveLength(1);
+  expect(mockCall).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ver la imagen de Partes' }));
+  expect(await screen.findByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeTruthy();
+  expect(screen.getByLabelText('Zona 1: Núcleo')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ocultar la imagen de Partes' }));
+  expect(screen.queryByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeNull();
+});
 
 describe('ModerationScreen (pantalla 37, CU-29, CU-32, RF-49, RF-54)', () => {
   it('shows the texts of design 37', async () => {

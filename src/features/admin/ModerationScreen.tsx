@@ -8,6 +8,8 @@ import { Card3D } from '../../components/Card3D';
 import { OptionRow } from '../../components/OptionRow';
 import type { AuditEntry, ReportedCard, ReportedDeck } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
+import { CardImage, ZoneList } from '../cardImages/CardImage';
+import { type CardPicture, pictureOf } from '../cardImages/zones';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { AUDIT_ACTIONS, auditDescription, auditDetail } from './adminText';
@@ -102,21 +104,23 @@ export function ModerationScreen({ institutionName, service, now = () => new Dat
         </Card3D>
       ))}
       {cards.map((c) => (
-        <AdminRow
-          key={c.cardId}
-          title={c.front}
-          line={
-            c.isHidden
-              ? `Tarjeta oculta de ${c.deckName}`
-              : `Tarjeta de ${c.deckName} · reportada ${times(c.reportCount)} · contenido inapropiado`
-          }
-        >
-          <PillButton
-            label={c.isHidden ? 'Restaurar tarjeta' : 'Ocultar tarjeta'}
-            disabled={busy}
-            onPress={() => void act(() => service.cardAction(c.cardId, c.isHidden ? 'restore' : 'hide'))}
-          />
-        </AdminRow>
+        <View key={c.cardId} style={styles.list}>
+          <AdminRow
+            title={c.front}
+            line={
+              c.isHidden
+                ? `Tarjeta oculta de ${c.deckName}`
+                : `Tarjeta de ${c.deckName} · reportada ${times(c.reportCount)} · contenido inapropiado`
+            }
+          >
+            <PillButton
+              label={c.isHidden ? 'Restaurar tarjeta' : 'Ocultar tarjeta'}
+              disabled={busy}
+              onPress={() => void act(() => service.cardAction(c.cardId, c.isHidden ? 'restore' : 'hide'))}
+            />
+          </AdminRow>
+          <ReportedImage picture={pictureOf(c)} front={c.front} />
+        </View>
       ))}
 
       <SectionHeader title="Bitácora" action="Filtrar" onAction={() => setFilterOpen((v) => !v)} />
@@ -143,7 +147,26 @@ export function ModerationScreen({ institutionName, service, now = () => new Dat
   );
 }
 
+/** Shown only when asked: it uses mobile data, and it was reported as inappropriate. */
+function ReportedImage({ picture, front }: { picture: CardPicture | null; front: string }) {
+  const [isShown, setShown] = useState(false);
+  if (!picture) return null;
+  const label = isShown ? 'Ocultar la imagen' : 'Ver la imagen';
+  return (
+    <>
+      <PillButton label={label} accessibilityLabel={`${label} de ${front}`} onPress={() => setShown((shown) => !shown)} />
+      {isShown ? (
+        <Card3D tone="white" contentStyle={styles.picture}>
+          <CardImage picture={picture} revealed />
+          <ZoneList zones={picture.zones} />
+        </Card3D>
+      ) : null}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
+  picture: { gap: 12, padding: 16 },
   list: { gap: 10 },
   deck: { gap: 6 },
   reported: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.warningOnLight },

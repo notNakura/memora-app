@@ -38,11 +38,13 @@ export function PracticeEnd({ ratings, withoutImage, onAgain, onExit }: Props) {
   }
   const failed = ratings.filter((rating) => rating === 1).length;
   const recalled = total - failed;
+  const left =
+    withoutImage === 0 ? '' : withoutImage === 1 ? ' Una tarjeta quedó sin practicar porque falta su imagen.' : ` ${withoutImage} tarjetas quedaron sin practicar porque faltan sus imágenes.`;
   return (
     <SessionEnd
       finished
       title="¡Práctica terminada!"
-      text="Tus próximos repasos siguen igual."
+      text={`Tus próximos repasos siguen igual.${left}`}
       stats={[
         { value: total, label: total === 1 ? 'practicada' : 'practicadas' },
         { value: recalled, label: recalled === 1 ? 'recordada' : 'recordadas' },
