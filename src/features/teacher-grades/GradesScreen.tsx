@@ -62,7 +62,7 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
       <FlatList
         data={students}
         keyExtractor={(s) => String(s.studentId)}
-        renderItem={({ item, index }) => <StudentRow student={item} isStacked={isStacked} isLast={index === students.length - 1} />}
+        renderItem={({ item, index }) => <StudentRow student={item} isStacked={isStacked} isFirst={index === 0} isLast={index === students.length - 1} />}
         style={styles.list}
         contentContainerStyle={[styles.column, styles.content]}
         ListHeaderComponent={
@@ -127,8 +127,10 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
 
 function Fact({ tone, value, label, spoken }: { tone: 'white' | 'mint' | 'dark'; value: string; label: string; spoken?: string }) {
   const color = tone === 'dark' ? colors.textOnDark : colors.textOnLight;
+  // A card that does not fit goes to the next line, instead of breaking its words.
+  const flexBasis = 100 * Math.max(1, useWindowDimensions().fontScale);
   return (
-    <View accessible accessibilityLabel={spoken ?? `${label}: ${value}`} style={styles.fact}>
+    <View accessible accessibilityLabel={spoken ?? `${label}: ${value}`} style={[styles.fact, { flexBasis }]}>
       <Card3D tone={tone} style={styles.factCard} contentStyle={styles.factBody}>
         <Text style={[styles.factValue, { color }]}>{value}</Text>
         <Text style={[styles.factLabel, { color }]}>{label}</Text>
@@ -139,13 +141,15 @@ function Fact({ tone, value, label, spoken }: { tone: 'white' | 'mint' | 'dark';
 
 const MARK_COLORS: Record<Mark['tone'], string> = { plan: colors.amber, granted: colors.mint, plain: colors.textSecondaryOnDark };
 
-function StudentRow({ student, isStacked, isLast }: { student: StudentGrade; isStacked: boolean; isLast: boolean }) {
+type RowProps = { student: StudentGrade; isStacked: boolean; isFirst: boolean; isLast: boolean };
+
+function StudentRow({ student, isStacked, isFirst, isLast }: RowProps) {
   const counting = countingOf(student);
   const mastery = counting ? `${decimal(counting.masteryPct)}\u00a0%` : '—';
   const attempt = counting ? String(counting.attemptNumber) : '—';
   const grade = counting ? decimal(counting.grade) : '—';
   return (
-    <View accessible accessibilityLabel={studentLabel(student)} style={[styles.row, isStacked && styles.stacked, isLast && styles.lastRow]}>
+    <View accessible accessibilityLabel={studentLabel(student)} style={[styles.row, isStacked && styles.stacked, isStacked && isFirst && styles.firstStacked, isLast && styles.lastRow]}>
       <View style={!isStacked && styles.name}>
         <Text style={typography.body}>{student.name}</Text>
         {marksOf(student).map(({ tone, text }) => (
@@ -176,22 +180,23 @@ const styles = StyleSheet.create({
   content: { paddingTop: 20, paddingBottom: 20, gap: 2 },
   header: { gap: 14 },
   about: { gap: 2 },
-  // A card that does not fit goes to the next line with a large letter.
   summary: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  fact: { flexGrow: 1, flexBasis: 100 },
+  fact: { flexGrow: 1 },
   factCard: { flexGrow: 1 },
   factBody: { padding: 12, gap: 2 },
   factValue: { fontFamily: fonts.display, fontSize: 24 },
   factLabel: { fontFamily: fonts.body, fontSize: 13, lineHeight: 17 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.surface },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  // Without the row of titles above it.
+  firstStacked: { marginTop: 12, borderTopLeftRadius: radius.field, borderTopRightRadius: radius.field },
   lastRow: { borderBottomLeftRadius: radius.field, borderBottomRightRadius: radius.field },
   tableHead: { backgroundColor: colors.surfaceEdge, borderTopLeftRadius: radius.field, borderTopRightRadius: radius.field, minHeight: 36 },
   headText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.textOnDark },
   name: { flex: 1 },
-  mastery: { width: 66 },
-  attempt: { width: 48 },
-  grade: { width: 46 },
+  mastery: { width: 68 },
+  attempt: { width: 50 },
+  grade: { width: 44 },
   footer: { paddingVertical: 12, gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   action: { flexGrow: 1, flexBasis: 140 },
