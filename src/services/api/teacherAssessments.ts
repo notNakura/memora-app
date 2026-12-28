@@ -61,6 +61,15 @@ export type GradedAttempt = {
   /** It arrived after the closing date and counts, because it started before (RNF-11). */
   isLateSync: boolean;
 };
+/** Started and not ended, as far as the server knows: its phone may have more to send. */
+export type UnfinishedAttempt = {
+  attemptId: string;
+  attemptNumber: number;
+  startedAt: string;
+  /** Null without a time limit. A pause still going on is not counted. */
+  timeEndsAt: string | null;
+  isTimeUp: boolean;
+};
 export type StudentGrade = {
   studentId: number;
   name: string;
@@ -68,6 +77,8 @@ export type StudentGrade = {
   isEnrolled: boolean;
   /** The finished ones, in order. */
   attempts: GradedAttempt[];
+  /** Never counts for the grade. */
+  unfinishedAttempt: UnfinishedAttempt | null;
   /** The attempt number that counts; null when they have not presented it. */
   countingAttempt: number | null;
   reachedMinimum: boolean;
@@ -137,4 +148,7 @@ export const teacherAssessmentsApi = {
   /** Extra time or a closing date of their own (RF-42). Repeating it leaves the same. */
   grant: (token: string, institutionId: number, assessmentId: number, studentId: number, body: ExceptionInput) =>
     request<{ exception: AssessmentException }>(`${one(institutionId, assessmentId)}/exceptions/${studentId}`, { method: 'PUT', body, token }),
+  /** Only one that has not ended: 409 ATTEMPT_FINISHED, or 404 ATTEMPT_NOT_FOUND when it was already voided. */
+  voidAttempt: (token: string, institutionId: number, assessmentId: number, attemptId: string) =>
+    request<void>(`${one(institutionId, assessmentId)}/attempts/${attemptId}`, { method: 'DELETE', token }),
 };

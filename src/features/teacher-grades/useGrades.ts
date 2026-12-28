@@ -5,17 +5,19 @@ import type { AssessmentSummary, Grades } from '../../services/api/teacherAssess
 import { requestSync } from '../../services/sync';
 import type { AssessmentsClient } from '../teacher-assessments/client';
 import { errorReason } from '../teacher/texts';
+import { isClosedFor } from './grant';
 import { csvName, saveCsv, shareCsv } from './saveCsv';
+import type { Unfinished } from './UnfinishedSheet';
 
 type Message = { tone: 'info' | 'error'; text: string };
-export type Work = 'export' | 'share' | 'close' | 'reopen';
+export type Work = 'export' | 'share' | 'close' | 'reopen' | 'void';
 
 export const EXPORTED = 'Exportaste las notas. El archivo tiene cédulas y nombres: guárdalo en un lugar privado.';
 export const NOT_SAVED = 'No pudimos guardar el archivo. Elige otra carpeta e intenta de nuevo.';
 export const NOT_SHARED = 'No pudimos abrir las opciones para compartir. Intenta de nuevo o guarda el archivo en una carpeta.';
 
 type Options = {
-  client: Pick<AssessmentsClient, 'grades' | 'gradesCsv' | 'close' | 'reopen'>;
+  client: Pick<AssessmentsClient, 'grades' | 'gradesCsv' | 'close' | 'reopen' | 'voidAttempt'>;
   grades: Grades;
   onChange: (grades: Grades) => void;
   /** Loads them again without losing what is shown. */
@@ -70,6 +72,25 @@ export function useGrades({ client, grades, onChange, onRefresh }: Options) {
     void requestSync();
   };
 
+  /** Voids it, or finds that it had already ended or been voided: then it only tells so, with the grades of now. */
+  const voidAttempt = async ({ student, attempt: { attemptId } }: Unfinished): Promise<string> => {
+    let found: string | null = null;
+    try {
+      await client.voidAttempt(id, attemptId);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null;
+      if (code === 'ATTEMPT_FINISHED') found = `${student.name} ya había terminado ese intento: no se anuló.`;
+      else if (code === 'ATTEMPT_NOT_FOUND') found = `El intento de ${student.name} ya estaba anulado.`;
+      else throw err;
+    }
+    const students = grades.students.map((s) => (s.unfinishedAttempt?.attemptId === attemptId ? { ...s, unfinishedAttempt: null } : s));
+    onChange({ ...grades, students });
+    onRefresh();
+    if (found) return found;
+    const next = isClosedFor(grades.assessment, student) ? 'Para que la presente otra vez, dale otra fecha de cierre.' : 'Ya puede empezar otro.';
+    return `Anulaste el intento de ${student.name}.${student.isEnrolled ? ` ${next}` : ''}`;
+  };
+
   /** Gets the file and hands it over to `leave`; null when the person is no longer here to answer the phone's questions. */
   const withCsv = async <T>(leave: (name: string, csv: string) => Promise<T>, problem: string): Promise<T | null> => {
     const csv = await client.gradesCsv(id);
@@ -102,6 +123,7 @@ export function useGrades({ client, grades, onChange, onRefresh }: Options) {
         await change(() => client.reopen(id, closesAt), isDone);
         return 'Reabriste la evaluación.';
       }),
+    voidAttempt: (target: Unfinished) => run('void', () => voidAttempt(target)),
   };
 }
 export type GradesActions = ReturnType<typeof useGrades>;

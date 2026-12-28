@@ -1,5 +1,5 @@
 // Texts of Notas de la evaluación (32).
-import type { AssessmentSummary, GradedAttempt, StudentGrade } from '../../services/api/teacherAssessments';
+import type { AssessmentSummary, GradedAttempt, StudentGrade, UnfinishedAttempt } from '../../services/api/teacherAssessments';
 import { datesText, fromServer, momentText, STATUS } from '../teacher-assessments/texts';
 
 /** 16.67 -> '16,67'. */
@@ -13,6 +13,13 @@ export const statusText = (a: AssessmentSummary) => (a.phase === 'closed' ? date
 export const countingOf = ({ attempts, countingAttempt }: StudentGrade): GradedAttempt | null =>
   attempts.find((a) => a.attemptNumber === countingAttempt) ?? null;
 
+/** 'Intento 1 sin terminar · empezó el 14 nov, 8:00 · se le acabó el tiempo el 14 nov, 8:20' */
+export function unfinishedText({ attemptNumber, startedAt, timeEndsAt, isTimeUp }: UnfinishedAttempt): string {
+  const ends = fromServer(timeEndsAt);
+  const time = ends === null ? 'sin límite de tiempo' : `${isTimeUp ? 'se le acabó el tiempo' : 'tiene tiempo hasta'} el ${momentText(ends)}`;
+  return `Intento ${attemptNumber} sin terminar · empezó el ${momentText(fromServer(startedAt) as string)} · ${time}`;
+}
+
 export type Mark = { tone: 'plan' | 'granted' | 'plain'; text: string };
 
 /** What goes under the name of a student. */
@@ -20,6 +27,7 @@ export function marksOf(student: StudentGrade): Mark[] {
   const marks: Mark[] = [];
   if (student.hasPendingPlan) marks.push({ tone: 'plan', text: 'Plan de refuerzo' });
   if (student.extraTimeSec > 0) marks.push({ tone: 'granted', text: `+${durationText(student.extraTimeSec)} concedidos` });
+  if (student.unfinishedAttempt) marks.push({ tone: student.unfinishedAttempt.isTimeUp ? 'plan' : 'plain', text: unfinishedText(student.unfinishedAttempt) });
   const closes = fromServer(student.newClosesAt);
   if (closes) marks.push({ tone: 'granted', text: `Su cierre: ${momentText(closes)}` });
   if (countingOf(student)?.isLateSync) marks.push({ tone: 'plain', text: 'Sincronizado tras el cierre · válido' });

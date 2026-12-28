@@ -1,4 +1,4 @@
-import type { AssessmentSummary, GradedAttempt, Grades, StudentGrade } from '../../../services/api/teacherAssessments';
+import type { AssessmentSummary, GradedAttempt, Grades, StudentGrade, UnfinishedAttempt } from '../../../services/api/teacherAssessments';
 import { summary } from '../../teacher-assessments/__fixtures__/assessments';
 
 export const attempt = (attemptNumber: number, masteryPct: number, grade: number, over: Partial<GradedAttempt> = {}): GradedAttempt => ({
@@ -10,11 +10,21 @@ export const attempt = (attemptNumber: number, masteryPct: number, grade: number
   ...over,
 });
 
+export const unfinished = (over: Partial<UnfinishedAttempt> = {}): UnfinishedAttempt => ({
+  attemptId: 'aaaa',
+  attemptNumber: 1,
+  startedAt: '2099-01-15T12:00:00',
+  timeEndsAt: '2099-01-15T12:20:00',
+  isTimeUp: true,
+  ...over,
+});
+
 export const student = (studentId: number, name: string, attempts: GradedAttempt[] = [], over: Partial<StudentGrade> = {}): StudentGrade => ({
   studentId,
   name,
   isEnrolled: true,
   attempts,
+  unfinishedAttempt: null,
   countingAttempt: attempts.at(-1)?.attemptNumber ?? null,
   reachedMinimum: false,
   hasPendingPlan: false,
