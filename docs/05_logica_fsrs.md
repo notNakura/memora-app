@@ -111,6 +111,9 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
   `finished_at` de un reto se envía después de sus tarjetas.
 - **Quien ya cumplía** la condición la recibe en su siguiente sincronización.
 - No se crea un aviso por insignia.
+- **Pantalla Unidad dominada (16):** sale durante el repaso que deja dominadas todas las tarjetas de una unidad, una sola vez
+  por unidad y teléfono, aunque después se olvide una tarjeta y se vuelva a dominar. No depende de la insignia, que es una
+  por persona.
 
 ## Reto de dominio
 

@@ -1,6 +1,7 @@
 // Progreso (15) connected to the session, the local database and Expo Router.
 import { type Href, useRouter } from 'expo-router';
 import { useCallback } from 'react';
+import { masteredUnitsStore } from '../../services/masteredUnitsStore';
 import type { SyncDatabase } from '../../services/sync/database';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
@@ -19,7 +20,13 @@ export function ProgressRoute() {
 function Progress({ userId, institutionId }: { userId: number; institutionId: number }) {
   const router = useRouter();
   const open = useOpenOnce();
-  const read = useCallback((db: SyncDatabase, now: Date) => loadProgress(db, { userId, institutionId, now }), [userId, institutionId]);
+  const read = useCallback(
+    async (db: SyncDatabase, now: Date) => {
+      const seen = await masteredUnitsStore.get(userId).catch(() => []);
+      return loadProgress(db, { userId, institutionId, now, hasSeenMastered: seen.length > 0 });
+    },
+    [userId, institutionId],
+  );
   const { state, retry } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tu progreso. Intenta de nuevo.' });
   return (
     <ProgressScreen
