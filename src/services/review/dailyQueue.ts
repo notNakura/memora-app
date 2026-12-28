@@ -1,5 +1,5 @@
 // Builds the daily review queue from the local database (docs/05_logica_fsrs.md, "Cola del día").
-import type { SyncDatabase } from '../sync/database';
+import { runExclusive, type SyncDatabase } from '../sync/database';
 import { type CardStateRow, loadDesiredRetention, loadExamDates, toMemory } from './cardMemory';
 import { localDay, startOfLocalDay } from './dates';
 import { type CardMemory, intervalFor, NEW_CARD, retrievabilityAt, targetRetention } from './fsrs';
@@ -57,17 +57,30 @@ const STUDY_CARDS = `
          JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ? AND e.status = 'active')))
    ORDER BY u.number, c.card_id`;
 
-/** Due, or below the goal because the goal went up after scheduling it (exam mode, a new desired_retention). */
-function needsReview({ dueAt, lastReviewAt, stability }: CardMemory, retention: number, now: Date): boolean {
+const DAY_MS = 86_400_000;
+/** FSRS adds up to two days to the interval so Good stays after Hard, and Easy after Good. */
+const MAX_EXTRA_DAYS = 2;
+
+/**
+ * Due, or already below a goal that went up after scheduling it (exam mode, a new desired_retention). The second case
+ * needs a promised interval longer than any that goal gives: otherwise the date the rating button showed stands.
+ */
+function needsReview(memory: CardMemory, retention: number, now: Date): boolean {
+  const { dueAt, lastReviewAt, stability } = memory;
   if (!dueAt || dueAt <= now) return true;
-  if (!lastReviewAt || stability === null) return false;
-  return now.getTime() - lastReviewAt.getTime() >= intervalFor(stability, retention) * 86_400_000;
+  const retrievability = retrievabilityAt(memory, now);
+  if (!lastReviewAt || stability === null || retrievability === null || retrievability >= retention) return false;
+  const promisedDays = Math.round((dueAt.getTime() - lastReviewAt.getTime()) / DAY_MS);
+  return promisedDays > intervalFor(stability, retention) + MAX_EXTRA_DAYS;
 }
 
-export async function getDailyQueue(
-  db: SyncDatabase,
-  { studentId, now }: { studentId: number; now: Date },
-): Promise<DailyQueue> {
+type QueueInput = { studentId: number; now: Date };
+
+/** Waits for a pull that is being written, so the queue never mixes old and new data. */
+export const getDailyQueue = (db: SyncDatabase, input: QueueInput): Promise<DailyQueue> =>
+  runExclusive(db, () => buildQueue(db, input));
+
+async function buildQueue(db: SyncDatabase, { studentId, now }: QueueInput): Promise<DailyQueue> {
   const rows = await db.getAllAsync<StudyRow>(STUDY_CARDS, [studentId, studentId, studentId, studentId]);
   const unlocks = await db.getAllAsync<{ unit_id: number }>('SELECT unit_id FROM unit_unlock WHERE student_id = ?', [studentId]);
   const examDates = await loadExamDates(db, studentId, now);
@@ -89,8 +102,9 @@ export async function getDailyQueue(
   const due: (QueueCard & { retrievability: number })[] = [];
   const fresh: QueueCard[] = [];
   for (const row of rows) {
-    if (row.unit_id !== null && locked.has(row.unit_id)) continue;
     const memory = row.status ? toMemory(row as CardStateRow) : { ...NEW_CARD };
+    // A locked unit only holds back its new cards: the ones already started keep coming when they are due.
+    if (memory.status === 'new' && row.unit_id !== null && locked.has(row.unit_id)) continue;
     const retention = targetRetention(desired, examDates.get(row.deck_id) ?? null, today);
     const card = { cardId: row.card_id, deckId: row.deck_id, subjectId: row.subject_id, unitId: row.unit_id, memory, targetRetention: retention };
     if (memory.status === 'new') fresh.push({ ...card, retrievability: null });
