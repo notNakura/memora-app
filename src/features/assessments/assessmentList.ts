@@ -1,6 +1,7 @@
 // Data of Evaluar (12), read only from the local database so it works offline (docs/07_sincronizacion.md).
 import { parseUtc } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
+import { refusalOf } from '../../services/sync/refusedAttempts';
 import { MY_SECTIONS } from '../decks/deckList';
 import { type TimeLimits, timeLimits } from './timeLimits';
 
@@ -23,6 +24,12 @@ export type AssessmentSummary = {
   isAdjusted: boolean;
   /** When the latest attempt ended. */
   finishedAt: Date | null;
+  /** The attempt in progress has its clock stopped. */
+  isPaused: boolean;
+  /** The attempt in progress started on another phone, the only one that can go on with it. */
+  isElsewhere: boolean;
+  /** Why the server refused the attempt of this phone, which does not count. */
+  refusal: string | null;
 };
 
 type AssessmentRow = {
@@ -41,6 +48,9 @@ type AssessmentRow = {
   has_exception: number;
   started_at: string | null;
   finished_at: string | null;
+  paused_at: string | null;
+  started_here: number | null;
+  refusal: string | null;
 };
 
 // The diagnostic of a deck (8) is not listed: it is not given by a teacher and has its own screen.
@@ -49,7 +59,8 @@ WITH me (user_id, institution_id) AS (VALUES (?, ?)),
 my_section AS (${MY_SECTIONS.student})
 SELECT a.assessment_id, a.title, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
        a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, x.assessment_id IS NOT NULL AS has_exception,
-       (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at
+       (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at,
+       t.paused_at, t.started_here, ${refusalOf('t.attempt_id')} AS refusal
   FROM me
   JOIN app_user u ON u.user_id = me.user_id
   JOIN area ar ON ar.institution_id = me.institution_id
@@ -78,7 +89,7 @@ export function phaseWithoutAttempt(opensAt: Date | null, closesAt: Date | null,
 function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
   const opensAt = parseUtc(row.opens_at);
   const closesAt = closingDate(row);
-  const attempted = row.finished_at ? 'presented' : row.started_at ? 'in_progress' : null;
+  const attempted = row.refusal !== null ? null : row.finished_at ? 'presented' : row.started_at ? 'in_progress' : null;
   return {
     assessmentId: row.assessment_id,
     title: row.title,
@@ -91,6 +102,9 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
     minMastery: Math.round(row.min_mastery * 100),
     isAdjusted: Boolean(row.has_exception),
     finishedAt: parseUtc(row.finished_at),
+    isPaused: row.paused_at !== null,
+    isElsewhere: attempted === 'in_progress' && !row.started_here,
+    refusal: row.refusal,
   };
 }
 

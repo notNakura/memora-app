@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { setVibrationEnabled } from '../../components/feedback';
 import type { User } from '../../services/api/client';
 import { countPending } from '../../services/sync';
+import { sendSectionAttempts } from '../assessments/leaveSection';
 import { useSession } from '../auth/session';
 import { GuideScreen } from '../onboarding/GuideScreen';
 import { preferencesOf, profileSubtitle } from './preferences';
@@ -79,7 +80,10 @@ export function SettingsRoute() {
           sex,
         })
       }
-      onLeaveSection={leaveSection}
+      onLeaveSection={async (sectionId) => {
+        await sendSectionAttempts(db, user.id, sectionId);
+        await leaveSection(sectionId);
+      }}
       onOpenHelp={() => router.push(GUIDE)}
       onSignOut={() => signOut()}
       countUnsent={async () => (await countPending(db, user.id)).unsent}

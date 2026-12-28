@@ -1,0 +1,237 @@
+// Presentar evaluación (13) over the real SQLite schema: only the router, the signed-in user and the network are doubles.
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { runExclusive } from '../../../services/sync/database';
+import { registerSyncRunner } from '../../../services/sync/requestSync';
+import { addAssessment, seedSection } from '../__fixtures__/assessments';
+
+let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
+let mockAttemptId = '';
+const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), replace: jest.fn() };
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
+jest.mock('expo-secure-store', () => ({}));
+const mockHaptics = { result: jest.fn() };
+jest.mock('expo-haptics', () => ({
+  selectionAsync: async () => undefined,
+  notificationAsync: async () => mockHaptics.result(),
+  impactAsync: async () => mockHaptics.result(),
+}));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({ attemptId: mockAttemptId }),
+  useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
+}));
+const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
+
+import { AssessRoute, AttemptRoute } from '../routes';
+
+const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+let node: Awaited<ReturnType<typeof openNodeDb>>;
+let appState: (state: string) => void;
+const runSync = jest.fn(async () => undefined);
+let unregister: () => void;
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({ now: new Date('2026-12-20T15:00:00.000Z'), doNotFake: ['nextTick', 'queueMicrotask'] });
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    appState = listener as never;
+    return { remove: () => undefined } as never;
+  });
+  unregister = registerSyncRunner(runSync);
+  node = await openNodeDb();
+  mockDb = node.db;
+  seedTwoInstitutions(node.raw);
+  seedSection(node.raw);
+});
+afterEach(() => {
+  unregister();
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 400; i++) await Promise.resolve();
+  });
+const wait = async (ms: number) => {
+  await act(async () => jest.advanceTimersByTime(ms));
+  await settle();
+};
+const show = async (route: React.ReactNode) => {
+  await render(<SafeAreaProvider initialMetrics={metrics}>{route}</SafeAreaProvider>);
+  await settle();
+};
+const button = (name: string) => screen.getByRole('button', { name });
+/** `times` taps in a row, before the first one is saved. */
+const press = async (name: string, times = 1) => {
+  const node = button(name);
+  await act(async () => {
+    for (let i = 0; i < times; i++) await fireEvent.press(node);
+  });
+  await settle();
+};
+const choose = async (text: string) => {
+  await fireEvent.press(screen.getByRole('radio', { name: text }));
+};
+/** Starts from Evaluar, as the person does. */
+async function begin(fields: Parameters<typeof addAssessment>[2]) {
+  addAssessment(node.raw, 1, { title: 'Unidad 2', ...fields });
+  await show(<AssessRoute />);
+  await press('Empezar Unidad 2', 2);
+  expect(mockRouter.push).toHaveBeenCalledTimes(1);
+  mockAttemptId = mockRouter.push.mock.calls[0][0].replace('/attempt/', '');
+  await screen.unmount();
+  await show(<AttemptRoute />);
+}
+const answers = () => node.all('SELECT question_id AS q, selected_option_id AS o FROM answer ORDER BY question_id');
+
+it('goes from the first question to the end without telling the result, and a double tap answers only one', async () => {
+  await begin({ totalMin: 15 });
+  expect(runSync).toHaveBeenCalled();
+  runSync.mockClear();
+  expect(screen.getByText('Pregunta 1 de 3')).toBeTruthy();
+  expect(screen.getByLabelText('Tiempo restante: 15:00')).toBeTruthy();
+  expect(screen.getAllByRole('radio')).toHaveLength(4);
+  expect(button('Siguiente')).toBeDisabled();
+  await wait(28_000);
+  expect(screen.getByLabelText('Tiempo restante: 14:32')).toBeTruthy();
+
+  await choose('Opción 10-2');
+  await press('Siguiente', 2);
+  expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+  expect(button('Siguiente')).toBeDisabled();
+  await press('Siguiente');
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
+
+  await choose('Opción 11-1');
+  await press('Siguiente');
+  await choose('Opción 12-1');
+  await press('Terminar', 2);
+  expect(screen.getByText('Evaluación presentada')).toBeTruthy();
+  expect(screen.queryByText(/correct|acert|fall/i)).toBeNull();
+  expect(mockHaptics.result).not.toHaveBeenCalled();
+  // Once per answer, the last one with the end.
+  expect(runSync).toHaveBeenCalledTimes(3);
+  await press('Volver a Evaluar');
+  expect(mockRouter.back).toHaveBeenCalled();
+  await screen.unmount();
+  await show(<AssessRoute />);
+  expect(screen.getByRole('header', { name: 'Presentadas' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Unidad 2/ })).toBeNull();
+});
+
+it('moves on when the time of a question runs out, also in the background, and ends with the total', async () => {
+  await begin({ totalMin: 1, questionSec: 25 });
+  expect(screen.getByText('0:25 para esta pregunta')).toBeTruthy();
+  await choose('Opción 10-1');
+  await wait(25_000);
+  expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+  expect(screen.getByText('Se acabó el tiempo de la pregunta anterior.')).toBeTruthy();
+  expect(answers()).toEqual([{ q: 101, o: null }]);
+
+  jest.setSystemTime(new Date('2026-12-20T15:00:55.000Z'));
+  await act(async () => appState('active'));
+  await settle();
+  expect(screen.getByText('Pregunta 3 de 3')).toBeTruthy();
+  expect(screen.getByLabelText('Tiempo restante: 0:05')).toBeTruthy();
+  await wait(5000);
+  expect(screen.getByText('Se acabó el tiempo')).toBeTruthy();
+  expect(node.all('SELECT finished_at FROM attempt')).toEqual([{ finished_at: '2026-12-20T15:01:00.000Z' }]);
+});
+
+it('a pause hides the question and stops the clock, even after leaving; leaving alone does not', async () => {
+  await begin({ totalMin: 10 });
+  await wait(10_000);
+  await press('Pausar');
+  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  await press('Salir de la evaluación');
+  await screen.unmount();
+  await show(<AssessRoute />);
+  expect(screen.getByText(/^En pausa · /)).toBeTruthy();
+  expect(screen.queryByText('El tiempo sigue corriendo.')).toBeNull();
+  await screen.unmount();
+
+  await wait(3_600_000);
+  await show(<AttemptRoute />);
+  await press('Continuar');
+  expect(screen.getByLabelText('Tiempo restante: 9:50')).toBeTruthy();
+  expect(node.all('SELECT extra_time_sec FROM attempt')).toEqual([{ extra_time_sec: 3600 }]);
+  await screen.unmount();
+  await wait(60_000);
+  await show(<AssessRoute />);
+  expect(screen.getByText('El tiempo sigue corriendo.')).toBeTruthy();
+  expect(button('Continuar Unidad 2')).toBeTruthy();
+  await screen.unmount();
+  await show(<AttemptRoute />);
+  expect(screen.getByLabelText('Tiempo restante: 8:50')).toBeTruthy();
+});
+
+it('keeps the question when saving fails', async () => {
+  await begin({});
+  node.raw.exec("CREATE TRIGGER full BEFORE INSERT ON answer BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+  await choose('Opción 10-1');
+  await press('Siguiente');
+  expect(screen.getByText('No pudimos guardar el cambio. Intenta de nuevo.')).toBeTruthy();
+  node.raw.exec('DROP TRIGGER full');
+  await press('Siguiente');
+  expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+});
+
+it('an attempt in progress on another phone is shown, but cannot be continued nor changed here', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2', totalMin: 10, questionSec: 60 });
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T14:00:00')");
+  await show(<AssessRoute />);
+  expect(screen.getByText(/^En curso · /)).toBeTruthy();
+  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  // It may be paused there.
+  expect(screen.queryByText('El tiempo sigue corriendo.')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Unidad 2/ })).toBeNull();
+  await screen.unmount();
+
+  mockAttemptId = 'other';
+  await show(<AttemptRoute />);
+  await wait(120_000);
+  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  expect(answers()).toEqual([]);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+
+  // Its end arrives with a sync.
+  node.raw.exec("UPDATE attempt SET finished_at = '2026-12-20T15:01:00'");
+  await act(async () => appState('active'));
+  await settle();
+  expect(screen.getByText('La presentaste en otro teléfono.')).toBeTruthy();
+});
+
+it('an attempt whose time ran out in a suspended institution does not stop Evaluar from being read', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2' });
+  addAssessment(node.raw, 2, { section: 8, deck: 2, totalMin: 10 }, [20]);
+  node.raw.exec(`INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at, started_here) VALUES ('stuck', 2, 3, '2026-12-20T14:00:00', 1);
+    UPDATE institution SET status = 'suspended' WHERE institution_id = 2`);
+  await show(<AssessRoute />);
+  expect(button('Empezar Unidad 2')).toBeTruthy();
+  await screen.unmount();
+  mockAttemptId = 'stuck';
+  await show(<AttemptRoute />);
+  expect(screen.getByText(/^Esta institución está suspendida/)).toBeTruthy();
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
+it('an answer given while the attempt is being read again is not lost', async () => {
+  await begin({});
+  await choose('Opción 10-2');
+  let release = () => undefined as void;
+  void runExclusive(mockDb, () => new Promise<void>((resolve) => (release = resolve)));
+  await act(async () => appState('active'));
+  await press('Siguiente', 2);
+  release();
+  await settle();
+  expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
+});

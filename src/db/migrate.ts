@@ -11,8 +11,10 @@ export const DATABASE_NAME = 'memora.db';
  *    rejected change, sync_log.cursor keeps the server cursor of each successful pull.
  * 4: deck.author_name, sent by the pull because other people's app_user rows are not downloaded.
  * 5: pending_change.user_id and institution_id: several accounts can use the same phone.
+ * 6: attempt.paused_at and started_here, which only the phone knows: a paused attempt stays paused when the application
+ *    closes, and only the phone where an attempt started ends it when its time is over.
  */
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 /**
  * Whose is each change queued before version 5: what the change says, then its key, then the local record it belongs
@@ -44,6 +46,8 @@ ALTER TABLE sync_log ADD COLUMN cursor TEXT;`,
   5: `ALTER TABLE pending_change ADD COLUMN user_id INT;
 ALTER TABLE pending_change ADD COLUMN institution_id INT;
 ${ASSIGN_OWNERS}`,
+  6: `ALTER TABLE attempt ADD COLUMN paused_at TEXT;
+ALTER TABLE attempt ADD COLUMN started_here INTEGER NOT NULL DEFAULT 0;`,
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */
