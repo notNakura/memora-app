@@ -71,7 +71,10 @@ export function factsText({ questionCount, limits: { totalMs, questionMs }, minM
 export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
-export const ELSEWHERE = 'La empezaste en otro teléfono. Termínala allí.';
+export const ELSEWHERE =
+  'La empezaste en otro teléfono: termínala allí. Si lo perdiste o reinstalaste la aplicación, pide a tu profesor que anule este intento para presentarla otra vez.';
+export const ELSEWHERE_CLOSED = 'Ya cerró: pide también otra fecha de cierre.';
+export const VOIDED = 'Lo anularon en tu sección: ya no cuenta y no puedes seguir respondiendo. En Evaluar verás si puedes presentar la evaluación otra vez.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;
 /** "No se aceptaron 2 de tus respuestas: cuentan como falladas. Los datos de este cambio no son válidos." */
 export function rejectionText({ answers, isEnd, reasons }: Rejection): string {

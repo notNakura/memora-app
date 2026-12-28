@@ -40,7 +40,7 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 
   | `link` | Abre | Lo usan |
   |---|---|---|
-  | `evaluacion/ID` | Evaluar (12) | `new_assessment`, `assessment_closing` |
+  | `evaluacion/ID` | Evaluar (12) | `new_assessment` (también «Intento anulado»), `assessment_closing` |
   | `resultados/ID` | Resultados (14) de ese intento | `grade_published` |
   | `mazo/ID` | Detalle del mazo (18) | `endorsement_update` |
   | `solicitudes/seccion/ID` | Solicitudes de ingreso (27) | `join_request` al profesor |
@@ -54,6 +54,8 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   sección ni de la institución: se compara el nombre completo que trae el texto y solo se abren si hay una única
   coincidencia. Si hay dudas, el destino ya no existe o la persona perdió el acceso, se explica debajo del aviso y no se
   cambia de institución.
+- **Intento en otro teléfono:** Evaluar (12) no lo abre: dice que se termina allí o, si ese teléfono se perdió, que el profesor
+  puede anularlo. Si lo anulan con Presentar evaluación (13) abierta, la pantalla lo explica y vuelve a Evaluar (12).
 - **Sin conexión:** todo lo del estudiante funciona salvo el registro, unirse a una sección o institución, publicar
   mazos y descargar mazos nuevos.
 

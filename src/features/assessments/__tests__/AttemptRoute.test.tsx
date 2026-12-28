@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { runExclusive } from '../../../services/sync/database';
+import { syncNow } from '../../../services/sync';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { addAssessment, seedSection } from '../__fixtures__/assessments';
 
@@ -189,7 +190,8 @@ it('an attempt in progress on another phone is shown, but cannot be continued no
   node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T14:00:00')");
   await show(<AssessRoute />);
   expect(screen.getByText(/^En curso · /)).toBeTruthy();
-  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  expect(screen.getByText(/^La empezaste en otro teléfono: termínala allí\. .* pide a tu profesor que anule este intento/)).toBeTruthy();
+  expect(screen.queryByText(/Ya cerró/)).toBeNull();
   // It may be paused there.
   expect(screen.queryByText('El tiempo sigue corriendo.')).toBeNull();
   expect(screen.queryByRole('button', { name: /Unidad 2/ })).toBeNull();
@@ -198,7 +200,7 @@ it('an attempt in progress on another phone is shown, but cannot be continued no
   mockAttemptId = 'other';
   await show(<AttemptRoute />);
   await wait(120_000);
-  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  expect(screen.getByText(/^La empezaste en otro teléfono: termínala allí\./)).toBeTruthy();
   expect(screen.queryAllByRole('radio')).toEqual([]);
   expect(answers()).toEqual([]);
   expect(node.all('SELECT * FROM pending_change')).toEqual([]);
@@ -266,4 +268,35 @@ it('an answer given while the attempt is being read again is not lost', async ()
   await settle();
   expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
   expect(answers()).toEqual([{ q: 101, o: 102 }]);
+});
+
+it('the one in progress on another phone, already closed, also needs another date', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2', closesAt: '2026-12-20T14:30:00' });
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T14:00:00')");
+  await show(<AssessRoute />);
+  expect(screen.getByText('Ya cerró: pide también otra fecha de cierre.')).toBeTruthy();
+});
+
+it.each([
+  ['a question on screen', 1],
+  ['its results on screen', 3],
+])('voided with %s, it cannot go on: it says so and goes back to Evaluar', async (_case, answered) => {
+  await begin({});
+  for (const card of [10, 11, 12].slice(0, answered)) {
+    await choose(`Opción ${card}-1`);
+    await press(card === 12 ? 'Terminar' : 'Siguiente');
+  }
+  const voided = [{ attempt_id: mockAttemptId, assessment_id: 1, attempt_number: 1 }];
+  const api = { push: async () => ({ results: [], conflicts: 0 }), pull: async () => ({ cursor: 'c', tables: { voided_attempt: voided } }) };
+  await act(async () => void (await syncNow({ db: mockDb, api, call: (fn) => fn('t'), userId: 3, device: 'Android' })));
+  await settle();
+  expect(screen.getByRole('header', { name: 'Se anuló este intento' })).toBeTruthy();
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  // What wakes the screen up later does not bring it back.
+  await act(async () => appState('active'));
+  await wait(3_600_000);
+  expect(screen.getByRole('header', { name: 'Se anuló este intento' })).toBeTruthy();
+  expect(node.all("SELECT * FROM pending_change WHERE table_name IN ('attempt', 'answer')")).toEqual([]);
+  await press('Volver a Evaluar');
+  expect(mockRouter.back).toHaveBeenCalled();
 });

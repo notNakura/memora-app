@@ -125,6 +125,16 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
   él. Sus respuestas no se descargan, pero sí su resultado y su plan, que se puede completar en cualquier teléfono.
   Al salir de una sección con un intento en curso en otro teléfono, la aplicación sincroniza, lo avisa y pide confirmar.
   Solo puede saberlo si ese teléfono ya envió el inicio del intento.
+- **Intento anulado:** la descarga trae en `voided_attempt` los intentos de la persona que anuló su profesor
+  (`attempt_id`, `assessment_id`, `attempt_number`). No es una tabla del teléfono: la aplicación la lee antes que las demás y,
+  si el intento está en el teléfono, lo borra con sus respuestas, su plan y lo que faltaba por enviar de él. También borra el
+  segundo que ese teléfono empezó después, que no viene en la lista porque el servidor solo lo rechaza; si lo aceptó (empezó
+  después de terminar el intento nuevo), viene en la misma descarga y se queda. Los repasos no se
+  tocan, tampoco los del plan: el servidor los acepta como los demás. Va primero porque en la misma descarga puede llegar el intento nuevo, que ocupa su
+  lugar. El servidor lo repite en cada descarga, pero la persona recibe el aviso una sola vez: cuando el intento se borra.
+  Si lo tenía abierto en pantalla, ya no puede responder: se le explica y vuelve a Evaluar.
+- **Respuestas de un intento anulado:** el servidor rechaza todo lo que llegue después de ese intento. Lo que ese teléfono
+  tenía sin enviar se pierde.
 - **Excepciones:** se descargan con la evaluación. Un intento es válido si empezó antes del cierre que vale para esa
   persona, aunque se envíe después (regla 2).
 - **Institución suspendida:** los resultados se consultan, pero no se empieza ni se repasa nada.

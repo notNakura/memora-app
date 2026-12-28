@@ -157,6 +157,14 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
   habilita al terminar el primero.
 - Debe empezar antes del cierre, igual que el primero.
 
+### Intento anulado
+
+- Un intento solo se termina en el teléfono donde empezó. Si ese teléfono se perdió, se dañó o se reinstaló la aplicación, el
+  profesor de la sección puede anularlo mientras no haya terminado.
+- Anularlo borra el intento con sus respuestas: no cuenta para la nota, el plan ni el segundo intento, y el siguiente vuelve a
+  tener el mismo número. Los repasos hechos mientras tanto se conservan.
+- El siguiente debe empezar antes del cierre que vale para esa persona. Si la evaluación ya cerró, hace falta otra fecha.
+
 ### Excepciones por estudiante (`assessment_exception`)
 
 - El profesor concede tiempo extra, otra fecha de cierre o ambas, con una justificación.
