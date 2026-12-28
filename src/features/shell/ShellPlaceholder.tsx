@@ -8,9 +8,7 @@ import { Notice } from '../../components/Notice';
 import { colors, spacing } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { screenNumbers } from './shells';
-
-/** Room left under the content for the floating tab bar (68 px bar + 24 px gap + margin). */
-export const TAB_BAR_SPACE = 120;
+import { useTabBarSpace } from './useTabBarSpace';
 
 type Props = {
   title: string;
@@ -21,9 +19,10 @@ type Props = {
 };
 
 export function ShellPlaceholder({ title, screens, onBack, children }: Props) {
+  const tabBarSpace = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: onBack ? 28 : TAB_BAR_SPACE }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: onBack ? 28 : tabBarSpace }]}>
         <ScreenHeader title={title} onBack={onBack} fontSize={28} />
         <Memo pose="studying" size={96} />
         <Notice message={`${title} (${screenNumbers(screens)}) aún no está disponible.`} />

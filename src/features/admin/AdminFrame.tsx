@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, sizes, spacing } from '../../theme';
-import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 
 type Props = {
   overline: string;
@@ -16,9 +16,10 @@ type Props = {
 };
 
 export function AdminFrame({ overline, title, action, children }: Props) {
+  const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.header}>
             <View style={styles.headerTexts}>
@@ -118,7 +119,7 @@ export const adminStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
-  scroll: { paddingHorizontal: spacing.screenX, paddingTop: 16, paddingBottom: TAB_BAR_SPACE },
+  scroll: { paddingHorizontal: spacing.screenX, paddingTop: 16 },
   column: { width: '100%', maxWidth: 720, alignSelf: 'center', gap: 16 },
   overline: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textSecondaryOnDark },
   title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark },

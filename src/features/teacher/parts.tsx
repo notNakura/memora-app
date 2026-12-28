@@ -8,11 +8,10 @@ import { AnimatedMemo } from '../../components/Memo/AnimatedMemo';
 import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { encodeQr } from './qr';
 import { errorMessage } from './texts';
 
-/** Room for the floating tab bar on tab screens (same as ShellPlaceholder). */
-const TAB_BAR_SPACE = 120;
 /** Content keeps a phone width on wide screens until the wide web layout exists. */
 const MAX_CONTENT_WIDTH = 560;
 
@@ -28,10 +27,11 @@ type FrameProps = {
 };
 
 export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children }: FrameProps) {
+  const tabBarSpace = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ['top'] : ['top', 'bottom']}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: inTabs ? TAB_BAR_SPACE : 28 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: inTabs ? tabBarSpace : 28 }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.column}>
