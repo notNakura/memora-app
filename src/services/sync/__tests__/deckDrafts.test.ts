@@ -83,6 +83,22 @@ it('a lost answer keeps it as sent and the retry repeats the clientId', async ()
   expect(sentIds()).toEqual(['client-1', 'client-1', 'client-1']);
 });
 
+it.each([
+  [401, 'SESSION_EXPIRED'],
+  [429, 'TOO_MANY_REQUESTS'],
+  [500, 'INTERNAL'],
+])('after a lost answer, a %i does not let it be corrected: the server may already have it', async (status, code) => {
+  await save('d1');
+  create.mockRejectedValueOnce(offline()).mockRejectedValueOnce(new ApiError(status, code, 'x'));
+  await sync();
+  await sync();
+  expect(await statuses()).toEqual(['d1:sent']);
+  expect((await readDraft(fixture.db, LUIS, 'd1'))?.sent).toBe(true);
+  await sync();
+  expect(await statuses()).toEqual([]);
+  expect(sentIds()).toEqual(['client-1', 'client-1', 'client-1']);
+});
+
 it('rejected: kept with its reason, told, not sent again until it is corrected', async () => {
   await save('d1');
   await save('d2', true, LUIS, deck('Otro'));

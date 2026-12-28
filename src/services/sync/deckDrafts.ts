@@ -159,7 +159,8 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
       const later = status === 401 || status === 429 || status >= 500;
       await runExclusive(db, () =>
         later
-          ? update({ ...payload, sent: false })
+          ? // As it was: this failure does not tell whether an earlier try, whose answer was lost, was published.
+            update(payload)
           : update(
               { ...payload, sent: false, fields, ...(code === 'CLIENT_ID_USED' && { client_id: null }) },
               code === 'CLIENT_ID_USED' ? SPENT_ID : err.message,
