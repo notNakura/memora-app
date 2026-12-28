@@ -18,7 +18,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('expo-secure-store', () => ({}));
 
-import { MAX_WAIT_MS, NOT_DOWNLOADED, useDeckLists } from '../useDeckLists';
+import { MAX_WAIT_MS, NOT_DOWNLOADED, SERVER_FAILED, useDeckLists } from '../useDeckLists';
 
 const STUDENT = 3;
 
@@ -54,7 +54,7 @@ function fakeServer() {
     api,
     pulls: () => waiting.length,
     answer: (n: number, tables: PullResponse['tables']) => settle(() => waiting[n].resolve({ cursor: `c${n}`, tables })),
-    fail: (n: number) => settle(() => waiting[n].reject(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE))),
+    fail: (n: number, error = new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE)) => settle(() => waiting[n].reject(error)),
     settle,
   };
 }
@@ -116,6 +116,13 @@ it('opened after the first sync already failed: does not wait for an event that 
   await server.fail(0);
   await show();
   expect(screen.getByText(NOT_DOWNLOADED)).toBeTruthy();
+});
+
+it('a server failure is not reported as a missing connection', async () => {
+  startSync();
+  await show();
+  await server.fail(0, new ApiError(500, 'INTERNAL', 'Ocurrió un error inesperado.'));
+  expect(screen.getByText(SERVER_FAILED)).toBeTruthy();
 });
 
 it('a server that never answers stops loading after a while; a late answer still shows the decks', async () => {

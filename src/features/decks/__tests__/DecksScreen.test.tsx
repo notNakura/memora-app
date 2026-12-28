@@ -11,10 +11,13 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
   deckId: 1,
   name: 'Modelo Entidad-Relación',
   subjectName: 'Sistemas de Información III',
+  authorName: null,
+  isOwn: false,
   cardCount: 42,
   daysToExam: 12,
   isEndorsed: false,
   mastery: 78,
+  lockedUnits: [],
   ...over,
 });
 const ready = (lists: Partial<DeckLists>): Loaded<DeckLists> => ({ status: 'ready', data: { assigned: [], mine: [], ...lists } });
@@ -23,7 +26,7 @@ async function show(role: DeckRole, state: Loaded<DeckLists>) {
   const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
+      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} loadCatalog={jest.fn()} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
     </SafeAreaProvider>,
   );
   return handlers;
@@ -40,6 +43,24 @@ describe('Mazos (17)', () => {
       screen.getByLabelText('Modelo Entidad-Relación. Sistemas de Información III. 42 tarjetas. Examen en 12 días. Avalado por el profesor. Dominio: 78 %'),
     ).toBeTruthy();
     expect(screen.getByLabelText('Nuevo. Sistemas de Información III. 1 tarjeta. Dominio: sin datos todavía')).toBeTruthy();
+  });
+
+  it('author and the next locked unit; the own decks are recognised without a name', async () => {
+    const lockedUnits = [{ unitId: 12, number: 2, previous: 1 }, { unitId: 13, number: 3, previous: 2 }];
+    await show('student', ready({
+      assigned: [
+        deck({ authorName: 'Carla Rojas', lockedUnits }),
+        deck({ deckId: 2, name: 'Avalado', authorName: 'Carla Rojas', isEndorsed: true }),
+        deck({ deckId: 3, name: 'Propio', isOwn: true }),
+        deck({ deckId: 4, name: 'Sin nombre' }),
+      ],
+    }));
+    expect(screen.getByText('Hecho por Carla Rojas')).toBeTruthy();
+    expect(screen.getByText('Unidad 2 bloqueada hasta dominar la Unidad 1')).toBeTruthy();
+    expect(screen.queryByText(/Unidad 3 bloqueada/)).toBeNull();
+    expect(screen.getByText('Avalado por el profesor · hecho por Carla Rojas')).toBeTruthy();
+    expect(screen.getByLabelText(/^Propio\..* Hecho por ti\./)).toBeTruthy();
+    expect(screen.getByLabelText(/^Sin nombre\./).props.accessibilityLabel).not.toMatch(/hecho por/i);
   });
 
   it('teacher: no mastery of their own and no "Unirme a una sección"', async () => {

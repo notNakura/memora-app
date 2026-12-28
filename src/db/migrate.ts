@@ -9,13 +9,18 @@ export const DATABASE_NAME = 'memora.db';
  *    so it is dropped and created again instead of being converted.
  * 3: sync engine (docs/07_sincronizacion.md): pending_change.rejected_reason keeps the server's reason for a
  *    rejected change, sync_log.cursor keeps the server cursor of each successful pull.
+ * 4: deck.author_name, sent by the pull because other people's app_user rows are not downloaded.
  */
-export const DATABASE_VERSION = 3;
+export const DATABASE_VERSION = 4;
 
-/** Changes after the base schema, applied in order to reach DATABASE_VERSION (key = version reached). */
+/**
+ * Changes that bring a phone from version 2 to DATABASE_VERSION, in order (key = version reached). memora_sqlite.sql
+ * already includes them, so a new database never runs them.
+ */
 const UPGRADES: Record<number, string> = {
   3: `ALTER TABLE pending_change ADD COLUMN rejected_reason TEXT;
 ALTER TABLE sync_log ADD COLUMN cursor TEXT;`,
+  4: 'ALTER TABLE deck ADD COLUMN author_name TEXT;',
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */
@@ -43,16 +48,16 @@ export async function migrateDbIfNeeded(db: MigratableDatabase): Promise<void> {
 
   if (currentVersion === 1) await dropAllTables(db);
 
-  // Version 2 is the first schema upgraded in place; older or empty databases start from the base schema.
+  // Version 2 is the first schema upgraded in place; older or empty databases get the current schema at once.
   const inPlace = currentVersion >= 2;
   const steps = Object.keys(UPGRADES)
     .map(Number)
-    .filter((v) => v > Math.max(currentVersion, 2) && v <= DATABASE_VERSION)
+    .filter((v) => v > currentVersion)
     .sort((a, b) => a - b)
     .map((v) => UPGRADES[v]);
   // The version is saved inside the same transaction, so an app closed mid-upgrade never leaves new
   // columns with the old version (which made every later start fail with "duplicate column").
   await db.execAsync(
-    `BEGIN;\n${inPlace ? '' : SQLITE_SCHEMA}\n${steps.join('\n')}\nPRAGMA user_version = ${DATABASE_VERSION};\nCOMMIT;`,
+    `BEGIN;\n${inPlace ? steps.join('\n') : SQLITE_SCHEMA}\nPRAGMA user_version = ${DATABASE_VERSION};\nCOMMIT;`,
   );
 }

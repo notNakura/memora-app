@@ -1,6 +1,6 @@
 # Diccionario de datos (PostgreSQL)
 
-Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`). Son 35 tablas.
+Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `sync_log.cursor` y `deck.author_name`). Son 35 tablas.
 
 ## institution
 
@@ -173,6 +173,7 @@ Conjunto de tarjetas de una materia creado por un estudiante o un profesor.
 | author_id | INT | No | FK → app_user | Usuario que creó el mazo. |
 | subject_id | INT | No | FK → subject | Referencia a subject. |
 | source_deck_id | INT | Sí | FK → deck | Mazo del que se copió; nulo si es original. |
+| client_id | UUID | Sí | UK (con author_id) | Lo genera la aplicación al crear o copiar un mazo; un reintento no lo duplica. No se descarga. |
 | name | VARCHAR(100) | No |  | Nombre del mazo. |
 | description | VARCHAR(300) | Sí |  | Descripción breve. |
 | visibility | VARCHAR(12) | No |  | private (solo yo), section (mi sección) o institution (toda la institución). |
@@ -180,6 +181,9 @@ Conjunto de tarjetas de una materia creado por un estudiante o un profesor.
 | is_deleted | BOOLEAN | No |  | Eliminación lógica: deja de mostrarse pero conserva el historial. |
 | created_at | TIMESTAMP | No |  | Fecha de creación. |
 | updated_at | TIMESTAMP | No |  | Última modificación. |
+
+En el teléfono, `deck` guarda además `author_name` (TEXT, nulo si el autor oculta su nombre), porque los datos de
+otras personas no se descargan.
 
 ## deck_endorsement
 

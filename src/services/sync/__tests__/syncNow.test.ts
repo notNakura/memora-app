@@ -5,7 +5,7 @@ import { ApiError, NETWORK_ERROR_MESSAGE } from '../../api/client';
 import type { PullResponse, PushRequest, PushResponse, SyncApi } from '../../api/sync';
 import { openNodeDb, seedTwoInstitutions } from '../__fixtures__/nodeDb';
 import { isInstitutionReadOnly, recordChange } from '../recordChange';
-import { syncNow } from '../syncNow';
+import { lastSyncOutcome, onSyncFinished, syncAfterChange, syncNow } from '../syncNow';
 
 const call = <T,>(fn: (token: string) => Promise<T>) => fn('token-1');
 
@@ -217,6 +217,32 @@ describe('syncNow', () => {
     ]);
     // Booleans from the server are stored as SQLite integers.
     expect(all('SELECT is_active FROM card')).toEqual([{ is_active: 1 }]);
+  });
+
+  it('a listener that fails does not stop the others nor the sync waiting for its turn', async () => {
+    const { raw, db } = await openNodeDb();
+    seedTwoInstitutions(raw);
+    const { api, calls } = fakeApi({});
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const other = jest.fn();
+    const stops = [
+      onSyncFinished(() => {
+        throw new Error('pantalla rota');
+      }),
+      onSyncFinished(other),
+    ];
+
+    const running = syncNow(deps(db, api));
+    const waiting = syncAfterChange(deps(db, api));
+    expect(await running).toMatchObject({ result: 'success' });
+    expect(await waiting).toMatchObject({ result: 'success' });
+    await syncAfterChange(deps(db, api));
+
+    expect(calls).toHaveLength(3);
+    expect(other).toHaveBeenCalledTimes(3);
+    expect(lastSyncOutcome(db)).toMatchObject({ result: 'success', offline: false });
+    stops.forEach((stop) => stop());
+    logged.mockRestore();
   });
 
   it('never throws: an unexpected server error becomes a failed run', async () => {

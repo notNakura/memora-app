@@ -1,5 +1,6 @@
 // Pure review rules (docs/05_logica_fsrs.md): no database, no React, no clock and no randomness, so memora-api can
 // run the same code to rebuild card_state from review_log. The caller always passes the date.
+// memora-api keeps a copy of this file: change both together, or the phone and the server will schedule differently.
 import { createEmptyCard, dateDiffInDays, forgetting_curve, FSRS, type Grade, State } from 'ts-fsrs';
 
 export type Rating = 1 | 2 | 3 | 4;

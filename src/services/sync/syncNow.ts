@@ -41,6 +41,21 @@ export function onSyncFinished(listener: (outcome: SyncOutcome) => void): () => 
   return () => listeners.delete(listener);
 }
 
+/** A screen that fails to refresh must not stop the other listeners nor the sync waiting for this one. */
+function notify(outcome: SyncOutcome) {
+  for (const listener of [...listeners]) {
+    try {
+      listener(outcome);
+    } catch (err) {
+      console.error('onSyncFinished listener failed', err);
+    }
+  }
+}
+
+const lastOutcomes = new WeakMap<SyncDatabase, SyncOutcome>();
+/** Result of the latest run since the app opened; tells "no connection" from "the server failed". */
+export const lastSyncOutcome = (db: SyncDatabase): SyncOutcome | null => lastOutcomes.get(db) ?? null;
+
 async function lastCursor(db: SyncDatabase) {
   const row = await db.getFirstAsync<{ cursor: string }>(
     'SELECT cursor FROM sync_log WHERE cursor IS NOT NULL ORDER BY sync_id DESC LIMIT 1', [],
@@ -161,7 +176,8 @@ export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
     )
     .then((outcome) => {
       inFlight.delete(deps.db);
-      listeners.forEach((l) => l(outcome));
+      lastOutcomes.set(deps.db, outcome);
+      notify(outcome);
       return outcome;
     });
   inFlight.set(deps.db, promise);
