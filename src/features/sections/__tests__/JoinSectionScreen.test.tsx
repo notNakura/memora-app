@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ApiError, type User } from '../../../services/api/client';
+import { API_URL, ApiError, type User } from '../../../services/api/client';
 import type { JoinOutcome, SectionPreview } from '../../../services/api/onboarding';
 import { JoinSectionScreen } from '../JoinSectionScreen';
 import { QR_TEXTS } from '../QrScanner';
@@ -118,8 +118,8 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
       await scan();
       const { onBarcodeScanned } = mockCamera.props!;
       await act(async () => {
-        onBarcodeScanned({ data: 'https://memora.app/u/SK3A26' });
-        onBarcodeScanned({ data: 'https://memora.app/u/SK3A26' });
+        onBarcodeScanned({ data: `${API_URL}/u/SK3A26` });
+        onBarcodeScanned({ data: `${API_URL}/u/SK3A26` });
       });
       expect(screen.queryByLabelText('Cámara')).toBeNull();
       expect(await screen.findByText('Sistemas de Información III')).toBeTruthy();
@@ -134,7 +134,7 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
       await read('https://example.com/u/SK3A26');
       expect(screen.getByText(QR_TEXTS.other)).toBeTruthy();
       expect(onPreview).not.toHaveBeenCalled();
-      await read('https://memora.app/u/SK3A26');
+      await read(`${API_URL}/u/SK3A26`);
       expect(onPreview).toHaveBeenCalledWith('SK3A26');
     });
 

@@ -48,12 +48,15 @@ IP de tu computadora en la red:
 EXPO_PUBLIC_API_URL=http://192.168.1.10:3000
 ```
 
+Los enlaces y QR de invitación (`<servidor>/u/CODIGO`) solo se aceptan si son de esa misma dirección, así que tiene que ser
+igual a la variable `PUBLIC_URL` del servidor. Si la dirección cambia, hay que compilar la aplicación de nuevo.
+
 ## Instalable de prueba (Android)
 
 GitHub genera un APK para probar en un teléfono:
 
 1. En el repositorio, **Settings → Secrets and variables → Actions → Variables**, crea `MEMORA_API_URL` con la dirección del
-   servidor. Tiene que empezar por `https://`.
+   servidor. Tiene que empezar por `https://`, con su puerto si lo tiene, y ser igual a `PUBLIC_URL` del servidor.
 2. Crea una etiqueta que empiece por `prueba-` en la versión que quieras probar:
    `git tag prueba-1 && git push origin prueba-1`.
 3. En **Actions → Instalable de prueba (Android)**, abre la ejecución, descarga el archivo, descomprímelo y ábrelo en el

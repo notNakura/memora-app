@@ -1,15 +1,21 @@
 import { redirectSystemPath } from '../../app/+native-intent';
 import { invitationCode } from '../invitation';
 
+jest.mock('../api/client', () => ({ API_URL: 'https://servidor.ejemplo:10000' }));
 jest.mock('expo-secure-store', () => ({ setItemAsync: jest.fn(async () => undefined) }));
 
 it.each([
-  ['https://memora.app/u/SK3A26', 'SK3A26'],
-  ['memora.app/u/sk3a26', 'SK3A26'],
+  ['https://servidor.ejemplo:10000/u/SK3A26', 'SK3A26'],
+  ['Servidor.Ejemplo:10000/u/sk3a26', 'SK3A26'],
   ['memora://u/SK3A26/', 'SK3A26'],
   ['memora://u/SK3A26?from=chat', 'SK3A26'],
-  ['https://memora.app.example.com/u/SK3A26', null],
-  ['https://example.com/?x=https://memora.app/u/SK3A26', null],
+  ['https://memora.app/u/SK3A26', null],
+  ['https://servidor.ejemplo/u/SK3A26', null],
+  ['https://servidor.ejemplo:100001/u/SK3A26', null],
+  ['https://servidorxejemplo:10000/u/SK3A26', null],
+  ['https://servidor.ejemplo:10000@example.com/u/SK3A26', null],
+  ['https://example.com/servidor.ejemplo:10000/u/SK3A26', null],
+  ['https://example.com/?x=https://servidor.ejemplo:10000/u/SK3A26', null],
   ['memora://u/SK3A2', null],
   ['memora://u/SKIO01', null],
   ['SK3A26', null],

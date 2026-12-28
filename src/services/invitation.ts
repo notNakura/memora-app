@@ -1,11 +1,14 @@
 // The invitation of a section (RF-04): what its QR and its link say, and the link that was opened, which waits until the
 // person is inside. It is kept on the phone because creating an account takes them to their email.
 import { useSyncExternalStore } from 'react';
+import { API_URL } from './api/client';
 import { secureItem } from './secureItem';
 
-const LINK = /^(?:memora:\/\/|(?:https?:\/\/)?(?:www\.)?memora\.app\/)u\/([2-9A-HJ-NP-Z]{6})\/?(?:[?#].*)?$/i;
+/** The server this application was built with, port included: a link of any other place is not of Memora. */
+const SERVER = API_URL.replace(/^https?:\/\//i, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const LINK = new RegExp(`^(?:memora://|(?:https?://)?${SERVER}/)u/([2-9A-HJ-NP-Z]{6})/?(?:[?#].*)?$`, 'i');
 /** Whatever starts like an invitation, even with a wrong code: there is no screen with that address. */
-const STARTS_LIKE_ONE = /^(?:memora:\/\/|https?:\/\/(?:www\.)?memora\.app\/)u(?:\/|$)/i;
+const STARTS_LIKE_ONE = new RegExp(`^(?:memora://|https?://${SERVER}/)u(?:/|$)`, 'i');
 
 /** Code of the section, or null when it is not an invitation of Memora. */
 export const invitationCode = (text: string): string | null => LINK.exec(text.trim())?.[1].toUpperCase() ?? null;

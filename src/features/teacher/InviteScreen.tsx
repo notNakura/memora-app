@@ -1,9 +1,9 @@
 // Pantalla 26 · Invitar a la sección (RF-45, RF-48, RF-63, RF-65, CU-37): code, link
-// memora.app/u/<CODE> and QR to project in class, join mode, roster CSV, capacity, expiry and a new code.
+// <address of the server>/u/<CODE> and QR to project in class, join mode, roster CSV, capacity, expiry and a new code.
 // The CSV is a file of the phone or pasted text.
 // Visual reference: design/pantallas_png/26_Invitar_a_la_seccion.png
 import { useRef, useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { FieldError } from '../../components/form/FieldError';
@@ -24,12 +24,15 @@ type Props = {
   client: TeacherClient;
   sectionId: number;
   onBack: () => void;
-  /** Opens the share sheet with the full link (https://memora.app/u/<CODE>). */
+  /** Opens the share sheet with the full link (https://<address of the server>/u/<CODE>). */
   onShare: (url: string, code: string) => void;
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const fullLink = (s: SectionHeader) => `https://${s.inviteLink}`;
+/** To read it: browsers add the https:// themselves. */
+const shortLink = (s: SectionHeader) => s.inviteLink.replace(/^https:\/\//, '');
+/** It is already large, and cut in two lines it reads as two codes. */
+const CODE_FITS = { numberOfLines: 1, maxFontSizeMultiplier: 1.5 } as const;
 const place = (s: SectionHeader) => `${s.subjectCode} · ${s.sectionName}`;
 
 function expiryText(s: SectionHeader) {
@@ -38,6 +41,7 @@ function expiryText(s: SectionHeader) {
 }
 
 export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
+  const isLargeLetter = useWindowDimensions().fontScale > 1.4;
   const { state, reload, setData } = useLoad(() => client.section(sectionId));
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,25 +116,25 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
         {({ section }) => (
           <>
             <Card3D>
-              <View style={[t.cardBody, styles.center]}>
+              <View style={[t.cardBody, styles.invitation]}>
                 <Text style={t.onLightSecondary}>Código</Text>
-                <Text style={styles.code} accessibilityLabel={`Código ${section.joinCode.split('').join(' ')}`}>
+                <Text {...CODE_FITS} style={styles.code} accessibilityLabel={`Código ${section.joinCode.split('').join(' ')}`}>
                   {section.joinCode}
                 </Text>
-                <QrCode value={fullLink(section)} size={180} label={`Código QR para unirse a ${place(section)}`} />
-                <Text style={t.onLightStrong}>{section.inviteLink}</Text>
+                <QrCode value={section.inviteLink} size={180} label={`Código QR para unirse a ${place(section)}`} />
+                <Text style={[t.onLightStrong, styles.link]}>{shortLink(section)}</Text>
                 <Text style={[t.onLightSecondary, section.codeExpired ? styles.expired : null]}>{expiryText(section)}</Text>
               </View>
             </Card3D>
-            <View style={styles.actions}>
+            <View style={[styles.actions, isLargeLetter && styles.actionsStacked]}>
               <Button3D
                 label="Compartir enlace"
                 size="secondary"
                 tone="amber"
-                onPress={() => onShare(fullLink(section), section.joinCode)}
-                style={t.grow}
+                onPress={() => onShare(section.inviteLink, section.joinCode)}
+                style={isLargeLetter ? null : t.grow}
               />
-              <Button3D label="Proyectar QR" size="secondary" tone="dark" onPress={() => setProjecting(true)} style={t.grow} />
+              <Button3D label="Proyectar QR" size="secondary" tone="dark" onPress={() => setProjecting(true)} style={isLargeLetter ? null : t.grow} />
             </View>
 
             <SectionTitle>¿Quién puede entrar?</SectionTitle>
@@ -308,13 +312,13 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
             {error ? <Notice tone="error" message={error} /> : null}
 
             <Modal visible={projecting} animationType="fade" onRequestClose={() => setProjecting(false)}>
-              <View style={styles.projector}>
+              <ScrollView style={styles.projectorPage} contentContainerStyle={styles.projector}>
                 <Text style={styles.projectorTitle}>{place(section)}</Text>
-                <QrCode value={fullLink(section)} size={300} label="Código QR ampliado para proyectar en clase" />
-                <Text style={styles.projectorCode}>{section.joinCode}</Text>
-                <Text style={styles.projectorLink}>{section.inviteLink}</Text>
+                <QrCode value={section.inviteLink} size={300} label="Código QR ampliado para proyectar en clase" />
+                <Text {...CODE_FITS} style={styles.projectorCode}>{section.joinCode}</Text>
+                <Text style={styles.projectorLink}>{shortLink(section)}</Text>
                 <Button3D label="Cerrar" tone="dark" onPress={() => setProjecting(false)} />
-              </View>
+              </ScrollView>
             </Modal>
           </>
         )}
@@ -325,20 +329,26 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', alignSelf: 'center' },
+  invitation: { alignItems: 'center' },
+  // The whole width, so a long address continues on the next line.
+  link: { alignSelf: 'stretch', textAlign: 'center' },
   code: { fontFamily: fonts.display, fontSize: 40, letterSpacing: 6, color: colors.textOnLight },
   expired: { color: colors.warningOnLight },
   actions: { flexDirection: 'row', gap: 12 },
+  actionsStacked: { flexDirection: 'column' },
   panel: { gap: 12 },
   rowError: { ...typography.secondary, color: colors.amber },
+  projectorPage: { flex: 1, backgroundColor: colors.white },
+  // It scrolls: with a large letter and a long address it is taller than the phone.
   projector: {
-    flex: 1,
-    backgroundColor: colors.white,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
-    padding: spacing.screenX,
+    paddingHorizontal: spacing.screenX,
+    paddingVertical: 48,
   },
-  projectorTitle: { fontFamily: fonts.display, fontSize: 26, color: colors.textOnLight },
+  projectorTitle: { fontFamily: fonts.display, fontSize: 26, color: colors.textOnLight, textAlign: 'center' },
   projectorCode: { fontFamily: fonts.display, fontSize: 48, letterSpacing: 8, color: colors.textOnLight },
-  projectorLink: { fontFamily: fonts.bodySemi, fontSize: 18, color: colors.textOnLight },
+  projectorLink: { fontFamily: fonts.bodySemi, fontSize: 18, color: colors.textOnLight, alignSelf: 'stretch', textAlign: 'center' },
 });
