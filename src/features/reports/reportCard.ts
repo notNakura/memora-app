@@ -1,14 +1,17 @@
 // Data of Reportar error (20): the report is a local row the sync sends when there is a connection.
+import type { ReportReason } from '../../services/api/reports';
 import { recordChange } from '../../services/sync/recordChange';
 import { type SyncDatabase, withForeignKeysOff } from '../../services/sync/database';
+import { stepsOf } from '../review/cardContent';
 
-export type ReportReason = 'missing_answer' | 'wrong_answer' | 'confusing' | 'inappropriate';
 export const REASONS: { reason: ReportReason; label: string }[] = [
   { reason: 'missing_answer', label: 'Falta una respuesta válida' },
   { reason: 'wrong_answer', label: 'La respuesta es incorrecta' },
   { reason: 'confusing', label: 'La pregunta es confusa' },
   { reason: 'inappropriate', label: 'Contenido inapropiado' },
 ];
+/** The steps of an "ordenar" card come separated by |. */
+export const answerText = (type: string, back: string) => (type === 'ordering' ? stepsOf(back).join(', ') : back);
 /** As the column of the server. */
 export const DESCRIPTION_MAX = 500;
 

@@ -24,7 +24,7 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
 const ready = (lists: Partial<MyDecks>): Loaded<MyDecks> => ({ status: 'ready', data: { assigned: [], mine: [], drafts: [], ...lists } });
 
 async function show(role: DeckRole, state: Loaded<MyDecks>) {
-  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn(), onNewDeck: jest.fn(), onOpenDraft: jest.fn(), onDeleteDraft: jest.fn() };
+  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn(), onNewDeck: jest.fn(), onOpenDraft: jest.fn(), onDeleteDraft: jest.fn(), onReports: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
       <DecksScreen role={role} state={state} loadCatalog={jest.fn()} {...handlers} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
@@ -116,11 +116,23 @@ describe('Mazos (17)', () => {
     expect(onDeleteDraft).toHaveBeenCalledWith('b');
   });
 
+  it('only an author has reports to attend, in Míos', async () => {
+    const { onReports } = await show('student', ready({ assigned: [deck()], mine: [deck({ deckId: 2, isOwn: true })] }));
+    expect(screen.queryByRole('button', { name: 'Reportes de mis tarjetas' })).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Reportes de mis tarjetas' }));
+    expect(onReports).toHaveBeenCalledTimes(1);
+    await screen.unmount();
+    await show('student', ready({ mine: [deck()] }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    expect(screen.queryByRole('button', { name: 'Reportes de mis tarjetas' })).toBeNull();
+  });
+
   it('the notice of a deck waiting to be published goes away once it is published', async () => {
     const saved = { saved: 'queued', notice: 'Se publicará solo.', at: '1' } as const;
     const screenWith = (lists: Partial<MyDecks>) => (
       <SafeAreaProvider initialMetrics={metrics}>
-        <DecksScreen role="student" state={ready(lists)} saved={saved} loadCatalog={jest.fn()} onRetry={jest.fn()} onOpenDeck={jest.fn()} onNewDeck={jest.fn()} onOpenDraft={jest.fn()} onDeleteDraft={jest.fn()} />
+        <DecksScreen role="student" state={ready(lists)} saved={saved} loadCatalog={jest.fn()} onRetry={jest.fn()} onOpenDeck={jest.fn()} onNewDeck={jest.fn()} onOpenDraft={jest.fn()} onDeleteDraft={jest.fn()} onReports={jest.fn()} />
       </SafeAreaProvider>
     );
     const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, cardCount: 1, reason: null, status: 'queued' }] }));

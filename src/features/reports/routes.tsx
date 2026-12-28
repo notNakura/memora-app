@@ -2,17 +2,15 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import { useSession } from '../auth/session';
-import { stepsOf } from '../review/cardContent';
 import type { SessionCard } from '../review/sessionData';
-import { type Report, type ReportableCard, saveReport } from './reportCard';
+import { answerText, type Report, type ReportableCard, saveReport } from './reportCard';
 import { ReportError } from './ReportError';
 
 const SAVE_FAILED = 'No pudimos guardar tu reporte. Toca Enviar reporte otra vez.';
 
 /** The card of a review, once answered: the report shows its answer. */
 export function ReportReviewedCard({ card, onClose }: { card: SessionCard; onClose: () => void }) {
-  const back = card.type === 'ordering' ? stepsOf(card.back).join(', ') : card.back;
-  return <ReportCard card={{ ...card, back }} onClose={onClose} />;
+  return <ReportCard card={{ ...card, back: answerText(card.type, card.back) }} onClose={onClose} />;
 }
 
 /** Put it next to a card, with a key per card. */

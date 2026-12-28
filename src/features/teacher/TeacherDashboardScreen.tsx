@@ -19,13 +19,16 @@ type Props = {
   onNewAssessment: (sectionId: number) => void;
   /** Opens the decks waiting for endorsement in that section. */
   onReviewDecks: (sectionId: number) => void;
+  /** Opens Reportes y tarjetas problemáticas (29), of every section. */
+  onReports: () => void;
   /** Changes when the person is back on this tab: the counters may be old. */
   visits?: number;
   /** At the right of the title. */
   action?: ReactNode;
 };
 
-export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, visits, action }: Props) {
+export function TeacherDashboardScreen(props: Props) {
+  const { client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, onReports, visits, action } = props;
   const { state, outdated, reload } = useLoad(() => client.sections(), visits);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -78,6 +81,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
                 </Card3D>
               ) : null}
               <Button3D label="Nueva evaluación" tone="amber" onPress={() => onNewAssessment(current.sectionId)} />
+              <Button3D label="Reportes y tarjetas problemáticas" size="secondary" tone="dark" onPress={onReports} />
             </>
           );
         }}

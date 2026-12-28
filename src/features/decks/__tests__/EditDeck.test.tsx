@@ -16,13 +16,14 @@ const mockRouter = { canGoBack: () => true, back: jest.fn(), dismissTo: jest.fn(
 const mockSync = jest.fn(async () => undefined);
 let mockOutcome: { offline: boolean; error?: string };
 let mockUnsaved: boolean;
+let mockParams: { deckId: string; card?: string };
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({}));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ deckId: '6' }),
+  useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ dispatch: jest.fn() }),
   usePreventRemove: (prevent: boolean, ask: typeof mockLeave) => {
     mockUnsaved = prevent;
@@ -63,6 +64,7 @@ beforeEach(async () => {
     INSERT INTO card_option (option_id, card_id, text, is_correct) VALUES (1, 61, '1', 1), (2, 61, '7', 0)`);
   jest.clearAllMocks();
   mockOutcome = { offline: false };
+  mockParams = { deckId: '6' };
   update = jest.spyOn(decksApi, 'update').mockResolvedValue({ deck: { deckId: 6 } });
 });
 const show = async () => {
@@ -239,4 +241,19 @@ it('a card half written, given up after coming back from the background, is not 
   expect(screen.queryByLabelText(RECOVERED)).toBeNull();
   expect(mockUnsaved).toBe(false);
   expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).toBeNull();
+});
+
+it('opens on the card to correct; one that is no longer there leaves the deck', async () => {
+  mockParams = { deckId: '6', card: '62' };
+  const view = await show();
+  expect(screen.getByLabelText('Pregunta').props.value).toBe('Dos');
+  await write('Respuesta', 'II');
+  await press('Guardar tarjeta');
+  await press('Guardar cambios');
+  expect(update.mock.calls[0][3]).toEqual({ cards: [expect.objectContaining({ cardId: 62, back: 'II' })] });
+  await view.unmount();
+  mockParams = { deckId: '6', card: '999' };
+  await show();
+  expect(screen.queryByLabelText('Pregunta')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeTruthy();
 });
