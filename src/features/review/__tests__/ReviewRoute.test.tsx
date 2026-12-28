@@ -208,8 +208,13 @@ it('explains why the card is in the queue without losing the session', async () 
   expect(screen.getByLabelText('La recuerdas al: 88 %')).toBeTruthy();
   expect(screen.getByText('Tu meta: 90 %')).toBeTruthy();
   expect(screen.getByText(/bajó de tu meta, por eso aparece hoy.*tardaste 13 s, más del doble de tu promedio/)).toBeTruthy();
-  await press('Entendido');
+  // A double tap on "Entendido" does not rate the card with the button behind it.
+  await tap('Entendido');
   expect(screen.queryByText('Tu meta: 90 %')).toBeNull();
+  await wait(250);
+  await tap(/^Fácil/);
+  expect(logs()).toHaveLength(1);
+  await wait(NEW_FACE_MS);
   await press(/^Bien/);
   expect(logs()).toHaveLength(2);
 

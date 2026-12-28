@@ -48,6 +48,11 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
     setState(next);
   }, []);
 
+  /** Call it when something that covered the card goes away: its last tap may be a double one too. */
+  const ignoreNextTap = useCallback(() => {
+    faceShownAt.current = Date.now();
+  }, []);
+
   const tappedTooSoon = useCallback(() => {
     const elapsed = Date.now() - faceShownAt.current;
     return elapsed >= 0 && elapsed < IGNORE_TAPS_MS;
@@ -189,7 +194,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, explain, retry };
+  return { state, notice, flip, rate, explain, ignoreNextTap, retry };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;

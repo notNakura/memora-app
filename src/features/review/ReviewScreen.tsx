@@ -25,7 +25,7 @@ const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 type Props = { session: ReviewSession; onExit: () => void };
 
 export function ReviewScreen({ session, onExit }: Props) {
-  const { state, notice, flip, rate, explain, retry } = session;
+  const { state, notice, flip, rate, explain, ignoreNextTap, retry } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
 
@@ -73,7 +73,7 @@ export function ReviewScreen({ session, onExit }: Props) {
           {state.phase === 'answer' ? (
             <>
               <CardFace card={state.shown.card} answered={state.answered} />
-              <WhyCard card={state.shown.card} answered={state.answered} explain={explain} />
+              <WhyCard card={state.shown.card} answered={state.answered} explain={explain} onClose={ignoreNextTap} />
               {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
               <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
             </>

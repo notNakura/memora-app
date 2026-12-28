@@ -15,13 +15,17 @@ import { lastReviewText, percent, whyText } from './whyTexts';
 
 const LOAD_FAILED = 'No pudimos leer los datos de esta tarjeta. Inténtalo de nuevo.';
 
-type Props = { card: SessionCard; answered: AnsweredCard; explain: () => Promise<CardExplanation> };
+type Props = { card: SessionCard; answered: AnsweredCard; explain: () => Promise<CardExplanation>; onClose: () => void };
 
-export function WhyCard({ card, answered, explain }: Props) {
+export function WhyCard({ card, answered, explain, onClose }: Props) {
   const [why, setWhy] = useState<CardExplanation | null>(null);
   const [failed, setFailed] = useState(false);
   const reduceMotion = useReducedMotion();
-  const close = () => setWhy(null);
+  // The rating buttons are right under "Entendido".
+  const close = () => {
+    onClose();
+    setWhy(null);
+  };
   const open = async () => {
     setFailed(false);
     try {
