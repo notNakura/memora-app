@@ -49,10 +49,13 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
 
 1. Calcular R de las tarjetas con `due_at ≤ ahora` (y las que bajaron de la meta).
 2. Ordenar de menor a mayor R (más riesgo primero).
-3. Agregar nuevas hasta `app_user.daily_new_limit`.
-4. Intercalar materias y unidades.
+3. Agregar nuevas hasta `app_user.daily_new_limit`, descontando las que ya se vieron hoy.
+4. Intercalar materias y unidades. Un repaso se adelanta como máximo 9 puestos, para no perder el orden por riesgo.
 5. Unidades bloqueadas: no entran tarjetas de una unidad si la anterior no está dominada, salvo que exista
-   un registro en `unit_unlock`.
+   un registro en `unit_unlock`. Una unidad está dominada cuando al menos el 80 % de sus tarjetas (en los mazos del
+   estudiante) está en `mastered`; las unidades sin tarjetas se saltan.
+6. Entran los mazos propios, agregados o asignados a una sección activa, de todas las instituciones del estudiante,
+   salvo las suspendidas (solo lectura).
 
 ## Modo examen
 
