@@ -98,8 +98,9 @@ export async function previewRatings(
 }
 
 export type CardExplanation = {
-  /** new: never reviewed; learning: failed or just started; exam: the exam raised the goal; at_risk: the rest. */
-  reason: 'new' | 'learning' | 'exam' | 'at_risk';
+  /** new: never reviewed; learning: failed or just started; exam: the exam raised the goal; at_risk: the rest.
+   * A session of a reinforcement plan says plan, whatever the card is. */
+  reason: 'new' | 'learning' | 'exam' | 'at_risk' | 'plan';
   lastReviewAt: Date | null;
   /** Days since the last review, with decimals; null for a new card. */
   elapsedDays: number | null;

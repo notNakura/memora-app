@@ -2,32 +2,34 @@
 // Visual reference: design/pantallas_png/14_Resultados_y_plan_de_refuerzo.png
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { Memo, type MemoPose } from '../../components/Memo';
 import { Notice } from '../../components/Notice';
+import { READ_ONLY_MESSAGE } from '../../services/sync';
 import { base3D, colors, fonts, radius, typography } from '../../theme';
 import { plural } from '../review/reviewTexts';
 import { EmptyState, LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
-import { decimalText, goalText, percentText } from './assessmentTexts';
+import { decimalText, goalText, percentText, planAction, planProgressText, RETAKE_AFTER_PLAN } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 const NOT_SENT = 'Resultado calculado en el teléfono. Se confirma cuando se envíen tus respuestas.';
 const OUT_OF_TIME = 'Se acabó el tiempo. Las preguntas sin responder cuentan como falladas.';
 
-type Props = { state: Loaded<{ result: AttemptResult | null; at: Date }>; onRetry: () => void; onExit: () => void };
+type Props = { state: Loaded<{ result: AttemptResult | null; at: Date }>; onRetry: () => void; onStartPlan: () => void; onExit: () => void };
 
-export function ResultsScreen({ state, onRetry, onExit }: Props) {
+export function ResultsScreen({ state, onRetry, onStartPlan, onExit }: Props) {
   const result = state.status === 'ready' ? state.data.result : null;
   return (
     <TeacherFrame title="Resultados" subtitle={result ? `${result.title} · Intento ${result.number}` : undefined} onBack={onExit}>
       <LoadGate state={state} onRetry={onRetry}>
-        {() => (result ? <Result result={result} /> : <EmptyState title="Este resultado ya no está en el teléfono" message="Vuelve a Evaluar para ver tu historial." />)}
+        {() => (result ? <Result result={result} onStartPlan={onStartPlan} /> : <EmptyState title="Este resultado ya no está en el teléfono" message="Vuelve a Evaluar para ver tu historial." />)}
       </LoadGate>
     </TeacherFrame>
   );
 }
 
-function Result({ result }: { result: AttemptResult }) {
+function Result({ result, onStartPlan }: { result: AttemptResult; onStartPlan: () => void }) {
   const { cards, updatesCards } = result;
   return (
     <>
@@ -41,7 +43,7 @@ function Result({ result }: { result: AttemptResult }) {
         </View>
       ) : null}
       {updatesCards ? null : <Text style={styles.note}>Esta evaluación no cambia tus tarjetas.</Text>}
-      <Next result={result} />
+      <Next result={result} onStartPlan={onStartPlan} />
       {result.grade === null ? null : <Text style={styles.note}>{`Nota de la evaluación: ${decimalText(result.grade)} / 20`}</Text>}
     </>
   );
@@ -74,11 +76,13 @@ function Goal({ masteryPct, minMastery }: Pick<AttemptResult, 'masteryPct' | 'mi
   );
 }
 
+/** With a large font the columns go one below the other, so that no word or button is cut. */
+const useIsLargeFont = () => useWindowDimensions().fontScale > 1.4;
+
 function Stat({ value, label, color }: { value: number; label: string; color: string }) {
-  // One below the other with a large font, so that no word is cut.
-  const isLarge = useWindowDimensions().fontScale > 1.4;
+  const isLarge = useIsLargeFont();
   return (
-    <Card3D tone="dark" style={[styles.stat, isLarge && styles.wideStat]} contentStyle={styles.statFace}>
+    <Card3D tone="dark" style={[styles.stat, isLarge && styles.wide]} contentStyle={styles.statFace}>
       <View accessible accessibilityLabel={`${value} ${label}`}>
         <Text style={[styles.statValue, { color }]}>{value}</Text>
         <Text style={styles.statLabel}>{label}</Text>
@@ -87,14 +91,31 @@ function Stat({ value, label, color }: { value: number; label: string; color: st
   );
 }
 
-function Next({ result: { reached, plan, updatesCards } }: { result: AttemptResult }) {
+function Next({ result, onStartPlan }: { result: AttemptResult; onStartPlan: () => void }) {
+  const { reached, plan, retake, updatesCards } = result;
   if (reached) {
     return <NextCard tone="teal" pose="celebrating" title="¡Meta alcanzada!" text="Sigue con tus repasos de Hoy para no olvidarlo." />;
   }
-  if (plan) {
-    const text = plan.cardCount === 1 ? 'Repasa la tarjeta fallada.' : `Repasa poco a poco las ${plan.cardCount} tarjetas falladas.`;
-    return <NextCard pose="studying" title={`Plan de refuerzo de ${plural(plan.days, 'día', 'días')}`} text={text} />;
+  if (retake === 'ready') {
+    return <NextCard pose="hello" title="Segunda oportunidad" text="Ya puedes presentarla otra vez desde Evaluar. Para la nota vale tu mejor intento." />;
   }
+  if (retake === 'after_sync') {
+    return <NextCard pose="resting" title="Segunda oportunidad" text="Conéctate a internet para habilitarla." />;
+  }
+  if (plan?.pending.length) {
+    const { label, note } = planAction(plan);
+    const cards = plan.total === 1 ? 'Repasa la tarjeta fallada.' : `Repasa poco a poco las ${plan.total} tarjetas falladas.`;
+    return (
+      <NextCard
+        pose="studying"
+        title={`Plan de refuerzo de ${plural(plan.days, 'día', 'días')}`}
+        text={[note ?? cards, ...(plan.done ? [`Llevas ${planProgressText(plan)}.`] : []), ...(retake ? [RETAKE_AFTER_PLAN] : [])].join(' ')}
+      >
+        {result.isSuspended ? <Text style={styles.nextBody}>{READ_ONLY_MESSAGE}</Text> : <Button3D label={label} size="secondary" tone="ink" onPress={onStartPlan} style={styles.action} />}
+      </NextCard>
+    );
+  }
+  if (plan) return <NextCard pose="celebrating" title="Plan de refuerzo completo" text="Sigue con tus repasos de Hoy para no olvidarlo." />;
   return (
     <NextCard
       pose="studying"
@@ -107,9 +128,10 @@ function Next({ result: { reached, plan, updatesCards } }: { result: AttemptResu
 type NextProps = { tone?: 'amber' | 'teal'; pose: MemoPose; title: string; text: string; children?: ReactNode };
 
 function NextCard({ tone = 'amber', pose, title, text, children }: NextProps) {
+  const isLarge = useIsLargeFont();
   return (
     <Card3D tone={tone} contentStyle={styles.next}>
-      <View style={styles.nextText}>
+      <View style={[styles.nextText, isLarge && styles.wide]}>
         <Text style={styles.nextLabel}>Qué sigue</Text>
         <Text accessibilityRole="header" style={styles.nextTitle}>
           {title}
@@ -133,7 +155,7 @@ const styles = StyleSheet.create({
   mark: { position: 'absolute', top: -6, width: 3, height: 24, marginLeft: -3, borderRadius: 2, backgroundColor: colors.warningOnLight },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   stat: { flexGrow: 1, flexBasis: 150 },
-  wideStat: { flexBasis: '100%' },
+  wide: { flexBasis: '100%' },
   statFace: { paddingVertical: 16, paddingHorizontal: 14 },
   statValue: { fontFamily: fonts.display, fontSize: 40 },
   statLabel: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnDark },
@@ -143,5 +165,6 @@ const styles = StyleSheet.create({
   nextLabel: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textOnLight },
   nextTitle: { fontFamily: fonts.display, fontSize: 24, lineHeight: 29, color: colors.textOnLight },
   nextBody: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.textOnLight },
+  action: { alignSelf: 'flex-start', marginTop: 6 },
   memo: { marginLeft: 'auto' },
 });

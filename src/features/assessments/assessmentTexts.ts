@@ -2,6 +2,7 @@ import { dayNumber, localDay } from '../../services/review/dates';
 import { plural, secondsText } from '../review/reviewTexts';
 import { shortDate } from '../teacher/texts';
 import type { AssessmentSummary } from './assessmentList';
+import type { ReinforcementPlan } from './attemptResults';
 
 /** "6:05 p. m." */
 export function hourText(at: Date): string {
@@ -40,7 +41,7 @@ export function phaseText(assessment: AssessmentSummary, now: Date): string {
   const closing = closingText(assessment, now);
   switch (assessment.phase) {
     case 'open':
-      return `Pendiente · ${closing}`;
+      return `${assessment.isRetake ? 'Segunda oportunidad' : 'Pendiente'} · ${closing}`;
     case 'upcoming':
       return `Pendiente · abre ${momentText(assessment.opensAt!, now)} · ${closing}`;
     case 'in_progress':
@@ -71,3 +72,19 @@ export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
 export const ELSEWHERE = 'La empezaste en otro teléfono. Termínala allí.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;
+
+export const RETAKE_AFTER_PLAN = 'Al completarlo se habilita tu segunda oportunidad.';
+export const retakeAfterSync = (title: string) => `Conéctate a internet para habilitar tu segunda oportunidad en ${title}.`;
+
+export const planProgressText = ({ done, total }: ReinforcementPlan) => `${done} de ${plural(total, 'tarjeta repasada', 'tarjetas repasadas')}`;
+
+/** The last day whose cards a session of the plan takes: today or, when nothing is left for today, the next one with cards. */
+export const sessionDay = ({ day, pending }: ReinforcementPlan) => Math.max(day, pending[0]?.day ?? day);
+
+/** What the button of the plan does and, when today's cards are done, when the next ones are due. */
+export function planAction(plan: ReinforcementPlan): { label: string; note: string | null } {
+  const next = sessionDay(plan);
+  if (next === plan.day) return { label: 'Empezar refuerzo', note: null };
+  const wait = next - plan.day;
+  return { label: `Adelantar el día ${next}`, note: `Por hoy terminaste. Las siguientes tocan ${wait === 1 ? 'mañana' : `en ${wait} días`}.` };
+}

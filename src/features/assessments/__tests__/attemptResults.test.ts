@@ -18,7 +18,8 @@ beforeEach(async () => {
   seedTwoInstitutions(node.raw);
   seedSection(node.raw);
 });
-const read = (institutionId = 1) => readResults(node.db, { userId: 3, institutionId });
+const now = new Date('2026-12-20T16:00:00.000Z');
+const read = (institutionId = 1, at = now) => readResults(node.db, { userId: 3, institutionId, now: at });
 
 type Fields = { number?: number; here?: 0 | 1; mastery?: number; grade?: number; finishedAt?: string };
 /** `answers`: right, wrong or without an option, by question; the ones left out were not reached. */
@@ -57,7 +58,9 @@ it('works out the result without a connection, with the cards that can still be 
   expect(await read()).toEqual([
     expect.objectContaining({
       ...{ attemptId: 'mine', number: 1, minMastery: 80, masteryPct: 33.33, reached: false, grade: null, isEstimate: true },
-      ...{ ranOutOfTime: true, cards: { right: 1, failed: 2 }, plan: { days: 3, cardCount: 1 }, counts: false },
+      ...{ ranOutOfTime: true, cards: { right: 1, failed: 2 }, counts: false },
+      plan: { days: 3, day: 1, total: 1, done: 0, pending: [{ cardId: 12, day: 1 }] },
+      retake: 'after_plan',
     }),
   ]);
   node.raw.exec('UPDATE assessment SET show_grade = 1, creates_plan = 0');
@@ -73,11 +76,65 @@ it('says what the server says once it grades the attempt, also for one of anothe
     INSERT INTO reinforcement_plan (plan_id, attempt_id, days) VALUES (1, 'mine', 3); INSERT INTO plan_card (plan_id, card_id, day) VALUES (1, 12, 1);`);
   addAttempt('other', 1, [], { number: 2, here: 0, mastery: 100, grade: 20, finishedAt: '2026-12-21T15:10:00' });
   const [second, first] = await read();
-  expect(first).toMatchObject({ grade: 13.33, plan: { days: 3, cardCount: 1 }, counts: false });
+  expect(first).toMatchObject({ grade: 13.33, plan: { days: 3, total: 1 }, retake: null, counts: false });
   expect(second).toMatchObject({ attemptId: 'other', reached: true, cards: { right: 3, failed: 0 }, ranOutOfTime: false, counts: true });
   // With questions of different points, only the server knows how many were right.
   node.raw.exec('UPDATE question SET points = 2 WHERE question_id = 101');
   expect((await read())[0].cards).toBeNull();
+});
+
+const review = (cardId: number, at: string, rating = 3, source = 'reinforcement', id = `${cardId}-${at}-${rating}`) =>
+  node.raw.exec(`INSERT INTO review_log (review_id, student_id, card_id, occurred_at, source, rating, applied_rating, response_time_ms, new_stability, new_difficulty)
+    VALUES ('${id}', 3, ${cardId}, '${at}', '${source}', ${rating}, ${rating}, 4000, 3, 5)`);
+
+it('advances the plan like the server: only with its own reviews, recalled and after the attempt', async () => {
+  node.raw.exec('UPDATE card SET is_active = 1');
+  addAssessment(node.raw, 1);
+  addAttempt('mine', 1, [false, false, true]);
+  const plan = async (at = now) => (await read(1, at))[0].plan;
+  review(10, '2026-12-20T15:09:59.999Z');
+  review(10, '2026-12-20T15:20:00.000Z', 1);
+  review(10, '2026-12-20T15:21:00.000Z', 3, 'review');
+  review(11, '2026-12-20T15:22:00.000Z', 3, 'reinforcement', 'refused');
+  node.raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('review_log', 'refused', 'insert', '{}', 'x')");
+  expect(await plan()).toEqual({ days: 3, day: 1, total: 2, done: 0, pending: [{ cardId: 10, day: 1 }, { cardId: 11, day: 2 }] });
+  review(10, '2026-12-20T15:10:00.000Z', 2);
+  expect(await plan(new Date('2026-12-21T16:00:00Z'))).toMatchObject({ day: 2, done: 1, pending: [{ cardId: 11, day: 2 }] });
+  expect(await plan(new Date('2026-12-30T16:00:00Z'))).toMatchObject({ day: 3 });
+
+  // The plan of the server, with what another phone did in it, adds the reviews of this one.
+  node.raw.exec(`UPDATE attempt SET mastery_pct = 33.33; PRAGMA foreign_keys = OFF; INSERT INTO reinforcement_plan (plan_id, attempt_id, days) VALUES (1, 'mine', 3);
+    INSERT INTO plan_card (plan_id, card_id, day, is_completed) VALUES (1, 10, 1, 0), (1, 11, 2, 1), (1, 12, 3, 0)`);
+  expect((await read())[0]).toMatchObject({ plan: { total: 3, done: 2, pending: [{ cardId: 12, day: 3 }] }, retake: 'after_plan' });
+  // It does not wait for a card its author deleted.
+  node.raw.exec('UPDATE card SET is_active = 0 WHERE card_id = 12');
+  expect((await read())[0]).toMatchObject({ plan: { total: 2, done: 2, pending: [] }, retake: 'ready' });
+});
+
+it('opens the second attempt with the conditions of the server', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  addAttempt('mine', 1, [true, false]);
+  const retake = async (at = now) => (await read(1, at)).at(-1)!.retake;
+  const having = async (change: string, undo: string, at = now) => {
+    node.raw.exec(change);
+    const found = await retake(at);
+    node.raw.exec(undo);
+    return found;
+  };
+  expect(await retake()).toBe('after_plan');
+  expect(await having('UPDATE assessment SET creates_plan = 0', 'UPDATE assessment SET creates_plan = 1')).toBe('ready');
+  expect(await having('UPDATE assessment SET allows_retake = 0', 'UPDATE assessment SET allows_retake = 1')).toBeNull();
+  expect(await having('UPDATE assessment SET min_mastery = 0.5', 'UPDATE assessment SET min_mastery = 0.8')).toBeNull();
+  expect(await retake(new Date('2026-12-23T22:00:00Z'))).toBeNull();
+  node.raw.exec("INSERT INTO assessment_exception (assessment_id, student_id, granted_by, new_closes_at, reason) VALUES (1, 3, 2, '2026-12-30T22:00:00', 'x')");
+  expect(await retake(new Date('2026-12-23T22:00:00Z'))).toBe('after_plan');
+  // The card of a failed question is inactive: the server may ask for the one that replaced it.
+  node.raw.exec('UPDATE card SET is_active = 0 WHERE card_id = 12');
+  expect((await read())[0]).toMatchObject({ plan: null, retake: 'after_sync' });
+  node.raw.exec('UPDATE attempt SET mastery_pct = 50');
+  expect(await retake()).toBe('ready');
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, attempt_number, started_at, started_here) VALUES ('second', 1, 3, 2, '2026-12-20T15:30:00.000Z', 1)");
+  expect(await retake()).toBeNull();
 });
 
 it('leaves out an attempt in progress, refused or of a diagnostic', async () => {

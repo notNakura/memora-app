@@ -5,6 +5,7 @@ import { newRecordId, recordChange } from '../../services/sync';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { discardAttempt, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
+import { loadResults } from './attemptResults';
 import { type AttemptClock, momentAt, usedMs } from './attemptClock';
 import { timeLimits } from './timeLimits';
 
@@ -208,17 +209,22 @@ type StartInput = { studentId: number; assessmentId: number; now: Date };
 type StartRow = { opens_at: string | null; closes_at: string | null; new_closes_at: string | null; questions: number };
 
 /**
- * Starts the first attempt, or returns the one there is. One the server refused is replaced: it does not count.
+ * Starts the first attempt or, when the first one allows it, the second; otherwise returns the latest one. The ones the
+ * server refused are replaced: they do not count.
  * Throws ReadOnlyInstitutionError in a suspended institution.
  */
 export const startAttempt = (db: SyncDatabase, { studentId, assessmentId, now }: StartInput): Promise<StartResult> =>
   atomically(db, async () => {
-    const existing = await db.getFirstAsync<{ attempt_id: string; refusal: string | null }>(
+    const attempts = await db.getAllAsync<{ attempt_id: string; refusal: string | null }>(
       `SELECT t.attempt_id, ${refusalOf('t.attempt_id')} AS refusal FROM attempt t
-        WHERE t.assessment_id = ? AND t.student_id = ? ORDER BY t.attempt_number DESC LIMIT 1`,
+        WHERE t.assessment_id = ? AND t.student_id = ? ORDER BY t.attempt_number DESC`,
       [assessmentId, studentId],
     );
-    if (existing && existing.refusal === null) return { attemptId: existing.attempt_id };
+    const latest = attempts.find((t) => t.refusal === null);
+    if (latest) {
+      const results = await loadResults(db, { userId: studentId, assessmentId, now });
+      if (!results.some((r) => r.retake === 'ready')) return { attemptId: latest.attempt_id };
+    }
     const row = await db.getFirstAsync<StartRow>(
       `SELECT a.opens_at, a.closes_at, x.new_closes_at,
               (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions
@@ -229,9 +235,12 @@ export const startAttempt = (db: SyncDatabase, { studentId, assessmentId, now }:
     if (!row?.questions) return { refused: 'unavailable' };
     const phase = phaseWithoutAttempt(parseUtc(row.opens_at), closingDate(row), now);
     if (phase !== 'open') return { refused: phase };
-    if (existing) await discardAttempt(db, existing.attempt_id);
+    for (const refused of attempts.filter((t) => t.refusal !== null)) await discardAttempt(db, refused.attempt_id);
     const attemptId = newRecordId();
-    const start = { attempt_id: attemptId, assessment_id: assessmentId, student_id: studentId, attempt_number: 1, started_at: now.toISOString() };
+    const start = {
+      ...{ attempt_id: attemptId, assessment_id: assessmentId, student_id: studentId },
+      ...{ attempt_number: latest ? 2 : 1, started_at: now.toISOString() },
+    };
     await recordChange(db, 'attempt', attemptId, 'insert', start);
     await db.runAsync('UPDATE attempt SET started_here = 1 WHERE attempt_id = ?', [attemptId]);
     return { attemptId };
