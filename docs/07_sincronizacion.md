@@ -7,8 +7,8 @@
   notificaciones.
 - Toda escritura local se registra también en `pending_change` (tabla, id, operación, JSON).
 - Varias personas pueden usar el mismo teléfono: cada cambio guarda su cuenta (`pending_change.user_id`) y solo se envía
-  con la sesión de esa cuenta. Al cerrar sesión con cambios sin enviar la aplicación avisa que se enviarán cuando la
-  persona vuelva a entrar en ese teléfono. La descarga de una cuenta no toca lo pendiente de otra.
+  con la sesión de esa cuenta. Al cerrar sesión con cambios sin enviar, o si la sesión termina sola, la aplicación avisa que
+  se enviarán cuando la persona vuelva a entrar en ese teléfono. La descarga de una cuenta no toca lo pendiente de otra.
 - Al recuperar conexión se envían los cambios pendientes y se reciben los del servidor; cada
   sincronización queda en `sync_log` (enviados, recibidos, conflictos, resultado).
 
@@ -79,6 +79,9 @@ servidor; un `error_report` sin enviar lleva un número negativo hasta recibir e
    - Si dos teléfonos gastan la misma congelación en días distintos, vale la del día más reciente. La racha del otro se
      corta en el día que ya no está congelado.
    - Una racha con fecha futura, por un reloj adelantado, se descarta al sincronizar.
+   - El teléfono cuenta los días con su propia zona horaria. Al este de Venezuela, de madrugada (en Madrid, entre las 00:00
+     y las 05:00), «mañana» en el teléfono es pasado mañana en Venezuela. Por eso el servidor puede devolver lo gastado en
+     «Congelar mañana», y ese día queda sin congelar.
 
 ## Evaluaciones
 

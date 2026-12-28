@@ -52,6 +52,11 @@ type SessionContextValue = SessionState & {
   applyUser(user: User): Promise<void>;
   /** Choice saved in step 1 on this phone, or null. */
   signupChoice: SignupChoice | null;
+  /**
+   * The session ended by itself (expired or revoked) and nobody has signed in since; null otherwise. `userId` is null when
+   * it had already ended when the app opened: the saved token does not say whose it is.
+   */
+  ended: { userId: number | null } | null;
   /** Email to prefill in step 1 after "Cambiar correo". */
   lastEmail: string | null;
   register(email: string, password: string, choice: SignupChoice): Promise<void>;
@@ -112,6 +117,7 @@ export function SessionProvider({
   const [state, setState] = useState<SessionState>({ status: 'loading', user: null });
   const [signupChoice, setSignupChoice] = useState<SignupChoice | null>(null);
   const [lastEmail, setLastEmail] = useState<string | null>(null);
+  const [ended, setEnded] = useState<SessionContextValue['ended']>(null);
   const [activeInstitutionId, setActiveInstitutionId] = useState<number | null>(null);
   const [activeRole, setActiveRole] = useState<MembershipRole | null>(null);
   const accessToken = useRef<string | null>(null);
@@ -137,6 +143,7 @@ export function SessionProvider({
       signedInId.current = session.user.id;
       await store.set(session.refreshToken);
       setLastEmail(null);
+      setEnded(null);
       await applyUser(session.user);
     },
     [store, applyUser],
@@ -159,10 +166,13 @@ export function SessionProvider({
     [activeStore],
   );
 
-  const endSession = useCallback(async () => {
+  /** `byItself`: the person did not ask for it. */
+  const endSession = useCallback(async (byItself: boolean) => {
+    const userId = signedInId.current;
     accessToken.current = null;
     signedInId.current = null;
     await store.clear();
+    setEnded(byItself ? { userId } : null);
     setState({ status: 'signedOut', user: null });
   }, [store]);
 
@@ -186,8 +196,11 @@ export function SessionProvider({
       } catch (err) {
         // Expired, revoked or disabled: forget the token. Offline: also signed out for now,
         // until the local replica can open the app without the server (docs/07_sincronizacion.md).
-        if (err instanceof ApiError && err.code !== 'NETWORK') await store.clear();
-        if (!cancelled) setState({ status: 'signedOut', user: null });
+        const isOver = err instanceof ApiError && err.code !== 'NETWORK';
+        if (isOver) await store.clear();
+        if (cancelled) return;
+        if (isOver) setEnded({ userId: null });
+        setState({ status: 'signedOut', user: null });
       }
     })();
     return () => {
@@ -214,7 +227,7 @@ export function SessionProvider({
       const saved = await store.get();
       assertSameSession();
       if (!saved) {
-        await endSession();
+        await endSession(true);
         throw new ApiError(401, 'SESSION_EXPIRED', 'Tu sesión terminó. Inicia sesión de nuevo.');
       }
       let renewed: Session;
@@ -222,7 +235,7 @@ export function SessionProvider({
         renewed = await api.refresh(saved);
       } catch (err) {
         assertSameSession();
-        if (err instanceof ApiError && err.code !== 'NETWORK') await endSession();
+        if (err instanceof ApiError && err.code !== 'NETWORK') await endSession(true);
         throw err;
       }
       assertSameSession();
@@ -239,6 +252,7 @@ export function SessionProvider({
       withAccess,
       applyUser,
       signupChoice,
+      ended,
       lastEmail,
       register: async (email, password, choice) => {
         await choiceStore.set(choice);
@@ -253,7 +267,7 @@ export function SessionProvider({
       resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;
-        await endSession();
+        await endSession(false);
         await quietly(() => activeStore.clear(), undefined);
         setActiveInstitutionId(null);
         setActiveRole(null);
@@ -292,6 +306,7 @@ export function SessionProvider({
     [
       state,
       signupChoice,
+      ended,
       lastEmail,
       activeInstitutionId,
       activeRole,
