@@ -7,34 +7,36 @@ import { Card3D } from '../../components/Card3D';
 import { Memo, type MemoPose } from '../../components/Memo';
 import { Notice } from '../../components/Notice';
 import { READ_ONLY_MESSAGE } from '../../services/sync';
+import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius, typography } from '../../theme';
 import { plural } from '../review/reviewTexts';
 import { EmptyState, LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
-import { decimalText, goalText, percentText, planAction, planProgressText, RETAKE_AFTER_PLAN } from './assessmentTexts';
+import { decimalText, goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 const NOT_SENT = 'Resultado calculado en el teléfono. Se confirma cuando se envíen tus respuestas.';
 const OUT_OF_TIME = 'Se acabó el tiempo. Las preguntas sin responder cuentan como falladas.';
 
-type Props = { state: Loaded<{ result: AttemptResult | null; at: Date }>; onRetry: () => void; onStartPlan: () => void; onExit: () => void };
+type Props = { state: Loaded<{ result: AttemptResult | null; rejection?: Rejection; at: Date }>; onRetry: () => void; onStartPlan: () => void; onExit: () => void };
 
 export function ResultsScreen({ state, onRetry, onStartPlan, onExit }: Props) {
   const result = state.status === 'ready' ? state.data.result : null;
   return (
     <TeacherFrame title="Resultados" subtitle={result ? `${result.title} · Intento ${result.number}` : undefined} onBack={onExit}>
       <LoadGate state={state} onRetry={onRetry}>
-        {() => (result ? <Result result={result} onStartPlan={onStartPlan} /> : <EmptyState title="Este resultado ya no está en el teléfono" message="Vuelve a Evaluar para ver tu historial." />)}
+        {({ rejection }) => (result ? <Result result={result} rejection={rejection} onStartPlan={onStartPlan} /> : <EmptyState title="Este resultado ya no está en el teléfono" message="Vuelve a Evaluar para ver tu historial." />)}
       </LoadGate>
     </TeacherFrame>
   );
 }
 
-function Result({ result, onStartPlan }: { result: AttemptResult; onStartPlan: () => void }) {
+function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rejection?: Rejection; onStartPlan: () => void }) {
   const { cards, updatesCards } = result;
   return (
     <>
       {result.ranOutOfTime ? <Notice message={OUT_OF_TIME} /> : null}
-      {result.isEstimate ? <Notice message={NOT_SENT} /> : null}
+      {rejection ? <Notice tone="error" message={rejectionText(rejection)} /> : null}
+      {result.isEstimate && !rejection?.isEnd ? <Notice message={NOT_SENT} /> : null}
       <Goal {...result} />
       {cards ? (
         <View style={styles.stats}>

@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
+import { readRejections } from '../../services/sync/refusedAttempts';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
@@ -45,7 +46,7 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
       if (await settleAttempts(database, userId, now)) void requestSync();
       const assessments = await readAssessments(database, { userId, institutionId, now });
       const results = await readResults(database, { userId, institutionId, now });
-      return { assessments: withRetakes(assessments, results), results };
+      return { assessments: withRetakes(assessments, results), results, rejections: await readRejections(database, userId) };
     },
     [userId, institutionId],
   );
@@ -103,7 +104,7 @@ function Results({ userId, institutionId, attemptId, onExit }: AttemptProps & { 
   const read = useCallback(
     async (database: SyncDatabase, now: Date) => {
       const results = await readResults(database, { userId, institutionId, now });
-      return { result: results.find((r) => r.attemptId === attemptId) ?? null };
+      return { result: results.find((r) => r.attemptId === attemptId) ?? null, rejection: (await readRejections(database, userId)).get(attemptId) };
     },
     [userId, institutionId, attemptId],
   );

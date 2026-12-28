@@ -10,7 +10,7 @@ import { useAutoSync } from '../useAutoSync';
 it('every call says whose sync it is, so the session refuses one still running when another account signs in', async () => {
   mockSyncNow.mockResolvedValue({ offline: false });
   const call = jest.fn(async (fn: (token: string) => Promise<unknown>, _userId: number) => fn('token'));
-  const hook = await renderHook((props: { userId: number }) => useAutoSync({ ...props, call: call as SyncDeps['call'] }), {
+  const hook = await renderHook((props: { userId: number }) => useAutoSync({ ...props, call: call as SyncDeps['call'], settle: async () => false }), {
     initialProps: { userId: 3 },
   });
   await hook.rerender({ userId: 4 });

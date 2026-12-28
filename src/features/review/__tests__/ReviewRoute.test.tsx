@@ -3,10 +3,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { registerSyncRunner } from '../../../services/sync/requestSync';
 
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 const mockRouter = { canGoBack: () => true, back: jest.fn(), replace: jest.fn() };
-const mockSync = jest.fn();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
@@ -17,10 +17,6 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: (key: string, value: string) => mockStore.setItemAsync(key, value),
 }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: jest.fn() }) }));
-jest.mock('../../../services/sync/syncNow', () => ({
-  ...jest.requireActual('../../../services/sync/syncNow'),
-  syncNow: (deps: unknown) => mockSync(deps),
-}));
 const mockHaptics = { selectionAsync: jest.fn(), notificationAsync: jest.fn(), impactAsync: jest.fn() };
 jest.mock('expo-haptics', () => ({
   selectionAsync: async () => mockHaptics.selectionAsync(),
@@ -37,6 +33,8 @@ const start = new Date('2026-12-20T15:00:00.000Z');
 const daysAgo = (days: number) => new Date(start.getTime() - days * 86_400_000).toISOString();
 
 let appState: (state: string) => void;
+const sync = jest.fn(async () => undefined);
+let unregister: () => void;
 let db: Awaited<ReturnType<typeof openNodeDb>>;
 
 /** Cards 10 (due, stability 10, average 6 s) and 20 (new) of the shared fixture, both added by the student. */
@@ -45,6 +43,7 @@ beforeEach(async () => {
   mockStored.clear();
   mockStore.getItemAsync.mockImplementation(async (key: string) => mockStored.get(key) ?? null);
   mockStore.setItemAsync.mockImplementation(async (key: string, value: string) => void mockStored.set(key, value));
+  unregister = registerSyncRunner(sync);
   jest.useFakeTimers({ now: start, doNotFake: ['nextTick', 'queueMicrotask'] });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     const previous = appState;
@@ -66,6 +65,7 @@ beforeEach(async () => {
       last_review_at = '${daysAgo(12)}', due_at = '${daysAgo(2)}' WHERE card_id = 10;`);
 });
 afterEach(() => {
+  unregister();
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -128,7 +128,8 @@ it('measures the answer without the background, shows real intervals and saves e
   await press('Cerrar repaso');
   expect(mockRouter.back).toHaveBeenCalled();
   await screen.unmount();
-  expect(mockSync).toHaveBeenCalledWith(expect.objectContaining({ userId: 3, db: mockDb }));
+  // The automatic sync, which tries again if it fails.
+  expect(sync).toHaveBeenCalledTimes(1);
   await open();
   expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
   expect(screen.getByText('1 / 1')).toBeTruthy();

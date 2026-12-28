@@ -47,7 +47,7 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   | `usuarios/institucion/ID`, `moderacion/institucion/ID` | Usuarios (36), Moderación (37) | `join_request` y `report_update` al administrador |
   | `inicio/institucion/ID` | Inicio (6) | `membership_update` |
   | `instituciones` | Mis instituciones (22) | `membership_update` |
-  | `reportes?tarjeta=ID` | Reportes (29), cuando exista; por ahora se explica | `leech_alert`, `report_update` al autor |
+  | `reportes?tarjeta=ID` | Reportes (29) en esa tarjeta | `leech_alert`, `report_update` al autor |
 
   Sin `link`, el aviso solo se marca como leído. El teléfono deduce la institución del destino y la activa si hace falta.
   Con el ID se va directo, si la persona conserva ahí el rol que hace falta. Los avisos anteriores no traen el ID de la

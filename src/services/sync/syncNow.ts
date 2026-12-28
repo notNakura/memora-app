@@ -5,6 +5,7 @@ import type { OutgoingChange, SyncApi } from '../api/sync';
 import { applyPull } from './applyPull';
 import { publishDrafts } from './deckDrafts';
 import { type SyncDatabase, withForeignKeysOff } from './database';
+import { hasHeld, type PendingRow, readUnsent } from './pending';
 import { UPLOAD_TABLES } from './tables';
 
 export type SyncOutcome = {
@@ -13,6 +14,8 @@ export type SyncOutcome = {
   offline: boolean;
   /** Something is left to send that may work in a while: there was no connection or the server failed. */
   retry?: boolean;
+  /** With `retry`: there are reviews, answers or other changes to send, not only drafts of decks. */
+  unsent?: boolean;
   sent: number;
   received: number;
   conflicts: number;
@@ -34,8 +37,6 @@ export type SyncDeps = {
 };
 
 const PUSH_BATCH = 200;
-
-type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string };
 
 type Listener = (outcome: SyncOutcome, userId: number) => void;
 const listeners = new Set<Listener>();
@@ -138,12 +139,8 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
   try {
     // Rejected changes stay queued with their reason but are not sent again; the decks not published yet go after the
     // pull below.
-    const pending = await db.getAllAsync<PendingRow>(
-      `SELECT change_id, table_name, record_id, operation, payload_json FROM pending_change
-        WHERE user_id = ? AND rejected_reason IS NULL AND table_name IN (${SENT_FIRST.map(() => '?').join(', ')})
-        ORDER BY change_id`,
-      [userId, ...SENT_FIRST],
-    );
+    const pending = await readUnsent(db, userId, SENT_FIRST);
+    const held = await hasHeld(db, userId);
     for (let i = 0; i < pending.length; i += PUSH_BATCH) {
       const batch = pending.slice(i, i + PUSH_BATCH);
       const changes: OutgoingChange[] = batch.map((p) => ({
@@ -199,6 +196,8 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
       cursor = pull.cursor;
     };
     await receive();
+    // The institution came back: what was held for it goes in another run.
+    if (held && (await readUnsent(db, userId, SENT_FIRST)).length > 0) outcome.retry = outcome.unsent = true;
     await sendStreak(deps, outcome);
     // After a pull: there is a connection, and the drafts of an institution the person left are gone.
     const published = await publishDrafts(deps, outcome, notices);
@@ -210,6 +209,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
   } catch (err) {
     outcome.offline = err instanceof ApiError && err.code === 'NETWORK';
     outcome.retry = outcome.offline || (err instanceof ApiError && (err.status === 429 || err.status >= 500));
+    outcome.unsent = (await readUnsent(db, userId)).length > 0;
     outcome.result = outcome.sent > 0 || cursor ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }

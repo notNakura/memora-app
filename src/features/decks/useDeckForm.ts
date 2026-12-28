@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
 import { ReadOnlyInstitutionError } from '../../services/sync';
 import { errorMessage } from '../teacher/texts';
-import { checkDeck, type DeckErrors, type DeckForm, type FormCard, type FormSubject, splitErrors, unfinishedCards, withCard } from './deckForm';
+import { checkDeck, countThatFit, type DeckErrors, type DeckForm, type FormCard, type FormSubject, splitErrors, unfinishedCards, withCard } from './deckForm';
 
 export const RECOVERED = 'Recuperamos los cambios que no llegaste a guardar.';
 export const UNITS_REMOVED = 'Las unidades eran de la otra materia: tus tarjetas quedaron sin unidad.';
@@ -83,6 +83,12 @@ export function useDeckForm(opened: DeckForm, subjects: FormSubject[], save: Sav
     change({ cards: withCard(form.cards, card) }, 'cards');
     forgetError(card.key);
   };
+  /** Imported cards, already checked, after the ones there are. */
+  const addCards = (cards: FormCard[]) => {
+    if (saving.current) return;
+    change({ cards: [...form.cards, ...cards] }, 'cards');
+    setMessage({ tone: 'info', text: `${cards.length === 1 ? 'Se agregó 1 tarjeta' : `Se agregaron ${cards.length} tarjetas`} del archivo.` });
+  };
   const removeCard = (key: string) => {
     if (saving.current) return;
     change({ cards: form.cards.filter((c) => c.key !== key) });
@@ -128,5 +134,8 @@ export function useDeckForm(opened: DeckForm, subjects: FormSubject[], save: Sav
     return false;
   };
 
-  return { form, dirty: form !== saved, unsaved, writing, errors, cardErrors, message, busy, change, setSubject, saveCard, removeCard, submit, store };
+  return {
+    form, dirty: form !== saved, unsaved, writing, errors, cardErrors, message, busy, change, setSubject, saveCard, addCards, removeCard, submit, store,
+    countThatFit: (cards: FormCard[]) => countThatFit(cards, form, published),
+  };
 }
