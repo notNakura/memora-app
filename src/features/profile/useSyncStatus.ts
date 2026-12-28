@@ -20,10 +20,12 @@ async function readStatus(db: SyncDatabase, userId: number): Promise<Omit<SyncSt
     "SELECT occurred_at FROM sync_log WHERE user_id = ? AND result = 'success' ORDER BY sync_id DESC LIMIT 1",
     [userId],
   );
+  const pending = await countPending(db, userId);
   return {
     // sync_log has no "offline" flag: a failed latest run is shown as "Sin conexión".
     online: last?.result !== 'failed',
-    pendingReviews: (await countPending(db, userId)).total,
+    pendingChanges: pending.total,
+    pendingReviews: pending.reviews,
     lastSyncedAt: success ? toIsoUtc(success.occurred_at) : null,
   };
 }
@@ -31,7 +33,7 @@ async function readStatus(db: SyncDatabase, userId: number): Promise<Omit<SyncSt
 export function useSyncStatus(): { status: SyncStatus; sync: () => Promise<void> } {
   const db: SyncDatabase = useSQLiteContext();
   const { user } = useSession();
-  const [status, setStatus] = useState<SyncStatus>({ online: true, pendingReviews: 0, lastSyncedAt: null, syncing: false });
+  const [status, setStatus] = useState<SyncStatus>({ online: true, pendingChanges: 0, pendingReviews: 0, lastSyncedAt: null, syncing: false });
 
   const userId = user?.id;
 

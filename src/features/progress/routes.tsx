@@ -3,16 +3,16 @@ import { type Href, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { masteredUnitsStore } from '../../services/idListStore';
 import type { SyncDatabase } from '../../services/sync/database';
+import { useOpenedStudentInstitution } from '../auth/keptScope';
 import { useSession } from '../auth/session';
-import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
 import { useInstitutionData } from '../shell/useInstitutionData';
 import { loadProgress } from './progressData';
 import { ProgressScreen } from './ProgressScreen';
 
 export function ProgressRoute() {
-  const { user, activeInstitutionId } = useSession();
-  const institutionId = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) : null;
+  const { user } = useSession();
+  const institutionId = useOpenedStudentInstitution();
   if (!user || institutionId === null) return null;
   return <Progress key={institutionId} userId={user.id} institutionId={institutionId} />;
 }

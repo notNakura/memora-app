@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { readRejections } from '../../services/sync/refusedAttempts';
+import { useOpenedStudentInstitution } from '../auth/keptScope';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
@@ -87,9 +88,9 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
 
 /** One attempt: its questions until it ends, and then its results. */
 export function AttemptRoute() {
-  const { user, activeInstitutionId } = useSession();
+  const { user } = useSession();
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
-  const institutionId = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) : null;
+  const institutionId = useOpenedStudentInstitution();
   if (!user || !attemptId || institutionId === null) return null;
   return <Attempt key={attemptId} userId={user.id} institutionId={institutionId} attemptId={attemptId} />;
 }
@@ -137,9 +138,9 @@ function Results({ userId, institutionId, attemptId, onExit }: AttemptProps & { 
 
 /** The cards of the plan for today, with the review session (9). */
 export function ReinforcementRoute() {
-  const { user, activeInstitutionId } = useSession();
+  const { user } = useSession();
   const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
-  const institutionId = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) : null;
+  const institutionId = useOpenedStudentInstitution();
   if (!user || !attemptId || institutionId === null) return null;
   return <Reinforcement key={attemptId} userId={user.id} institutionId={institutionId} attemptId={attemptId} />;
 }

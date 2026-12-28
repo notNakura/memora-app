@@ -25,7 +25,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ attemptId: mockAttemptId }),
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
 }));
-const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
+const STUDENT = { institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null };
+let mockUser = { id: 3, memberships: [STUDENT] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
 import { inProgress } from '../../shell/inProgress';
@@ -40,6 +41,7 @@ let unregister: () => void;
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockUser = { id: 3, memberships: [STUDENT] };
   jest.useFakeTimers({ now: new Date('2026-12-20T15:00:00.000Z'), doNotFake: ['nextTick', 'queueMicrotask'] });
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     appState = listener as never;
@@ -323,4 +325,40 @@ it.each([
   expect(node.all("SELECT * FROM pending_change WHERE table_name IN ('attempt', 'answer')")).toEqual([]);
   await press('Volver a Evaluar');
   expect(mockRouter.back).toHaveBeenCalled();
+});
+
+const LOST = [
+  ['removed from their only institution', []],
+  ['now a teacher there', [{ ...STUDENT, role: 'teacher' }]],
+  ['removed there and still a student in another one', [{ ...STUDENT, institutionId: 2 }]],
+] as const;
+const again = async (route: React.ReactNode) => {
+  await screen.rerender(<SafeAreaProvider initialMetrics={metrics}>{route}</SafeAreaProvider>);
+  await settle();
+};
+
+it.each(LOST)('someone %s goes on with the open assessment, finishes it and leaves', async (_case, memberships) => {
+  await begin({ totalMin: 15 });
+  await choose('Opción 10-2');
+  mockUser = { id: 3, memberships: [...memberships] };
+  await again(<AttemptRoute />);
+  // The same screen, with the option they had chosen.
+  await press('Siguiente');
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
+  expect(button('Salir de la evaluación')).toBeTruthy();
+  await choose('Opción 11-1');
+  await press('Siguiente');
+  await choose('Opción 12-1');
+  await press('Terminar');
+  expect(screen.getByRole('header', { name: 'Resultados' })).toBeTruthy();
+  await press('Volver');
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
+});
+
+it('who is not a student does not open an assessment', async () => {
+  await begin({});
+  await screen.unmount();
+  mockUser = { id: 3, memberships: [{ ...STUDENT, role: 'teacher' }] };
+  await show(<AttemptRoute />);
+  expect(screen.queryByRole('button')).toBeNull();
 });

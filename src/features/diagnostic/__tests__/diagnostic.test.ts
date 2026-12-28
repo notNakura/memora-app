@@ -145,7 +145,7 @@ describe('when the server refuses it', () => {
     const sample = { assessment_id: 10, deck_id: 5, type: 'diagnostic', status: 'published', title: 'Evaluación diagnóstica' };
     for (let i = 0; i < 2; i++) expect((await sync({ assessment: [sample] })).notices).toEqual([]);
     expect(states()).toEqual([]);
-    expect(await countPending(node.db, 3)).toEqual({ total: 0, unsent: 0 });
+    expect(await countPending(node.db, 3)).toMatchObject({ total: 0, unsent: 0 });
     expect(await offer()).toBeNull();
     expect(await openDiagnostic(node.db, { studentId: 3, now: later(60) }, 5)).toMatchObject({ startedHere: false, question: null });
     // The deck is studied as always.

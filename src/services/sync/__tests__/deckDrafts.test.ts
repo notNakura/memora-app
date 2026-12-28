@@ -154,10 +154,10 @@ it('signing out counts the drafts that are waiting to be published, not the othe
   await save('d2', false);
   await save('d3', true, ANA);
   await saveEdit(fixture.db, LUIS, 6, { base: {}, form: {} });
-  expect(await countPending(fixture.db, 3)).toEqual({ total: 0, unsent: 1 });
+  expect(await countPending(fixture.db, 3)).toMatchObject({ total: 0, unsent: 1 });
   create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'x'));
   await sync();
-  expect(await countPending(fixture.db, 3)).toEqual({ total: 0, unsent: 0 });
+  expect(await countPending(fixture.db, 3)).toMatchObject({ total: 0, unsent: 0 });
 });
 
 it('one being written is skipped until its screen closes', async () => {

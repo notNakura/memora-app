@@ -24,6 +24,14 @@ jest.mock('@react-native-community/datetimepicker', () => {
   };
 });
 
+let mockFinished: ((outcome: { error?: string }) => void) | null = null;
+jest.mock('../../../services/sync/syncNow', () => ({
+  onSyncFinished: (listener: (outcome: { error?: string }) => void) => {
+    mockFinished = listener;
+    return () => undefined;
+  },
+}));
+
 jest.mock('../../../components/feedback', () => ({
   tapFeedback: jest.fn(),
   setVibrationEnabled: jest.fn(),
@@ -172,6 +180,20 @@ describe('SettingsScreen (23)', () => {
     expect(
       screen.getByText('No pudimos conectar con Memora. Revisa tu conexión a internet e intenta de nuevo.'),
     ).toBeTruthy();
+    await act(async () => mockFinished?.({ error: 'sin red' }));
+    expect(screen.getByText(/^No pudimos conectar/)).toBeTruthy();
+    await act(async () => mockFinished?.({}));
+    expect(screen.queryByText(/^No pudimos conectar/)).toBeNull();
+  });
+
+  it('a sync does not hide an error that was not the connection', async () => {
+    const onSavePreferences = jest.fn(async () => {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Revisa los datos.');
+    });
+    await setup({ onSavePreferences });
+    await fireEvent.press(screen.getByRole('switch', { name: 'Vibración' }));
+    await act(async () => mockFinished?.({}));
+    expect(screen.getByText('Revisa los datos.')).toBeTruthy();
   });
 
   it('changes the reminder time and the daily new limit', async () => {

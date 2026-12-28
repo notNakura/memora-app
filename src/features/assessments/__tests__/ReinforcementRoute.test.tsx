@@ -24,7 +24,8 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ attemptId: 'mine' }),
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
 }));
-const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
+const STUDENT = { institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null };
+let mockUser = { id: 3, memberships: [STUDENT] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
 import { AssessRoute, AttemptRoute, ReinforcementRoute } from '../routes';
@@ -37,6 +38,7 @@ let unregister: () => void;
 /** An attempt with its three questions failed: cards 10, 11 and 12, one per day. */
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockUser = { id: 3, memberships: [STUDENT] };
   jest.useFakeTimers({ now: new Date('2026-12-20T15:00:00.000Z'), doNotFake: ['nextTick', 'queueMicrotask'] });
   unregister = registerSyncRunner(runSync);
   node = await openNodeDb();
@@ -201,4 +203,25 @@ it('a suspended institution shows the plan but does not start it', async () => {
   await show(<AttemptRoute />);
   expect(screen.getByText(/^Esta institución está suspendida/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /refuerzo/ })).toBeNull();
+});
+
+const LOST = [
+  ['removed from their only institution', []],
+  ['now a teacher there', [{ ...STUDENT, role: 'teacher' }]],
+  ['removed there and still a student in another one', [{ ...STUDENT, institutionId: 2 }]],
+] as const;
+const again = async (route: React.ReactNode) => {
+  await screen.rerender(<SafeAreaProvider initialMetrics={metrics}>{route}</SafeAreaProvider>);
+  await settle();
+};
+
+it.each(LOST)('someone %s goes on with the open plan and leaves', async (_case, memberships) => {
+  await show(<ReinforcementRoute />);
+  await press('Ver respuesta');
+  mockUser = { id: 3, memberships: [...memberships] };
+  await again(<ReinforcementRoute />);
+  await press(/^Fácil/);
+  expect(screen.getByRole('header', { name: '¡Refuerzo de hoy completo!' })).toBeTruthy();
+  await press('Listo');
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });

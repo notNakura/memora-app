@@ -1,8 +1,9 @@
 // Shown preferences of screens 21 and 23: the saved values of the user plus the changes being saved.
 // A change shows at once; if saving fails it goes back to the saved value and the message is shown.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, type Preferences, type User } from '../../services/api/client';
 import type { PreferencesPatch } from '../../services/api/profile';
+import { onSyncFinished } from '../../services/sync/syncNow';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
 import { preferencesOf } from './preferences';
 
@@ -10,7 +11,15 @@ export const errorMessage = (err: unknown) => (err instanceof ApiError ? err.mes
 
 export function usePreferenceState(user: User, onSave: (patch: PreferencesPatch) => Promise<void>) {
   const [changes, setChanges] = useState<PreferencesPatch>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; offline: boolean } | null>(null);
+  // The connection is back. The change itself went back to the saved value.
+  useEffect(
+    () =>
+      onSyncFinished((outcome) => {
+        if (!outcome.error) setError((shown) => (shown?.offline ? null : shown));
+      }),
+    [],
+  );
   const preferences: Preferences = { ...preferencesOf(user), ...changes };
 
   const save = useCallback(
@@ -26,11 +35,11 @@ export function usePreferenceState(user: User, onSave: (patch: PreferencesPatch)
           return next;
         });
         onFailure?.();
-        setError(errorMessage(err));
+        setError({ text: errorMessage(err), offline: err instanceof ApiError && err.status === 0 });
       }
     },
     [onSave],
   );
 
-  return { preferences, save, error };
+  return { preferences, save, error: error?.text ?? null };
 }

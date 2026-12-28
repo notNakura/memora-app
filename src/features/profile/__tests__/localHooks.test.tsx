@@ -8,6 +8,7 @@ type FakeDb = {
   lastLog: { occurred_at: string; result: string } | null;
   lastSuccess: { occurred_at: string } | null;
   pending: number;
+  reviews: number;
   streak: StreakRow | null;
   getFirstAsync: jest.Mock<Promise<unknown>, [string, unknown[]]>;
 };
@@ -15,9 +16,10 @@ const mockDb: FakeDb = {
   lastLog: null as { occurred_at: string; result: string } | null,
   lastSuccess: null as { occurred_at: string } | null,
   pending: 0,
+  reviews: 0,
   streak: null as StreakRow | null,
   getFirstAsync: jest.fn(async (sql: string, _params: unknown[]): Promise<unknown> => {
-    if (sql.includes('FROM pending_change')) return { total: mockDb.pending, rejected: 0 };
+    if (sql.includes('FROM pending_change')) return { total: mockDb.pending, reviews: mockDb.reviews, rejected: 0 };
     if (sql.includes("result = 'success'")) return mockDb.lastSuccess;
     if (sql.includes('FROM sync_log')) return mockDb.lastLog;
     if (sql.includes('FROM streak')) return mockDb.streak;
@@ -76,6 +78,7 @@ beforeEach(() => {
   mockDb.lastLog = null;
   mockDb.lastSuccess = null;
   mockDb.pending = 0;
+  mockDb.reviews = 0;
   mockDb.streak = null;
   mockRequestSync.mockClear();
 });
@@ -85,10 +88,11 @@ describe('useSyncStatus (latest sync_log row)', () => {
     mockDb.lastLog = { occurred_at: '2026-11-20 18:05:00', result: 'failed' };
     mockDb.lastSuccess = { occurred_at: '2026-11-20 14:05:00' };
     mockDb.pending = 14;
+    mockDb.reviews = 13;
     await render(<SyncProbe />);
     expect(
       await screen.findByText(
-        JSON.stringify({ online: false, pendingReviews: 14, lastSyncedAt: '2026-11-20T14:05:00Z', syncing: false }),
+        JSON.stringify({ online: false, pendingChanges: 14, pendingReviews: 13, lastSyncedAt: '2026-11-20T14:05:00Z', syncing: false }),
       ),
     ).toBeTruthy();
     // Every query asks only for the signed-in account.
@@ -108,7 +112,7 @@ describe('useSyncStatus (latest sync_log row)', () => {
     await act(async () => mockFinished?.(outcome({})));
     expect(
       await screen.findByText(
-        JSON.stringify({ online: true, pendingReviews: 0, lastSyncedAt: '2026-11-21T09:00:00Z', syncing: false }),
+        JSON.stringify({ online: true, pendingChanges: 0, pendingReviews: 0, lastSyncedAt: '2026-11-21T09:00:00Z', syncing: false }),
       ),
     ).toBeTruthy();
   });
