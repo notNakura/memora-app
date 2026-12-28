@@ -3,6 +3,7 @@ import { newRecordId, recordChange } from '../sync';
 import { runExclusive, type SyncDatabase } from '../sync/database';
 import { loadCardContext } from './cardMemory';
 import { applyReview, type CardMemory, elapsedDaysAt, type Rating, RATINGS, retrievabilityAt, type ReviewResult } from './fsrs';
+import { countStudyDay } from './streak';
 
 /** Challenges and assessments add their own rules and ids, so they do not go through here. */
 export type ReviewSource = 'review' | 'reinforcement' | 'practice';
@@ -19,8 +20,8 @@ export type RecordedReview = {
 };
 
 /**
- * Writes review_log, card_state and both pending_change rows in one transaction. Free practice only adds the
- * review_log row. Throws ReadOnlyInstitutionError, writing nothing, when the institution is suspended.
+ * Writes review_log, card_state, the streak (first review of the day) and their pending_change rows in one
+ * transaction. Free practice only adds the review_log row. Throws ReadOnlyInstitutionError, writing nothing, when the institution is suspended.
  */
 export function recordReview(db: SyncDatabase, input: RecordReviewInput): Promise<RecordedReview> {
   const { studentId, cardId, rating, now, source = 'review' } = input;
@@ -64,6 +65,7 @@ export function recordReview(db: SyncDatabase, input: RecordReviewInput): Promis
           avg_response_ms: after.avgResponseMs,
           is_leech: after.isLeech,
         });
+        await countStudyDay(db, studentId, now);
       }
       await db.execAsync('RELEASE record_review;');
       return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays };

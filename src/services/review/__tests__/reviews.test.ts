@@ -53,6 +53,7 @@ describe('recordReview', () => {
     expect(pending).toEqual([
       { table_name: 'review_log', record_id: saved.reviewId },
       { table_name: 'card_state', record_id: '3:10' },
+      { table_name: 'streak', record_id: '3' },
     ]);
   });
 

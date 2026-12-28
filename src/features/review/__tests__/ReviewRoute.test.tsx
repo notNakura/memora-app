@@ -111,7 +111,7 @@ it('measures the answer without the background, shows real intervals and saves e
   expect(logs()).toEqual([{ card_id: 10, rating: 3, response_time_ms: 9000 }]);
   const [saved] = db.all<{ last_review_at: string; due_at: string }>('SELECT last_review_at, due_at FROM card_state WHERE card_id = 10');
   expect((Date.parse(saved.due_at) - Date.parse(saved.last_review_at)) / 86_400_000).toBe(promised);
-  expect(db.all('SELECT table_name FROM pending_change ORDER BY change_id')).toEqual([{ table_name: 'review_log' }, { table_name: 'card_state' }]);
+  expect(db.all('SELECT table_name FROM pending_change ORDER BY change_id')).toEqual([{ table_name: 'review_log' }, { table_name: 'card_state' }, { table_name: 'streak' }]);
   expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(1);
 
   // Leaving halfway keeps the answer and sends it.
