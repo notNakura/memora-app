@@ -21,9 +21,9 @@ export const nextWeek = () => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59);
 };
 
-type CloseProps = Props & { assessment: Pick<AssessmentSummary, 'submittedCount' | 'studentCount'>; onConfirm: () => void };
+type CloseProps = Props & { counts: Pick<AssessmentSummary, 'submittedCount' | 'studentCount'>; onConfirm: () => void };
 
-export function CloseSheet({ visible, assessment: { submittedCount, studentCount }, problem, busy, onClose, onConfirm }: CloseProps) {
+export function CloseSheet({ visible, counts: { submittedCount, studentCount }, problem, busy, onClose, onConfirm }: CloseProps) {
   return (
     <Sheet visible={visible} title="¿Cerrar la evaluación?" onClose={onClose}>
       <Text style={typography.body}>

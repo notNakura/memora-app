@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../services/api/client';
 import type { Grades } from '../../../services/api/teacherAssessments';
 import { assessment } from '../../teacher-assessments/__fixtures__/assessments';
-import { grades, student } from '../__fixtures__/grades';
+import { attempt, grades, student } from '../__fixtures__/grades';
 
 jest.setTimeout(20_000);
 
@@ -94,6 +94,20 @@ it('sums up the assessment and shows each student with the marks of the design',
   ]) {
     expect(screen.getByLabelText(label)).toBeTruthy();
   }
+});
+
+it('counts the same when closing it, with those who left the section, and marks every attempt that arrived late', async () => {
+  const late = { isLateSync: true };
+  const loaded = grades({ studentCount: 7, submittedCount: 5 }, [
+    student(4, 'José Silva', [attempt(1, 60, 12, late), attempt(2, 85, 17, late)]),
+    student(6, 'Ximena Zapata', [attempt(1, 50, 10, late), attempt(2, 40, 8)], { isEnrolled: false, countingAttempt: 1 }),
+  ]);
+  await show({ ...loaded, summary: { ...loaded.summary, studentCount: 8, submittedCount: 6 } });
+  expect(screen.getByLabelText('Presentaron 6 de 8')).toBeTruthy();
+  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 1: nota 12 · sincronizado tras el cierre$/)).toBeTruthy();
+  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 2: nota 8\. Ya no está/)).toBeTruthy();
+  await press('Cerrar ahora');
+  expect(screen.getByText(/6 de 8 estudiantes ya la presentaron/)).toBeTruthy();
 });
 
 it('opens the student with this assessment, but not who left the section', async () => {

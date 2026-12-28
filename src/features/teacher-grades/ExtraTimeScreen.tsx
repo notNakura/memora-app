@@ -15,8 +15,12 @@ import { nextWeek } from '../teacher-assessments/LifecycleSheets';
 import { fromServer, momentText } from '../teacher-assessments/texts';
 import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { errorMessage } from '../teacher/texts';
-import { checkGrant, EMPTY_GRANT, type GrantErrors, type GrantForm, grantedText, grantOf, hasTimeLimit, MAX_REASON } from './grant';
+import { checkGrant, EMPTY_GRANT, type GrantErrors, type GrantForm, grantedText, grantOf, hasTimeLimit, isClosedFor, MAX_REASON } from './grant';
 import { countingOf, decimal, statusText } from './texts';
+
+export const MINUTES_NOT_ENOUGH =
+  'Los minutos quedaron guardados, pero la evaluación ya cerró: elige hasta cuándo puede presentarla este estudiante.';
+export const NOT_CHECKED = 'El tiempo extra quedó guardado, pero no pudimos comprobar si la evaluación sigue abierta. Revisa tu conexión y vuelve a entrar.';
 
 type Props = {
   client: Pick<AssessmentsClient, 'list' | 'grades' | 'grant'>;
@@ -98,8 +102,19 @@ function Target({ client, assessment, studentId, form, onForm, onOther }: Target
     try {
       // Repeating it after a lost answer leaves the same.
       const { extraTimeSec, newClosesAt } = await client.grant(id, studentId, grantOf(form, grades.assessment));
-      setData({ ...grades, students: grades.students.map((s) => (s === student ? { ...s, extraTimeSec, newClosesAt } : s)) });
+      // It may have been closed from another device since this was loaded: a date of their own is worth it anyway.
+      const now = form.closesAt ? null : await client.grades(id).catch(() => null);
+      setData(now ?? { ...grades, students: grades.students.map((s) => (s === student ? { ...s, extraTimeSec, newClosesAt } : s)) });
+      if (now && isClosedFor(now.assessment, { extraTimeSec, newClosesAt })) {
+        onForm({ ...EMPTY_GRANT, reason: form.reason });
+        setErrors({ closesAt: MINUTES_NOT_ENOUGH });
+        return;
+      }
       onForm(EMPTY_GRANT);
+      if (!now && !form.closesAt) {
+        setMessage({ tone: 'error', text: NOT_CHECKED });
+        return;
+      }
       setMessage({ tone: 'info', text: `Listo. ${student.name} lo verá en su teléfono cuando se sincronice.` });
     } catch (err) {
       const fields = err instanceof ApiError ? err.fields : {};

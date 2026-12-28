@@ -11,7 +11,7 @@ export const MAX_REASON = 200;
 export type GrantForm = { minutes: string; closesAt: string | null; reason: string };
 export type GrantErrors = Partial<Record<keyof GrantForm, string>>;
 type Granted = Pick<StudentGrade, 'extraTimeSec' | 'newClosesAt'>;
-type Rules = Pick<AssessmentSummary, 'closesAt' | 'totalTimeMin' | 'timePerQuestionSec'>;
+type Rules = Pick<AssessmentSummary, 'phase' | 'closesAt' | 'totalTimeMin' | 'timePerQuestionSec'>;
 
 export const EMPTY_GRANT: GrantForm = { minutes: '', closesAt: null, reason: '' };
 export const isWritten = ({ minutes, closesAt, reason }: GrantForm) => minutes !== '' || closesAt !== null || reason !== '';
@@ -21,8 +21,9 @@ export const hasTimeLimit = ({ totalTimeMin, timePerQuestionSec }: Rules) => tot
 
 const timeOf = (stored: string | null) => (stored === null ? null : Date.parse(fromServer(stored) as string));
 
-/** When it closes for this student. */
-const lastDay = (rules: Rules, granted: Granted) => Math.max(timeOf(rules.closesAt) ?? 0, timeOf(granted.newClosesAt) ?? 0);
+/** Whether this student can no longer start it, and then more minutes are of no use. */
+export const isClosedFor = ({ phase, closesAt }: Rules, { newClosesAt }: Granted, now = Date.now()) =>
+  (phase === 'closed' || (timeOf(closesAt) ?? 0) <= now) && (timeOf(newClosesAt) ?? 0) <= now;
 
 export function checkGrant({ minutes, closesAt, reason }: GrantForm, rules: Rules, granted: Granted, now = Date.now()): GrantErrors {
   const errors: GrantErrors = {};
@@ -36,7 +37,7 @@ export function checkGrant({ minutes, closesAt, reason }: GrantForm, rules: Rule
   if (closesAt && Date.parse(closesAt) <= now) errors.closesAt = 'Esa fecha ya pasó: elige una posterior.';
   else if (closesAt && everyone !== null && Date.parse(closesAt) <= everyone) {
     errors.closesAt = 'Elige una fecha posterior al cierre de la evaluación.';
-  } else if (!closesAt && lastDay(rules, granted) <= now) {
+  } else if (!closesAt && isClosedFor(rules, granted, now)) {
     errors.closesAt = 'Para este estudiante ya cerró: elige hasta cuándo puede presentarla.';
   } else if (!closesAt && !hasMinutes) {
     if (hasTimeLimit(rules)) errors.minutes = 'Escribe los minutos o elige una fecha de cierre.';

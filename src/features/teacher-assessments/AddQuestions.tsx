@@ -13,17 +13,25 @@ import { plural } from '../teacher/texts';
 import { MAX_QUESTIONS } from './form';
 import type { Review } from './useReview';
 
-type Props = { load: () => Promise<AvailableCard[]>; count: number; review: Review; onClose: () => void };
+type Props = {
+  load: () => Promise<AvailableCard[]>;
+  /** Cards of its questions: they can change while this is open. */
+  inUse: number[];
+  review: Review;
+  onAdded: () => void;
+  onClose: () => void;
+};
 
-export function AddQuestions({ load, count, review, onClose }: Props) {
+export function AddQuestions({ load, inUse, review, onAdded, onClose }: Props) {
   const { state, reload } = useLoad(load);
   const [marked, setChosen] = useState<number[]>([]);
+  const cards = state.status === 'ready' ? state.data.filter((card) => !inUse.includes(card.cardId)) : [];
   // Loaded again after a failure, some may no longer be there.
-  const chosen = state.status === 'ready' ? marked.filter((id) => state.data.some((card) => card.cardId === id)) : [];
-  const room = MAX_QUESTIONS - count;
+  const chosen = marked.filter((id) => cards.some((card) => card.cardId === id));
+  const room = MAX_QUESTIONS - inUse.length;
   const toggle = (cardId: number) => setChosen((ids) => (ids.includes(cardId) ? ids.filter((id) => id !== cardId) : [...ids, cardId]));
   const add = async () => {
-    if (await review.add(chosen)) onClose();
+    if (await review.add(chosen)) onAdded();
     else void reload();
   };
   return (
@@ -33,10 +41,10 @@ export function AddQuestions({ load, count, review, onClose }: Props) {
           <View style={[styles.column, styles.header]}>
             <ScreenHeader title="Agregar preguntas" onBack={onClose} fontSize={28} />
           </View>
-          {state.status === 'ready' && state.data.length > 0 ? (
+          {cards.length > 0 ? (
             <>
               <FlatList
-                data={state.data}
+                data={cards}
                 extraData={chosen}
                 keyExtractor={(card) => String(card.cardId)}
                 renderItem={({ item }) => (

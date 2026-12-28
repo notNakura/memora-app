@@ -29,7 +29,7 @@ type Props = {
 };
 
 export function AssessmentsScreen({ client, notice, visits, onNew, onOpen, onGrades, onArchived }: Props) {
-  const { state, outdated, reload, setData } = useLoad(() => client.list(), visits);
+  const { state, outdated, reload, refresh, setData } = useLoad(() => client.list(), visits);
   const [asked, setAsked] = useState<AssessmentSummary | null>(null);
   const [deleted, setDeleted] = useState<{ text: string; visits: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -52,6 +52,8 @@ export function AssessmentsScreen({ client, notice, visits, onNew, onOpen, onGra
         if (!(err instanceof ApiError) || err.code !== 'ASSESSMENT_NOT_FOUND') throw err;
       });
       if (state.status === 'ready') setData(state.data.filter((a) => a.assessmentId !== assessmentId));
+      // The rest of the list may have changed too.
+      void refresh();
       setDeleted({ text: `Eliminaste el borrador «${title}».`, visits });
       setAsked(null);
     } catch (err) {

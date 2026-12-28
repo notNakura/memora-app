@@ -23,8 +23,9 @@ export function marksOf(student: StudentGrade): Mark[] {
   const closes = fromServer(student.newClosesAt);
   if (closes) marks.push({ tone: 'granted', text: `Su cierre: ${momentText(closes)}` });
   if (countingOf(student)?.isLateSync) marks.push({ tone: 'plain', text: 'Sincronizado tras el cierre · válido' });
-  for (const { attemptNumber, grade } of student.attempts) {
-    if (attemptNumber !== student.countingAttempt) marks.push({ tone: 'plain', text: `Intento ${attemptNumber}: nota ${decimal(grade)}` });
+  for (const { attemptNumber, grade, isLateSync } of student.attempts) {
+    if (attemptNumber === student.countingAttempt) continue;
+    marks.push({ tone: 'plain', text: `Intento ${attemptNumber}: nota ${decimal(grade)}${isLateSync ? ' · sincronizado tras el cierre' : ''}` });
   }
   if (!student.isEnrolled) marks.push({ tone: 'plain', text: 'Ya no está en la sección' });
   return marks;
