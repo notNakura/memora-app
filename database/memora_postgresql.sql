@@ -161,6 +161,7 @@ CREATE TABLE deck (
     author_id       INT           NOT NULL REFERENCES app_user(user_id),
     subject_id      INT           NOT NULL REFERENCES subject(subject_id),
     source_deck_id  INT           REFERENCES deck(deck_id) ON DELETE SET NULL,  -- mazo del que se copió
+    client_id       UUID,                                                       -- lo genera la aplicación; un reintento no crea otro mazo
     name            VARCHAR(100)  NOT NULL,
     description     VARCHAR(300),
     visibility      VARCHAR(12)   NOT NULL DEFAULT 'private'
@@ -168,7 +169,8 @@ CREATE TABLE deck (
     is_hidden       BOOLEAN       NOT NULL DEFAULT FALSE,   -- ocultado por moderación
     is_deleted      BOOLEAN       NOT NULL DEFAULT FALSE,   -- eliminación lógica
     created_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (author_id, client_id)
 );
 
 CREATE TABLE deck_endorsement (

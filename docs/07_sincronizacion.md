@@ -26,6 +26,11 @@
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
   para que los mazos aparezcan o desaparezcan sin reiniciar. Si esa sincronización falla, el cambio ya quedó hecho en
   el servidor y se reintenta como las demás.
+- **Agregar o quitar un mazo y fecha personal:** son filas de `deck_subscription`. La descarga trae todas las del
+  usuario, así que lo quitado en otro teléfono también se quita aquí. Si el servidor rechaza un cambio (el mazo dejó de
+  ser visible), se descarta, queda lo que diga el servidor y se avisa a la persona.
+- **Autor de un mazo:** cada `deck` llega con `author_name`, vacío si la persona oculta su nombre; las filas de
+  `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
   sincronización al llegar como notificación push.
 

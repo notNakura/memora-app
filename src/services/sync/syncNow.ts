@@ -41,6 +41,21 @@ export function onSyncFinished(listener: (outcome: SyncOutcome) => void): () => 
   return () => listeners.delete(listener);
 }
 
+/** A screen that fails to refresh must not stop the other listeners nor the sync waiting for this one. */
+function notify(outcome: SyncOutcome) {
+  for (const listener of [...listeners]) {
+    try {
+      listener(outcome);
+    } catch (err) {
+      console.error('onSyncFinished listener failed', err);
+    }
+  }
+}
+
+const lastOutcomes = new WeakMap<SyncDatabase, SyncOutcome>();
+/** Result of the latest run since the app opened; tells "no connection" from "the server failed". */
+export const lastSyncOutcome = (db: SyncDatabase): SyncOutcome | null => lastOutcomes.get(db) ?? null;
+
 async function lastCursor(db: SyncDatabase) {
   const row = await db.getFirstAsync<{ cursor: string }>(
     'SELECT cursor FROM sync_log WHERE cursor IS NOT NULL ORDER BY sync_id DESC LIMIT 1', [],
@@ -95,6 +110,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     notices: [],
   };
   let cursor: string | null = null;
+  const notices = new Set<string>();
   try {
     // Rejected changes stay queued with their reason but are not sent again; drafts of online-only tables
     // (deck, card, card_option) wait for the publish flow.
@@ -121,6 +137,12 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
         if (!change) continue;
         if (r.status === 'rejected') {
           outcome.rejected += 1;
+          if (change.table_name === 'deck_subscription') {
+            // Not kept: the pull below brings back what the server has, and the person can try again.
+            await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [r.id]);
+            notices.add(`No se guardó un cambio en tus mazos. ${r.reason ?? ''}`.trim());
+            continue;
+          }
           await db.runAsync('UPDATE pending_change SET rejected_reason = ? WHERE change_id = ?', [
             r.reason ?? 'El servidor rechazó este cambio.',
             r.id,
@@ -144,7 +166,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     const pull = await call((token) => api.pull(token, since));
     const applied = await applyPull(db, pull);
     outcome.received = applied.received;
-    outcome.notices = applied.notices;
+    applied.notices.forEach((notice) => notices.add(notice));
     cursor = pull.cursor;
     await sendStreak(deps, outcome);
     outcome.result = outcome.rejected > 0 ? 'partial' : 'success';
@@ -153,6 +175,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     outcome.result = outcome.sent > 0 || cursor ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }
+  outcome.notices = [...notices];
   await log(db, deps, outcome, cursor);
   return outcome;
 }
@@ -186,7 +209,8 @@ export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
     )
     .then((outcome) => {
       inFlight.delete(deps.db);
-      listeners.forEach((l) => l(outcome));
+      lastOutcomes.set(deps.db, outcome);
+      notify(outcome);
       return outcome;
     });
   inFlight.set(deps.db, promise);

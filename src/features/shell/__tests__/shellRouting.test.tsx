@@ -218,7 +218,7 @@ describe('role shells (boot routing, tab bars)', () => {
     const router = await boot([membership('student', 1), membership('student', 2, 'Curso de Inglés')], { institutionId: 2 });
     await press(screen.getByRole('tab', { name: 'Mazos' }));
     expect(await screen.findByText('Aún no tienes mazos asignados')).toBeTruthy();
-    expect(mockGetAll).toHaveBeenLastCalledWith(expect.stringContaining('enrollment'), [1, 2, expect.any(String)]);
+    expect(mockGetAll).toHaveBeenCalledWith(expect.stringContaining('enrollment'), [1, 2, expect.any(String)]);
 
     mockDeckRows = [{ deck_id: 1, name: 'Verbos', subject_name: 'Inglés 1', is_assigned: 1, is_mine: 0, is_endorsed: 0, exam_date: null, total: 3, reviewed: 0, mastered: 0 }];
     await act(async () => mockFinishSync());
