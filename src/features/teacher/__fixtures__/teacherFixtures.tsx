@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { RosterStudent, SectionHeader, SectionSummary, StudentPerformance } from '../../../services/api/teacher';
+import type { PendingEndorsement, RosterStudent, SectionHeader, SectionSummary, StudentPerformance, TeacherCard } from '../../../services/api/teacher';
 import type { TeacherClient } from '../teacherClient';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -69,6 +69,32 @@ export const performance: StudentPerformance = {
   plan: { day: 1, days: 3, completed: false },
 };
 
+export const pendingDeck = (deckId: number, over: Partial<PendingEndorsement['deck']> = {}): PendingEndorsement => ({
+  requestedAt: '2026-11-19T08:00:00',
+  deck: {
+    deckId,
+    name: 'Normalización',
+    description: null,
+    visibility: 'section',
+    subject: { subjectId: 1, name: 'Sistemas de Información III' },
+    authorName: 'Carla Rojas',
+    isOwn: false,
+    cardCount: 2,
+    isEndorsed: false,
+    ...over,
+  },
+});
+export const teacherCard = (cardId: number, over: Partial<TeacherCard> = {}): TeacherCard => ({
+  cardId,
+  unit: { unitId: 3, number: 3, name: 'Normalización' },
+  type: 'basic',
+  front: `Pregunta ${cardId}`,
+  back: `Respuesta ${cardId}`,
+  imageUrl: null,
+  options: [],
+  ...over,
+});
+
 export function fakeClient(over: Partial<TeacherClient> = {}): jest.Mocked<TeacherClient> {
   return {
     sections: jest.fn(async () => [summary()]),
@@ -125,6 +151,8 @@ export function fakeClient(over: Partial<TeacherClient> = {}): jest.Mocked<Teach
       errorCount: 1,
     })),
     importRoster: jest.fn(async () => ({ rows: [], imported: 1, created: 1, invited: 1, activated: 0, errorCount: 1 })),
+    pendingEndorsements: jest.fn(async () => [pendingDeck(8)]),
+    deckCards: jest.fn(async () => [teacherCard(1), teacherCard(2)]),
     ...over,
   } as jest.Mocked<TeacherClient>;
 }
