@@ -28,7 +28,7 @@ export function TextField({ label, error, onFocus, onBlur, ...input }: Props) {
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[fieldStyles.box, fieldStyles.text, (focused || error) && fieldStyles.focused]}
+        style={[fieldStyles.box, fieldStyles.text, input.multiline && fieldStyles.multiline, (focused || error) && fieldStyles.focused]}
         {...input}
       />
       <FieldError message={error} />

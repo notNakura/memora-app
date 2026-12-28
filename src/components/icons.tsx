@@ -99,3 +99,19 @@ export function EnterIcon({ color, size = 22 }: IconProps) {
     </Svg>
   );
 }
+
+export function PlusIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.6}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function PencilIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M4 20h4L19 9l-4-4L4 16z" />
+    </Svg>
+  );
+}

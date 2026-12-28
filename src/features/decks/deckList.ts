@@ -47,7 +47,7 @@ export type DeckRow = {
 };
 
 // Archived sections are left out, as in the teacher panel of the API.
-const MY_SECTIONS: Record<DeckRole, string> = {
+export const MY_SECTIONS: Record<DeckRole, string> = {
   student: `SELECT e.section_id FROM enrollment e JOIN section s ON s.section_id = e.section_id JOIN me ON e.student_id = me.user_id
             WHERE e.status = 'active' AND NOT s.is_archived`,
   teacher: 'SELECT s.section_id FROM section s JOIN me ON s.teacher_id = me.user_id WHERE NOT s.is_archived',
