@@ -19,7 +19,7 @@ const JOIN_SECTION = '/join-section' as Href;
 const deckHref = (deckId: number) => `/deck/${deckId}` as Href;
 
 /** Opens a screen over this one. A double tap opens it once: nothing else opens until this screen is in front again. */
-function useOpenOnce() {
+export function useOpenOnce() {
   const router = useRouter();
   const opening = useRef(false);
   useFocusEffect(
