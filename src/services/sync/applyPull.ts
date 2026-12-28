@@ -66,10 +66,10 @@ async function replacedAttempt(db: SyncDatabase, row: SyncRow): Promise<string |
 }
 
 /**
- * The attempt its teacher voided, when it is on this phone. With it goes the second one this phone started after it: the
- * server refuses that one too. What the server has of a new attempt, its second included, is not touched.
+ * The attempt its teacher voided, when it is on this phone. With it goes the second one this phone started after it, unless
+ * the server has it (`kept`, the attempts of this download): it accepts one started after the end of the new attempt.
  */
-async function voidAttempt(db: SyncDatabase, attemptId: unknown, userId: number): Promise<string | null> {
+async function voidAttempt(db: SyncDatabase, attemptId: unknown, userId: number, kept: ReadonlySet<unknown>): Promise<string | null> {
   const own = await db.getFirstAsync<{ assessment_id: number; attempt_number: number; title: string | null }>(
     `SELECT t.assessment_id, t.attempt_number, a.title FROM attempt t LEFT JOIN assessment a ON a.assessment_id = t.assessment_id
       WHERE t.attempt_id = ? AND t.student_id = ?`,
@@ -81,7 +81,7 @@ async function voidAttempt(db: SyncDatabase, attemptId: unknown, userId: number)
       WHERE attempt_id = ? OR (assessment_id = ? AND student_id = ? AND attempt_number > ? AND started_here = 1)`,
     [toBindValue(attemptId), own.assessment_id, userId, own.attempt_number],
   );
-  for (const { attempt_id: id } of gone) await discardAttempt(db, id);
+  for (const { attempt_id: id } of gone) if (!kept.has(id)) await discardAttempt(db, id);
   return notices.attemptVoided(own.title ?? 'una evaluación');
 }
 
@@ -214,8 +214,9 @@ export async function applyPull(
     // Not a table of the phone, and always before `attempt`: the new attempt may take the place of the voided one. The server
     // sends it every time, but only the first one finds the attempt here.
     const voidedAttempts: string[] = [];
+    const kept = new Set((tables.attempt ?? []).map((row) => row.attempt_id));
     for (const { attempt_id: id } of tables.voided_attempt ?? []) {
-      const voided = await voidAttempt(db, id, userId);
+      const voided = await voidAttempt(db, id, userId, kept);
       if (voided === null) continue;
       voidedAttempts.push(String(id));
       result.push(voided);

@@ -489,6 +489,30 @@ it('the two attempts of the new phone stay when the lost one had also made two',
   expect(node.all('SELECT * FROM pending_change')).toEqual([]);
 });
 
+it('the second attempt that the server accepted from the lost phone stays, with its answers', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  node.raw.exec('UPDATE assessment SET creates_plan = 0');
+  const lost = await start();
+  for (const question of [101, 102]) await lost.answer(5, question, null);
+  // Meanwhile the first was voided and presented again on another phone, before this second one started.
+  const second = await start(10);
+  await second.answer(12, 101, 101);
+  const row = { assessment_id: 1, student_id: 3, extra_time_sec: 0 };
+  const attempt = [
+    { ...row, attempt_id: 'next', attempt_number: 1, started_at: '2026-12-20T14:50:00', finished_at: '2026-12-20T14:55:00', mastery_pct: 50 },
+    { ...row, attempt_id: second.id, attempt_number: 2, started_at: '2026-12-20T15:00:10', finished_at: null },
+  ];
+  const { outcome } = await sync(
+    (body) => body.changes.map((c) => (c.recordId.startsWith(lost.id) ? { id: c.id, status: 'rejected' as const, reason: VOIDED } : { id: c.id, status: 'applied' as const })),
+    { attempt, voided_attempt: [voided(lost.id)] },
+  );
+  expect(outcome.notices).toEqual([expect.stringMatching(/^Se anuló tu intento/)]);
+  expect(node.all('SELECT attempt_id FROM attempt ORDER BY attempt_number')).toEqual([{ attempt_id: 'next' }, { attempt_id: second.id }]);
+  expect(answers()).toEqual([expect.objectContaining({ q: 101 })]);
+  expect((await second.open(13))?.canGoOn).toBe(true);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
 it('the attempt of another account of the phone is not discarded', async () => {
   addAssessment(node.raw, 1);
   node.raw.exec("PRAGMA foreign_keys = OFF; INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('theirs', 1, 4, '2026-12-20T15:00:00')");

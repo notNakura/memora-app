@@ -128,7 +128,8 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
 - **Intento anulado:** la descarga trae en `voided_attempt` los intentos de la persona que anuló su profesor
   (`attempt_id`, `assessment_id`, `attempt_number`). No es una tabla del teléfono: la aplicación la lee antes que las demás y,
   si el intento está en el teléfono, lo borra con sus respuestas, su plan y lo que faltaba por enviar de él. También borra el
-  segundo que ese teléfono empezó después, que no viene en la lista porque el servidor solo lo rechaza. Los repasos no se
+  segundo que ese teléfono empezó después, que no viene en la lista porque el servidor solo lo rechaza; si lo aceptó (empezó
+  después de terminar el intento nuevo), viene en la misma descarga y se queda. Los repasos no se
   tocan, tampoco los del plan: el servidor los acepta como los demás. Va primero porque en la misma descarga puede llegar el intento nuevo, que ocupa su
   lugar. El servidor lo repite en cada descarga, pero la persona recibe el aviso una sola vez: cuando el intento se borra.
   Si lo tenía abierto en pantalla, ya no puede responder: se le explica y vuelve a Evaluar.
