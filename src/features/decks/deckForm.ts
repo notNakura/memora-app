@@ -1,7 +1,7 @@
 // Data and rules of Nuevo mazo (19): the same checks as memora-api src/decks/validation.ts, so what is missing is said
 // before sending anything (RF-05, RF-07, CU-05, CU-06).
-import type { CardInput, CatalogDeck, DeckPatch } from '../../services/api/decks';
-import type { DraftDeck } from '../../services/sync';
+import type { CardInput, CatalogDeck, DeckPatch, Zone } from '../../services/api/decks';
+import type { DraftCard, DraftDeck } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { CardType } from '../review/cardContent';
 import { type DeckRole, localDay, MY_SECTIONS } from './deckList';
@@ -11,9 +11,13 @@ export const GAP = '____';
 const MAX_TEXT = 2000;
 export const MAX_OPTION = 255;
 export const MAX_STEPS = 20;
+export const MAX_ZONES = 20;
+export const MAX_ZONE_TEXT = 100;
+const MAX_IMAGES = 50;
 
 /** `key` identifies the card on the screen; `cardId` is the one of the server, missing until it is published. */
-export type FormCard = Omit<CardInput, 'type'> & { key: string; cardId?: number; type: CardType };
+export type FormCard = Required<Pick<CardInput, 'unitId' | 'front' | 'back' | 'options'>> &
+  Pick<DraftCard, 'photo' | 'imageId' | 'zones'> & { key: string; cardId?: number; type: CardType };
 export type DeckForm = { name: string; subjectId: number | null; visibility: CatalogDeck['visibility']; cards: FormCard[] };
 
 let lastKey = 0;
@@ -58,13 +62,27 @@ export const optionsOf = (correct: string, wrong: string[]): FormCard['options']
 
 export const NO_GAP = 'Marca el espacio que hay que completar.';
 export const FEW_STEPS = 'Escribe al menos dos pasos.';
-export type CardErrors = Partial<Record<'front' | 'back' | 'options', string>>;
+export const NO_PHOTO = 'Elige una foto.';
+export const NO_ZONES = 'Marca al menos una zona de la foto.';
+export type CardErrors = Partial<Record<'front' | 'back' | 'options' | 'photo' | 'zones', string>>;
 
-export function checkCard({ type, front, back, options }: Omit<FormCard, 'key'>): CardErrors {
+function checkZones({ photo, imageId, zones = [] }: Omit<FormCard, 'key'>): CardErrors {
+  if (!photo && !imageId) return { photo: NO_PHOTO };
+  if (zones.length === 0) return { zones: NO_ZONES };
+  const empty = zones.findIndex((zone) => !zone.text.trim());
+  if (empty >= 0) return { zones: `Escribe qué hay en la zona ${empty + 1}.` };
+  // The server keeps them together as the answer.
+  if (zones.map((zone) => zone.text).join(' · ').length > MAX_TEXT) return { zones: 'Los textos de las zonas son demasiado largos en total. Acorta algunos.' };
+  return {};
+}
+
+export function checkCard(card: Omit<FormCard, 'key'>): CardErrors {
+  const { type, front, back, options } = card;
   const errors: CardErrors = {};
   if (!front) errors.front = type === 'cloze' ? 'Escribe la frase.' : 'Escribe la pregunta.';
   else if (front.length > MAX_TEXT) errors.front = `Puede tener hasta ${MAX_TEXT} caracteres.`;
   else if (type === 'cloze' && !front.includes(GAP)) errors.front = NO_GAP;
+  if (type === 'image_occlusion') return { ...errors, ...checkZones(card) };
 
   if (type === 'ordering' && (back.split('|').length < 2 || back.split('|').some((step) => !step.trim()))) {
     errors.back = FEW_STEPS;
@@ -89,6 +107,9 @@ export function checkDeck({ name, subjectId, cards }: DeckForm): DeckErrors {
   if (!name.trim()) errors.name = 'Escribe el nombre del mazo.';
   if (subjectId === null) errors.subjectId = 'Elige una materia.';
   if (cards.length === 0) errors.cards = 'Agrega al menos una tarjeta.';
+  if (new Set(cards.flatMap((c) => c.imageId ?? c.photo ?? [])).size > MAX_IMAGES) {
+    errors.cards = `Un mazo puede tener hasta ${MAX_IMAGES} fotos distintas. Quita algunas o repártelas en otro mazo.`;
+  }
   return errors;
 }
 
@@ -110,20 +131,24 @@ export function unfinishedCards(cards: FormCard[], published: FormCard[] = []): 
 export const withCard = (cards: FormCard[], card: FormCard) =>
   cards.some((c) => c.key === card.key) ? cards.map((c) => (c.key === card.key ? card : c)) : [...cards, card];
 
-const toInput = ({ type, unitId, front, back, options }: FormCard) => ({ type, unitId, front, back, options }) as CardInput;
+/** What the server reads of a card, always in the same order, to compare it too. */
+const toInput = ({ type, unitId, front, back, options, imageId, zones = [] }: FormCard): CardInput =>
+  type === 'image_occlusion'
+    ? { type, unitId, front, imageId, zones: zones.map(({ x, y, width, height, text }) => ({ x, y, width, height, text })) }
+    : { type, unitId, front, back, options };
 
 export const toDraft = ({ name, subjectId, visibility, cards }: DeckForm): DraftDeck => ({
   subjectId,
   name: name.trim(),
   visibility,
-  cards: cards.map(toInput),
+  cards: cards.map((card) => ({ ...toInput(card), ...(card.type === 'image_occlusion' && card.photo && { photo: card.photo }) })),
 });
 
 /** A draft opened again; its subject is asked again when the person can no longer use it. */
 export const fromDraft = ({ subjectId, cards, ...deck }: DraftDeck, subjects: FormSubject[]): DeckForm => ({
   ...deck,
   subjectId: subjects.some((s) => s.subjectId === subjectId) ? subjectId : null,
-  cards: cards.map((card) => ({ ...card, key: newKey() })),
+  cards: cards.map((card) => ({ back: '', options: [], ...card, key: newKey() })),
 });
 
 /**
@@ -155,8 +180,8 @@ export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: nu
   );
   if (!deck) return null;
   const { subjectName, ...data } = deck;
-  const cards = await db.getAllAsync<Omit<FormCard, 'key' | 'options'> & { cardId: number }>(
-    `SELECT card_id AS cardId, type, unit_id AS unitId, front, back FROM card WHERE deck_id = ? AND is_active ORDER BY card_id`,
+  const cards = await db.getAllAsync<Omit<FormCard, 'key' | 'options' | 'imageId' | 'zones'> & { cardId: number; imageId: string | null; zones: string | null }>(
+    `SELECT card_id AS cardId, type, unit_id AS unitId, front, back, image_id AS imageId, image_zones AS zones FROM card WHERE deck_id = ? AND is_active ORDER BY card_id`,
     [deckId],
   );
   const options = await db.getAllAsync<{ cardId: number; text: string; isCorrect: number }>(
@@ -173,7 +198,15 @@ export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: nu
   // The person may have left the section since: then the subject is not among the ones they can choose.
   const subject = (await readFormSubjects(db, scope)).find((s) => s.subjectId === data.subjectId);
   return {
-    form: { ...data, cards: cards.map((c) => ({ ...c, key: newKey(), options: byCard.get(c.cardId) ?? [] })) },
+    form: {
+      ...data,
+      cards: cards.map(({ imageId, zones, ...c }) => ({
+        ...c,
+        key: newKey(),
+        options: byCard.get(c.cardId) ?? [],
+        ...(imageId && { imageId, zones: JSON.parse(zones ?? '[]') as Zone[] }),
+      })),
+    },
     subject: subject ?? { subjectId: data.subjectId, name: subjectName, sections: [], units },
   };
 }

@@ -210,7 +210,7 @@ describe('syncNow', () => {
           area: [{ area_id: 1, institution_id: 1, name: 'Sistemas' }],
           subject: [{ subject_id: 1, area_id: 1, code: 'SI3', name: 'SI III' }],
           deck: [{ deck_id: 1, author_id: 2, subject_id: 1, source_deck_id: null, name: 'Modelo ER', description: null, visibility: 'section', is_hidden: false, is_deleted: false, created_at: '2026-09-14T08:00:00', updated_at: '2026-09-14T08:00:00' }],
-          card: [{ card_id: 10, deck_id: 1, unit_id: null, type: 'basic', front: 'a', back: 'b', image_url: null, version: 1, is_active: true, updated_at: '2026-09-14T08:00:00' }],
+          card: [{ card_id: 10, deck_id: 1, unit_id: null, type: 'basic', front: 'a', back: 'b', image_id: null, image_zones: null, version: 1, is_active: true, updated_at: '2026-09-14T08:00:00' }],
         }),
       ],
     });

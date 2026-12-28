@@ -3,11 +3,15 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { TeacherApi } from '../../../services/api/teacher';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
+import { IMAGE_TEXTS } from '../../cardImages/useCardImage';
 import { EndorsementsScreen } from '../EndorsementsScreen';
 import { REVIEW_TEXTS, ReviewDeckScreen } from '../ReviewDeckScreen';
 import { bindTeacherApi } from '../teacherClient';
 import { fakeClient, pendingDeck, renderWithSafeArea, teacherCard } from '../__fixtures__/teacherFixtures';
 
+const mockCall = jest.fn();
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 2 }, withAccess: mockCall }) }));
+jest.mock('expo-file-system', () => jest.requireActual('../../../services/cardImages/__fixtures__/phoneFiles'));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 const offline = () => new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
@@ -72,6 +76,18 @@ describe('Revisar mazo', () => {
     expect(screen.getByText('2FN')).toBeTruthy();
     expect(screen.getByText('Tarjeta 2 de 2 · Sin unidad')).toBeTruthy();
     expect(screen.getByText('2. Repasar')).toBeTruthy();
+  });
+
+  it('shows the image of a card with what its zones cover, and lets try again when it could not be downloaded', async () => {
+    const zones = [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2, text: 'Núcleo' }];
+    mockCall.mockRejectedValueOnce(offline()).mockResolvedValue({ bytes: new Uint8Array([1]), type: 'image/png' });
+    await renderDeck({ deckCards: jest.fn(async () => [teacherCard(1, { type: 'image_occlusion', back: 'Núcleo', imageId: 'img', zones })]) });
+    expect(await screen.findByText(IMAGE_TEXTS.offline)).toBeTruthy();
+    expect(screen.getByLabelText('Zona 1: Núcleo')).toBeTruthy();
+    // Without the way out of the review: here nothing is rated.
+    expect(screen.queryByRole('button', { name: 'Dejarla para después' })).toBeNull();
+    await press('Reintentar la descarga de la imagen');
+    expect(await screen.findByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeTruthy();
   });
 
   it('endorses in one step; a double tap sends it once', async () => {

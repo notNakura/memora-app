@@ -1,4 +1,5 @@
 import { API_URL, ApiError, authApi, NETWORK_ERROR_MESSAGE } from '../client';
+import { imagesApi } from '../images';
 
 const fetchMock = jest.fn();
 beforeEach(() => {
@@ -123,5 +124,16 @@ describe('authApi', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.code).toBe('NETWORK');
     expect(err.message).toBe(NETWORK_ERROR_MESSAGE);
+  });
+});
+
+it('sends a file as it is, with its type', async () => {
+  fetchMock.mockResolvedValue(jsonResponse(201, { image: { imageId: 'i' } }));
+  const bytes = new Uint8Array([1, 2]);
+  await imagesApi.upload('tok', 1, { bytes, type: 'image/png' });
+  expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/institutions/1/images`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'image/png', Authorization: 'Bearer tok' },
+    body: bytes,
   });
 });

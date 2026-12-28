@@ -2,6 +2,11 @@
 // travels in the path. The decks the person studies are read from the local database instead.
 import { ApiError, NETWORK_ERROR_MESSAGE, request } from './client';
 
+/** A covered zone of an image: from 0 to 1 in proportion to the image as it is seen, from its top left corner. */
+export type Zone = { x: number; y: number; width: number; height: number; text: string };
+/** Only the image cards have them. Optional so an older server still works. */
+export type Pictured = { imageId?: string | null; zones?: Zone[] };
+
 export type CatalogDeck = {
   deckId: number;
   name: string;
@@ -28,15 +33,19 @@ export type DeckDetail = CatalogDeck & {
   endorsedBy: string | null;
   /** In order; cards without a unit come last, with null unitId, number and name. */
   units: { unitId: number | null; number: number | null; name: string | null; cardCount: number }[];
-  preview: { cardId: number; type: string; front: string; back: string }[];
+  preview: ({ cardId: number; type: string; front: string; back: string } & Pictured)[];
 };
 
 export type CardInput = {
-  type: 'basic' | 'cloze' | 'ordering';
+  type: 'basic' | 'cloze' | 'ordering' | 'image_occlusion';
   unitId: number | null;
   front: string;
-  back: string;
-  options: { text: string; isCorrect: boolean }[];
+  /** Not in an image card, whose answer is the text of its zones; nor `options`. */
+  back?: string;
+  options?: { text: string; isCorrect: boolean }[];
+  /** Only in an image card, which needs both. */
+  imageId?: string;
+  zones?: Zone[];
 };
 export type DeckInput = { subjectId: number; name: string; visibility: CatalogDeck['visibility']; cards: CardInput[] };
 

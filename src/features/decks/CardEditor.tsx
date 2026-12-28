@@ -1,4 +1,4 @@
-// Editor of one card of Nuevo mazo (19): question and answer, fill in the gap or put steps in order (RF-05). The mockup
+// Editor of one card of Nuevo mazo (19): question and answer, fill in the gap, put steps in order or covered image (RF-05). The mockup
 // only has "Escribir tarjetas"; this full-screen sheet follows its fields and buttons.
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
@@ -13,19 +13,21 @@ import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
 import { colors, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
-import { stepsOf } from '../review/cardContent';
+import { type CardType, stepsOf } from '../review/cardContent';
 import { type CardErrors, checkCard, type FormCard, type FormSubject, GAP, MAX_STEPS, newKey, optionsOf } from './deckForm';
+import { ImageFields } from './ImageFields';
 
-type EditableType = 'basic' | 'cloze' | 'ordering';
-const TYPES: { key: EditableType; label: string }[] = [
+const TYPES: { key: CardType; label: string }[] = [
   { key: 'basic', label: 'Pregunta' },
   { key: 'cloze', label: 'Completar' },
   { key: 'ordering', label: 'Ordenar' },
+  { key: 'image_occlusion', label: 'Imagen' },
 ];
-const TEXTS: Record<EditableType, { front: string; placeholder: string; hint: string }> = {
+const TEXTS: Record<CardType, { front: string; placeholder: string; hint: string }> = {
   basic: { front: 'Pregunta', placeholder: '¿Qué exige la tercera forma normal?', hint: 'Quien estudia lee la pregunta y recuerda la respuesta.' },
   cloze: { front: 'Frase', placeholder: `La clave ${GAP} identifica cada fila.`, hint: 'Quien estudia completa el espacio en blanco de la frase.' },
   ordering: { front: 'Pregunta', placeholder: '¿En qué orden se normaliza una tabla?', hint: 'Escribe los pasos en el orden correcto. Se muestran desordenados.' },
+  image_occlusion: { front: 'Pregunta', placeholder: 'Nombra las partes de la célula', hint: 'Elige una foto y tapa lo que hay que recordar. Las zonas se destapan al ver la respuesta.' },
 };
 const MAX_WRONG = 3;
 const NO_UNIT = 'none';
@@ -36,19 +38,26 @@ const trimmed = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean);
 const fromCard = (card: FormCard | null) => {
   const correct = card?.options.find((o) => o.isCorrect)?.text ?? null;
   return {
-    type: (card?.type ?? 'basic') as EditableType,
+    type: card?.type ?? 'basic',
     unitId: card?.unitId ?? null,
     front: card?.front ?? '',
-    answer: card && card.type !== 'ordering' ? card.back : '',
+    answer: card?.type === 'basic' || card?.type === 'cloze' ? card.back : '',
     steps: card?.type === 'ordering' ? stepsOf(card.back) : ['', ''],
     wrong: card?.options.filter((o) => !o.isCorrect).map((o) => o.text) ?? [],
     correct: correct !== null && correct.toLowerCase() !== card?.back.toLowerCase() ? correct : null,
+    photo: card?.photo,
+    imageId: card?.imageId,
+    zones: card?.zones ?? [],
   };
 };
 type Draft = ReturnType<typeof fromCard>;
 
 function toCard(draft: Draft, { key, cardId }: Pick<FormCard, 'key' | 'cardId'>): FormCard {
-  const { type, unitId, front, answer, steps, wrong, correct } = draft;
+  const { type, unitId, front, answer, steps, wrong, correct, photo, imageId, zones } = draft;
+  if (type === 'image_occlusion') {
+    const written = zones.map((zone) => ({ ...zone, text: zone.text.trim() }));
+    return { key, cardId, type, unitId, front: front.trim(), back: '', options: [], photo, imageId, zones: written };
+  }
   const back = type === 'ordering' ? trimmed(steps).join(' | ') : answer.trim();
   const others = type === 'ordering' ? [] : trimmed(wrong);
   return { key, cardId, type, unitId, front: front.trim(), back, options: optionsOf(correct ?? back, others) };
@@ -66,10 +75,12 @@ type Props = {
   writing: RefObject<FormCard | null>;
   onSave: (card: FormCard) => void;
   onRemove: (key: string) => void;
+  /** Before the phone shows its camera or its gallery. */
+  onPickPhoto: () => Promise<void>;
   onClose: () => void;
 };
 
-export function CardEditor({ card, number, units, error, writing, onSave, onRemove, onClose }: Props) {
+export function CardEditor({ card, number, units, error, writing, onSave, onRemove, onPickPhoto, onClose }: Props) {
   const [draft, setDraft] = useState(() => fromCard(card));
   const [start, setStart] = useState(draft);
   const [errors, setErrors] = useState<CardErrors>({});
@@ -77,13 +88,12 @@ export function CardEditor({ card, number, units, error, writing, onSave, onRemo
   const [justSaved, setJustSaved] = useState(false);
   const cursor = useRef<number | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const [dragging, setDragging] = useState(false);
   const { type } = draft;
-  /** A copied deck may bring them; their editor has its own Issue. */
-  const isImage = card?.type === 'image_occlusion';
 
   useEffect(() => {
     const unsaved = draft === start ? null : toCard(draft, card ?? { key: newKey() });
-    writing.current = unsaved && (unsaved.front || unsaved.back || unsaved.options.length > 0) ? unsaved : null;
+    writing.current = unsaved && (unsaved.front || unsaved.back || unsaved.options.length > 0 || unsaved.photo) ? unsaved : null;
     return () => {
       writing.current = null;
     };
@@ -119,79 +129,76 @@ export function CardEditor({ card, number, units, error, writing, onSave, onRemo
     <Modal visible animationType="slide" onRequestClose={close}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.safe}>
-          <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!dragging}>
             <View style={styles.column}>
               <ScreenHeader title={`Tarjeta ${number}`} onBack={close} />
               {error ? <Notice tone="error" message={error} /> : null}
               {justSaved ? <Notice message="Tarjeta guardada. Escribe la siguiente." /> : null}
-              {isImage ? (
-                <Notice message="Las tarjetas de imagen todavía no se pueden corregir. Puedes dejarla como está o quitarla del mazo." />
+              <TabSwitch accessibilityLabel="Tipo de tarjeta" tabs={TYPES} value={type} onChange={(next) => change({ type: next })} />
+              <Text style={typography.secondary}>{TEXTS[type].hint}</Text>
+              {units.length > 0 ? (
+                <View style={styles.unit}>
+                  <SelectField
+                    label="Unidad"
+                    value={draft.unitId === null ? NO_UNIT : String(draft.unitId)}
+                    options={[
+                      { value: NO_UNIT, label: 'Sin unidad' },
+                      ...units.map((u) => ({ value: String(u.unitId), label: `${u.number} · ${u.name}` })),
+                    ]}
+                    onChange={(value) => change({ unitId: value === NO_UNIT ? null : Number(value) })}
+                  />
+                </View>
+              ) : null}
+              <TextField
+                label={TEXTS[type].front}
+                placeholder={TEXTS[type].placeholder}
+                value={draft.front}
+                onChangeText={(front) => change({ front })}
+                onSelectionChange={(e) => (cursor.current = e.nativeEvent.selection.start)}
+                error={errors.front}
+                multiline
+              />
+              {type === 'cloze' ? (
+                <Button3D
+                  label="Poner espacio en blanco"
+                  size="secondary"
+                  tone="dark"
+                  accessibilityHint={`Escribe ${GAP.length} guiones bajos donde está el cursor`}
+                  onPress={addGap}
+                />
+              ) : null}
+              {type === 'image_occlusion' ? (
+                // With a key: the next card starts again.
+                <ImageFields key={number} draft={draft} errors={errors} onChange={change} onPick={onPickPhoto} onDragging={setDragging} />
+              ) : type === 'ordering' ? (
+                <Lines name="Paso" addLabel="Agregar paso" values={draft.steps} min={2} max={MAX_STEPS} error={errors.back} onChange={(steps) => change({ steps })} />
               ) : (
                 <>
-                  <TabSwitch accessibilityLabel="Tipo de tarjeta" tabs={TYPES} value={type} onChange={(next) => change({ type: next })} />
-                  <Text style={typography.secondary}>{TEXTS[type].hint}</Text>
-                  {units.length > 0 ? (
-                    <View style={styles.unit}>
-                      <SelectField
-                        label="Unidad"
-                        value={draft.unitId === null ? NO_UNIT : String(draft.unitId)}
-                        options={[
-                          { value: NO_UNIT, label: 'Sin unidad' },
-                          ...units.map((u) => ({ value: String(u.unitId), label: `${u.number} · ${u.name}` })),
-                        ]}
-                        onChange={(value) => change({ unitId: value === NO_UNIT ? null : Number(value) })}
-                      />
-                    </View>
-                  ) : null}
                   <TextField
-                    label={TEXTS[type].front}
-                    placeholder={TEXTS[type].placeholder}
-                    value={draft.front}
-                    onChangeText={(front) => change({ front })}
-                    onSelectionChange={(e) => (cursor.current = e.nativeEvent.selection.start)}
-                    error={errors.front}
+                    label={type === 'cloze' ? 'Lo que va en el espacio' : 'Respuesta'}
+                    value={draft.answer}
+                    onChangeText={(answer) => change({ answer })}
+                    error={errors.back}
                     multiline
                   />
-                  {type === 'cloze' ? (
-                    <Button3D
-                      label="Poner espacio en blanco"
-                      size="secondary"
-                      tone="dark"
-                      accessibilityHint={`Escribe ${GAP.length} guiones bajos donde está el cursor`}
-                      onPress={addGap}
-                    />
+                  <Text accessibilityRole="header" style={typography.heading}>
+                    Opciones incorrectas
+                  </Text>
+                  <Text style={typography.secondary}>
+                    Son opcionales: se usan en las preguntas de selección. Si faltan, se toman respuestas de otras tarjetas del mazo.
+                  </Text>
+                  {draft.correct !== null && draft.wrong.length > 0 ? (
+                    <TextField label="Opción correcta" value={draft.correct} onChangeText={(correct) => change({ correct })} />
                   ) : null}
-                  {type === 'ordering' ? (
-                    <Lines name="Paso" addLabel="Agregar paso" values={draft.steps} min={2} max={MAX_STEPS} error={errors.back} onChange={(steps) => change({ steps })} />
-                  ) : (
-                    <>
-                      <TextField
-                        label={type === 'cloze' ? 'Lo que va en el espacio' : 'Respuesta'}
-                        value={draft.answer}
-                        onChangeText={(answer) => change({ answer })}
-                        error={errors.back}
-                        multiline
-                      />
-                      <Text accessibilityRole="header" style={typography.heading}>
-                        Opciones incorrectas
-                      </Text>
-                      <Text style={typography.secondary}>
-                        Son opcionales: se usan en las preguntas de selección. Si faltan, se toman respuestas de otras tarjetas del mazo.
-                      </Text>
-                      {draft.correct !== null && draft.wrong.length > 0 ? (
-                        <TextField label="Opción correcta" value={draft.correct} onChangeText={(correct) => change({ correct })} />
-                      ) : null}
-                      <Lines
-                        name="Opción incorrecta"
-                        addLabel="Agregar opción incorrecta"
-                        values={draft.wrong}
-                        min={0}
-                        max={MAX_WRONG}
-                        error={errors.options}
-                        onChange={(wrong) => change({ wrong })}
-                      />
-                    </>
-                  )}
+                  <Lines
+                    name="Opción incorrecta"
+                    addLabel="Agregar opción incorrecta"
+                    values={draft.wrong}
+                    min={0}
+                    max={MAX_WRONG}
+                    error={errors.options}
+                    onChange={(wrong) => change({ wrong })}
+                  />
                 </>
               )}
               <View style={styles.actions}>
@@ -216,7 +223,7 @@ export function CardEditor({ card, number, units, error, writing, onSave, onRemo
                     ) : (
                       <Button3D label="Guardar y escribir otra" size="secondary" tone="dark" onPress={() => save(true)} />
                     )}
-                    {isImage ? null : <Button3D label="Guardar tarjeta" onPress={() => save(false)} />}
+                    <Button3D label="Guardar tarjeta" onPress={() => save(false)} />
                   </>
                 )}
               </View>

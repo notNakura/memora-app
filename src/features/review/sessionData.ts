@@ -2,6 +2,7 @@
 import { getDailyQueue } from '../../services/review';
 import { startOfLocalDay } from '../../services/review/dates';
 import type { SyncDatabase } from '../../services/sync/database';
+import { type CardPicture, localPicture } from '../cardImages/zones';
 import { type CardType, sameAnswer, shuffled, shuffledSteps } from './cardContent';
 
 export type CardOption = { id: number; text: string; isCorrect: boolean };
@@ -10,6 +11,8 @@ export type SessionCard = {
   type: CardType;
   front: string;
   back: string;
+  /** Image with covered zones, or null. */
+  picture: CardPicture | null;
   /** "SI3 · Unidad 2" */
   topic: string;
   averageMs: number | null;
@@ -29,6 +32,8 @@ type CardRow = {
   type: CardType;
   front: string;
   back: string;
+  image_id: string | null;
+  image_zones: string | null;
   code: string;
   unit_number: number | null;
   format: 'choice' | 'typing' | null;
@@ -38,7 +43,7 @@ type CardRow = {
 /** The card as it is now on the phone; null when a sync took it away. */
 export async function loadSessionCard(db: SyncDatabase, studentId: number, cardId: number): Promise<SessionCard | null> {
   const row = await db.getFirstAsync<CardRow>(
-    `SELECT c.type, c.front, c.back, s.code, u.number AS unit_number, cs.format, cs.avg_response_ms
+    `SELECT c.type, c.front, c.back, c.image_id, c.image_zones, s.code, u.number AS unit_number, cs.format, cs.avg_response_ms
        FROM card c
        JOIN deck d ON d.deck_id = c.deck_id
        JOIN subject s ON s.subject_id = d.subject_id
@@ -48,13 +53,16 @@ export async function loadSessionCard(db: SyncDatabase, studentId: number, cardI
     [studentId, cardId],
   );
   if (!row) return null;
-  const typing = row.format === 'typing';
+  const picture = localPicture(row.image_id, row.image_zones);
+  // The zones are recalled all together: there is nothing to choose or to write.
+  const typing = row.format === 'typing' && !picture;
   const options = typing ? [] : await loadOptions(db, cardId);
   return {
     cardId,
     type: row.type,
     front: row.front,
     back: row.back,
+    picture,
     topic: row.unit_number === null ? row.code : `${row.code} · Unidad ${row.unit_number}`,
     averageMs: row.avg_response_ms,
     mode: typing ? 'typing' : options.length ? 'choice' : 'recall',

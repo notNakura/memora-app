@@ -3,13 +3,15 @@
 import type { DeckDetail } from '../../services/api/decks';
 import { runExclusive, type SyncDatabase, withForeignKeysOff } from '../../services/sync/database';
 import { recordChange } from '../../services/sync/recordChange';
+import { type CardPicture, localPicture, pictureOf } from '../cardImages/zones';
 import { type DeckRole, readDeckRow } from './deckList';
 import { type LockedUnit, readLockedUnits } from './lockedUnits';
 
 export type DeckContent = Pick<
   DeckDetail,
   'name' | 'visibility' | 'authorName' | 'isOwn' | 'cardCount' | 'isEndorsed' | 'endorsedBy' | 'units'
-> & { subjectId: number; subjectName: string; preview: { cardId: number; front: string; back: string }[] };
+> & { subjectId: number; subjectName: string; preview: PreviewCard[] };
+type PreviewCard = { cardId: number; front: string; back: string; picture: CardPicture | null };
 
 /** What the person does with the deck, known by the phone even when the deck itself is not downloaded. */
 export type DeckStudy = {
@@ -61,8 +63,8 @@ export async function readLocalDeck(db: SyncDatabase, scope: DeckScope, today = 
       WHERE c.deck_id = ? AND c.is_active GROUP BY u.unit_id ORDER BY u.number IS NULL, u.number`,
     [deckId],
   );
-  const preview = await db.getAllAsync<DeckContent['preview'][number]>(
-    `SELECT card_id AS cardId, front, back FROM card WHERE deck_id = ? AND is_active ORDER BY card_id LIMIT ${PREVIEW_CARDS}`,
+  const preview = await db.getAllAsync<Omit<PreviewCard, 'picture'> & { imageId: string | null; zones: string | null }>(
+    `SELECT card_id AS cardId, front, back, image_id AS imageId, image_zones AS zones FROM card WHERE deck_id = ? AND is_active ORDER BY card_id LIMIT ${PREVIEW_CARDS}`,
     [deckId],
   );
   return {
@@ -78,15 +80,16 @@ export async function readLocalDeck(db: SyncDatabase, scope: DeckScope, today = 
       // The teacher's name is not downloaded.
       endorsedBy: null,
       units,
-      preview,
+      preview: preview.map(({ imageId, zones, ...card }) => ({ ...card, picture: localPicture(imageId, zones) })),
     },
     removed,
     study,
   };
 }
 
-export const contentOf = ({ subject, ...deck }: DeckDetail): DeckContent => ({
+export const contentOf = ({ subject, preview, ...deck }: DeckDetail): DeckContent => ({
   ...deck,
+  preview: preview.map((card) => ({ cardId: card.cardId, front: card.front, back: card.back, picture: pictureOf(card) })),
   subjectId: subject.subjectId,
   subjectName: subject.name,
 });

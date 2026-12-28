@@ -102,7 +102,19 @@ export const NO_STORE = { 'Cache-Control': 'no-store' };
 
 const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null);
 
-export async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string; as?: 'json' | 'text' } = {}): Promise<T> {
+export type DownloadedFile = { bytes: Uint8Array<ArrayBuffer>; type: string };
+type RequestInit = {
+  method?: string;
+  /** Sent as JSON. */
+  body?: unknown;
+  /** Sent as it is, instead of `body`. */
+  file?: DownloadedFile;
+  token?: string;
+  /** `file`: the answer as it came. */
+  as?: 'json' | 'text' | 'file';
+};
+
+export async function request<T>(path: string, { file, ...init }: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -111,16 +123,21 @@ export async function request<T>(path: string, init: { method?: string; body?: u
         Accept: 'application/json',
         ...NO_STORE,
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(file ? { 'Content-Type': file.type } : {}),
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
       },
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body: file ? file.bytes : init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {
     throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
   }
   if (res.status === 204) return undefined as T;
-  if (res.ok && init.as === 'text') {
-    return (await res.text().catch(() => {
+  if (res.ok && (init.as === 'text' || init.as === 'file')) {
+    const body: Promise<string | DownloadedFile> =
+      init.as === 'text'
+        ? res.text()
+        : res.arrayBuffer().then((buffer) => ({ bytes: new Uint8Array(buffer), type: res.headers.get('Content-Type') ?? '' }));
+    return (await body.catch(() => {
       throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
     })) as T;
   }

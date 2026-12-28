@@ -60,6 +60,7 @@ const pages = {
   '(app)/index': Page,
   '(app)/student/index': Page,
   '(app)/review': Page,
+  '(app)/practice/[deckId]': Page,
   '(app)/attempt/[attemptId]': AttemptPage,
   '(app)/reinforcement/[attemptId]': Page,
 };
@@ -217,7 +218,7 @@ it('with the application open, is shown only when something is due and the perso
   expect(await shown()).toBe(false);
   await app.unmount();
   node.raw.exec('UPDATE app_user SET daily_new_limit = 20');
-  for (const busy of ['/review', '/attempt/mine']) {
+  for (const busy of ['/review', '/practice/5', '/attempt/mine']) {
     const there = await open(inside(luis), busy);
     expect(await shown()).toBe(false);
     await there.unmount();

@@ -90,7 +90,8 @@ export const teacherCard = (cardId: number, over: Partial<TeacherCard> = {}): Te
   type: 'basic',
   front: `Pregunta ${cardId}`,
   back: `Respuesta ${cardId}`,
-  imageUrl: null,
+  imageId: null,
+  zones: [],
   options: [],
   ...over,
 });

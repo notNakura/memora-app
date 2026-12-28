@@ -193,7 +193,8 @@ CREATE TABLE card (
                  CHECK (type IN ('basic','cloze','image_occlusion','ordering')),
     front        TEXT          NOT NULL,
     back         TEXT          NOT NULL,
-    image_url    VARCHAR(255),
+    image_id     TEXT,          -- solo en las de imagen; el archivo se guarda aparte, en el teléfono
+    image_zones  TEXT,          -- JSON: [{x, y, width, height, text}], de 0 a 1 en proporción a la imagen
     version      INT           NOT NULL DEFAULT 1 CHECK (version >= 1),
     is_active    INTEGER       NOT NULL DEFAULT 1,
     updated_at   TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
