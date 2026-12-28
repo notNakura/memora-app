@@ -6,6 +6,9 @@
   sus instituciones y membresías, secciones, mazos, tarjetas, `card_state`, historial, evaluaciones abiertas y
   notificaciones.
 - Toda escritura local se registra también en `pending_change` (tabla, id, operación, JSON).
+- Varias personas pueden usar el mismo teléfono: cada cambio guarda su cuenta (`pending_change.user_id`) y solo se envía
+  con la sesión de esa cuenta. Al cerrar sesión con cambios sin enviar la aplicación avisa que se enviarán cuando la
+  persona vuelva a entrar en ese teléfono. La descarga de una cuenta no toca lo pendiente de otra.
 - Al recuperar conexión se envían los cambios pendientes y se reciben los del servidor; cada
   sincronización queda en `sync_log` (enviados, recibidos, conflictos, resultado).
 
@@ -22,7 +25,7 @@
   de institución activa funciona sin conexión.
 - **Suspensión o retiro:** si en la descarga una institución viene `suspended` o una membresía `removed`, el
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
-  los cambios pendientes que le pertenezcan, avisando al usuario.
+  los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
   para que los mazos aparezcan o desaparezcan sin reiniciar. Si esa sincronización falla, el cambio ya quedó hecho en
   el servidor y se reintenta como las demás.
@@ -52,7 +55,7 @@
 `review_log`, `challenge` y `attempt` usan UUID generados en el teléfono (`expo-crypto`) para que dos
 dispositivos no generen la misma clave. `answer` y `challenge_card` tienen clave compuesta formada por esos UUID
 y el id de la pregunta o tarjeta, así que tampoco chocan. Las demás tablas usan enteros asignados por el
-servidor.
+servidor; un `error_report` sin enviar lleva un número negativo hasta recibir el suyo.
 
 ## Reglas de conflicto (RNF-11)
 

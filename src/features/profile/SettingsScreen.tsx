@@ -2,7 +2,7 @@
 // daily reminder, vibration, name privacy, new cards per day,
 // streak freeze, sections, help, personal data and sign out. The app has no sound effects.
 // Visual reference: design/pantallas_html/23_Ajustes_y_cuenta.html
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -39,6 +39,8 @@ type Props = {
   /** Reopens the start guide (screen 4, RF-53). */
   onOpenHelp: () => void;
   onSignOut: () => void;
+  /** Changes of this account not sent yet; with some, signing out first says what happens to them. */
+  countUnsent?: () => Promise<number>;
 };
 
 const sectionLabel = (e: Enrollment) => `${e.subjectName} · ${e.sectionName}`;
@@ -50,15 +52,20 @@ function sectionDetail(e: Enrollment): string | null {
 }
 
 export function SettingsScreen(props: Props) {
-  const { user, streak, onFreeze, onBack, onSavePreferences, onSavePersonalData, onLeaveSection, onOpenHelp, onSignOut } =
+  const { user, streak, onFreeze, onBack, onSavePreferences, onSavePersonalData, onLeaveSection, onOpenHelp, onSignOut, countUnsent } =
     props;
   const { preferences, save, error } = usePreferenceState(user, onSavePreferences);
   const [editingPersonalData, setEditingPersonalData] = useState(false);
+  const [confirmingFreeze, setConfirmingFreeze] = useState(false);
   const [leaving, setLeaving] = useState<Enrollment | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  /** Changes not sent when the person asked to sign out; null when it is not being confirmed. */
+  const [unsent, setUnsent] = useState<number | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const sections = user.enrollments ?? [];
   const streakTexts = streakText(streak);
+  const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 
   if (editingPersonalData) {
     return <PersonalDataEdit user={user} onSave={onSavePersonalData} onDone={() => setEditingPersonalData(false)} />;
@@ -83,9 +90,15 @@ export function SettingsScreen(props: Props) {
     }
   };
 
+  const signOut = async () => {
+    const count = countUnsent ? await countUnsent().catch(() => 0) : 0;
+    if (count > 0) setUnsent(count);
+    else onSignOut();
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
         <ScreenHeader title="Ajustes y cuenta" onBack={onBack} />
 
         {error ? <Notice tone="error" message={error} /> : null}
@@ -130,10 +143,29 @@ export function SettingsScreen(props: Props) {
             <Text style={styles.streakTitle}>{streakTexts.title}</Text>
             <Text style={styles.streakDetail}>{streakTexts.detail}</Text>
           </View>
-          {streak && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze ? (
-            <PillButton label="Congelar mañana" onPress={onFreeze} />
+          {canFreeze ? (
+            <PillButton label="Congelar mañana" onPress={() => (streak.reviewedToday ? onFreeze() : setConfirmingFreeze(true))} />
           ) : null}
         </Surface3D>
+        {canFreeze && !streak.reviewedToday && confirmingFreeze ? (
+          <View style={styles.confirm} accessibilityLiveRegion="polite">
+            <Text accessibilityRole="header" style={styles.confirmTitle}>
+              Todavía no has repasado hoy
+            </Text>
+            <Text style={styles.confirmBody}>
+              Congelar mañana no cubre el día de hoy: si hoy no repasas, pierdes la racha y también gastas la congelación.
+            </Text>
+            <Button3D
+              label="Congelar de todos modos"
+              size="secondary"
+              onPress={() => {
+                setConfirmingFreeze(false);
+                onFreeze();
+              }}
+            />
+            <Button3D label="Cancelar" size="secondary" tone="dark" onPress={() => setConfirmingFreeze(false)} />
+          </View>
+        ) : null}
 
         {sections.length > 0 ? (
           <View style={styles.sections}>
@@ -185,7 +217,21 @@ export function SettingsScreen(props: Props) {
         </RowGroup>
 
         <View style={styles.footer}>
-          <Button3D label="Cerrar sesión" size="secondary" tone="dark" onPress={onSignOut} />
+          {unsent === null ? (
+            <Button3D label="Cerrar sesión" size="secondary" tone="dark" onPress={signOut} />
+          ) : (
+            // Taller than the button it replaces: without scrolling, its own buttons would be out of sight.
+            <View style={styles.confirm} accessibilityLiveRegion="polite" onLayout={() => scroll.current?.scrollToEnd({ animated: false })}>
+              <Text accessibilityRole="header" style={styles.confirmTitle}>
+                {unsent === 1 ? 'Tienes 1 cambio sin enviar' : `Tienes ${unsent} cambios sin enviar`}
+              </Text>
+              <Text style={styles.confirmBody}>
+                Si cierras sesión, se quedan guardados en este teléfono y se envían cuando vuelvas a entrar aquí con tu cuenta.
+              </Text>
+              <Button3D label="Cerrar sesión" size="secondary" onPress={onSignOut} />
+              <Button3D label="Cancelar" size="secondary" tone="dark" onPress={() => setUnsent(null)} />
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

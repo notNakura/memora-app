@@ -1,10 +1,10 @@
 import { act, render, screen } from '@testing-library/react-native';
 import type { SyncOutcome } from '../syncNow';
 
-let mockFinished: ((o: SyncOutcome) => void) | null = null;
+let mockFinished: ((o: SyncOutcome, userId: number) => void) | null = null;
 jest.mock('../useAutoSync', () => ({ useAutoSync: jest.fn() }));
 jest.mock('../syncNow', () => ({
-  onSyncFinished: (listener: (o: SyncOutcome) => void) => {
+  onSyncFinished: (listener: (o: SyncOutcome, userId: number) => void) => {
     mockFinished = listener;
     return () => {
       mockFinished = null;
@@ -52,12 +52,18 @@ it('passes no user when nobody is signed in', async () => {
 it('shows the notices of a finished sync (suspended or removed institutions)', async () => {
   await render(<SyncRunner />);
   expect(screen.queryByText(/suspendida/)).toBeNull();
-  await act(() => mockFinished?.(outcome(['La institución UNERG está suspendida: sus datos quedan en solo lectura.'])));
+  await act(() => mockFinished?.(outcome(['La institución UNERG está suspendida: sus datos quedan en solo lectura.']), 7));
   expect(screen.getByText('La institución UNERG está suspendida: sus datos quedan en solo lectura.')).toBeTruthy();
+});
+
+it('does not show the notices of another account that was still syncing', async () => {
+  await render(<SyncRunner />);
+  await act(() => mockFinished?.(outcome(['Ya no perteneces a UNERG.']), 3));
+  expect(screen.toJSON()).toBeNull();
 });
 
 it('shows nothing for a sync without notices', async () => {
   await render(<SyncRunner />);
-  await act(() => mockFinished?.(outcome([])));
+  await act(() => mockFinished?.(outcome([]), 7));
   expect(screen.toJSON()).toBeNull();
 });

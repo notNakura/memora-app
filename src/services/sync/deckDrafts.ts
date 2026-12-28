@@ -28,7 +28,7 @@ type Row = { change_id: number; payload_json: string; rejected_reason: string | 
 export type Draft = Pick<Payload, 'deck' | 'publish' | 'sent'> & { rejected: { reason: string; fields: Record<string, string> } | null };
 
 // The clientId of an unconfirmed copy is kept in the same table (features/decks/deckDetail.ts), without a deck.
-const IS_DRAFT = `table_name = 'deck' AND json_extract(payload_json, '$.deck') IS NOT NULL AND json_extract(payload_json, '$.author_id') = ?`;
+const IS_DRAFT = `table_name = 'deck' AND json_extract(payload_json, '$.deck') IS NOT NULL AND user_id = ?`;
 
 /** A slow phone connection may need this long to send 500 cards. */
 const PUBLISH_WAIT_MS = 60_000;
@@ -149,7 +149,7 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
     if (!payload) continue;
     try {
       const input = { ...payload.deck, clientId: payload.client_id } as DeckInput & { clientId: string };
-      await withDeadline(call((token) => decksApi.create(token, payload.institution_id, input)), PUBLISH_WAIT_MS);
+      await withDeadline(call((token) => decksApi.create(token, payload.institution_id, input), userId), PUBLISH_WAIT_MS);
       outcome.sent += 1;
       published.push(id);
     } catch (err) {

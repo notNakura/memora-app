@@ -64,7 +64,7 @@ describe('syncNow', () => {
     await recordChange(db, 'review_log', 'r1', 'insert', { ...review('r1', 10), is_synced: false });
     await recordChange(db, 'review_log', 'r2', 'insert', { ...review('r2', 10), is_synced: false });
     await recordChange(db, 'review_log', 'r3', 'insert', { ...review('r3', 20), is_synced: false });
-    await recordChange(db, 'deck', 'draft-1', 'insert', { subject_id: 1, name: 'Borrador' }); // online-only: not pushed
+    await recordChange(db, 'deck', 'draft-1', 'insert', { author_id: 3, subject_id: 1, name: 'Borrador' }); // online-only: not pushed
 
     const { api, calls, pushed } = fakeApi({
       push: (body) => ({
@@ -125,7 +125,7 @@ describe('syncNow', () => {
     const first = fakeApi({ pulls: [emptyPull('2026-11-20T12:00:00.000000')] });
     await syncNow(deps(db, first.api));
     raw.exec(
-      "INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('review_log', 'x', 'insert', '{}', 'motivo')",
+      "INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason, user_id) VALUES ('review_log', 'x', 'insert', '{}', 'motivo', 3)",
     );
 
     const second = fakeApi({});

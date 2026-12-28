@@ -85,6 +85,7 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
   pero no suma. `current_days` no baja solo: lo que se muestra se calcula con el día de hoy.
 - «Congelar mañana» (Ajustes, 23) gasta una congelación y guarda ese día en `last_freeze_date`. Si al final la persona
   repasa ese día, la recupera.
+  Congelar mañana no cubre el día de hoy: si la persona todavía no ha repasado hoy, Ajustes lo avisa antes de gastarla.
 - Dos teléfonos: `docs/07_sincronizacion.md`, regla 5.
 
 ## Reto de dominio
