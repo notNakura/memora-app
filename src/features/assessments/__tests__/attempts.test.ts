@@ -265,6 +265,18 @@ it('before leaving a section it ends what must end and sends it, or does not let
   jest.useRealTimers();
 });
 
+it('before leaving a section it tells about an assessment in progress on another phone, which the last sync may not have brought', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2' });
+  const other = { attempt_id: 'other', assessment_id: 1, student_id: 3, attempt_number: 1, started_at: '2026-12-20T14:00:00', finished_at: null, extra_time_sec: 0 };
+  const run = jest.fn(() => sync(accept, { attempt: [other] }));
+  const unregister = registerSyncRunner(run);
+  await expect(sendSectionAttempts(node.db, 3, 7)).rejects.toMatchObject({ code: 'ATTEMPT_ELSEWHERE', message: expect.stringMatching(/otro teléfono: Unidad 2\./) });
+  await expect(sendSectionAttempts(node.db, 3, 7, true)).resolves.toBeUndefined();
+  expect(run).toHaveBeenCalledTimes(1);
+  await expect(sendSectionAttempts(node.db, 3, 8)).resolves.toBeUndefined();
+  unregister();
+});
+
 it('an attempt that cannot be ended does not keep the person in the section', async () => {
   addAssessment(node.raw, 1, { closesAt: '2026-12-20T15:00:10', totalMin: null });
   await start();

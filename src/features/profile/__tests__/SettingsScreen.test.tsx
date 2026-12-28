@@ -198,7 +198,24 @@ describe('SettingsScreen (23)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
-    expect(props.onLeaveSection).toHaveBeenCalledWith(9);
+    expect(props.onLeaveSection).toHaveBeenCalledWith(9, false);
+  });
+
+  it('with an assessment in progress on another phone, says it and leaves only if the person insists', async () => {
+    const onLeaveSection = jest.fn(async (_sectionId: number, anyway: boolean) => {
+      if (!anyway) throw new ApiError(0, 'ATTEMPT_ELSEWHERE', 'Tienes una evaluación en curso en otro teléfono: Unidad 2.');
+    });
+    await setup({ onLeaveSection });
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    expect(screen.getByText('Tienes una evaluación en curso en otro teléfono: Unidad 2.')).toBeTruthy();
+    // Asking again starts from the beginning.
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de todos modos' }));
+    expect(onLeaveSection.mock.calls).toEqual([[9, false], [9, false], [9, true]]);
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
   });
 
   it('with changes not sent, says they are kept for this account before signing out', async () => {

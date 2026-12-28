@@ -9,7 +9,7 @@ import { Button3D } from '../../components/Button3D';
 import { setVibrationEnabled } from '../../components/feedback';
 import { Notice } from '../../components/Notice';
 import { Surface3D } from '../../components/Surface3D';
-import type { Enrollment, User } from '../../services/api/client';
+import { ApiError, type Enrollment, type User } from '../../services/api/client';
 import type { PreferencesPatch } from '../../services/api/profile';
 import type { Streak } from '../../services/review';
 import { colors, depth, fonts, radius, spacing } from '../../theme';
@@ -35,7 +35,8 @@ type Props = {
   onBack: () => void;
   onSavePreferences: (patch: PreferencesPatch) => Promise<void>;
   onSavePersonalData: (data: PersonalDataChange) => Promise<void>;
-  onLeaveSection: (sectionId: number) => Promise<void>;
+  /** `anyway`: the person already knows that they have an assessment in progress on another phone. */
+  onLeaveSection: (sectionId: number, anyway: boolean) => Promise<void>;
   /** Reopens the start guide (screen 4, RF-53). */
   onOpenHelp: () => void;
   onSignOut: () => void;
@@ -60,6 +61,7 @@ export function SettingsScreen(props: Props) {
   const [leaving, setLeaving] = useState<Enrollment | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [leaveAnyway, setLeaveAnyway] = useState(false);
   /** Changes not sent when the person asked to sign out; null when it is not being confirmed. */
   const [unsent, setUnsent] = useState<number | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -81,10 +83,11 @@ export function SettingsScreen(props: Props) {
     setLeaveError(null);
     setLeaveBusy(true);
     try {
-      await onLeaveSection(leaving.sectionId);
+      await onLeaveSection(leaving.sectionId, leaveAnyway);
       setLeaving(null);
     } catch (err) {
       setLeaveError(errorMessage(err));
+      setLeaveAnyway(err instanceof ApiError && err.code === 'ATTEMPT_ELSEWHERE');
     } finally {
       setLeaveBusy(false);
     }
@@ -184,6 +187,7 @@ export function SettingsScreen(props: Props) {
                     accessibilityLabel={`Salir de ${sectionLabel(e)}`}
                     onPress={() => {
                       setLeaveError(null);
+                      setLeaveAnyway(false);
                       setLeaving(e);
                     }}
                   />
@@ -200,7 +204,7 @@ export function SettingsScreen(props: Props) {
                 </Text>
                 {leaveError ? <Notice tone="error" message={leaveError} /> : null}
                 <Button3D
-                  label={leaveBusy ? 'Saliendo…' : 'Salir de la sección'}
+                  label={leaveBusy ? 'Saliendo…' : leaveAnyway ? 'Salir de todos modos' : 'Salir de la sección'}
                   size="secondary"
                   disabled={leaveBusy}
                   onPress={confirmLeave}

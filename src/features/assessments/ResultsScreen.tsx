@@ -44,6 +44,7 @@ function Result({ result, onStartPlan }: { result: AttemptResult; onStartPlan: (
       ) : null}
       {updatesCards ? null : <Text style={styles.note}>Esta evaluación no cambia tus tarjetas.</Text>}
       <Next result={result} onStartPlan={onStartPlan} />
+      {result.isSuspended ? <Notice message={READ_ONLY_MESSAGE} /> : null}
       {result.grade === null ? null : <Text style={styles.note}>{`Nota de la evaluación: ${decimalText(result.grade)} / 20`}</Text>}
     </>
   );
@@ -111,7 +112,7 @@ function Next({ result, onStartPlan }: { result: AttemptResult; onStartPlan: () 
         title={`Plan de refuerzo de ${plural(plan.days, 'día', 'días')}`}
         text={[note ?? cards, ...(plan.done ? [`Llevas ${planProgressText(plan)}.`] : []), ...(retake ? [RETAKE_AFTER_PLAN] : [])].join(' ')}
       >
-        {result.isSuspended ? <Text style={styles.nextBody}>{READ_ONLY_MESSAGE}</Text> : <Button3D label={label} size="secondary" tone="ink" onPress={onStartPlan} style={styles.action} />}
+        {result.isSuspended ? null : <Button3D label={label} size="secondary" tone="ink" onPress={onStartPlan} style={styles.action} />}
       </NextCard>
     );
   }

@@ -80,8 +80,8 @@ export function SettingsRoute() {
           sex,
         })
       }
-      onLeaveSection={async (sectionId) => {
-        await sendSectionAttempts(db, user.id, sectionId);
+      onLeaveSection={async (sectionId, anyway) => {
+        await sendSectionAttempts(db, user.id, sectionId, anyway);
         await leaveSection(sectionId);
       }}
       onOpenHelp={() => router.push(GUIDE)}
