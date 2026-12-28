@@ -7,8 +7,8 @@
   notificaciones.
 - Toda escritura local se registra también en `pending_change` (tabla, id, operación, JSON).
 - Varias personas pueden usar el mismo teléfono: cada cambio guarda su cuenta (`pending_change.user_id`) y solo se envía
-  con la sesión de esa cuenta. Al cerrar sesión con cambios sin enviar la aplicación avisa que se enviarán cuando la
-  persona vuelva a entrar en ese teléfono. La descarga de una cuenta no toca lo pendiente de otra.
+  con la sesión de esa cuenta. Al cerrar sesión con cambios sin enviar, o si la sesión termina sola, la aplicación avisa que
+  se enviarán cuando la persona vuelva a entrar en ese teléfono. La descarga de una cuenta no toca lo pendiente de otra.
 - Al recuperar conexión se envían los cambios pendientes y se reciben los del servidor; cada
   sincronización queda en `sync_log` (enviados, recibidos, conflictos, resultado).
 
@@ -26,6 +26,10 @@
 - **Suspensión o retiro:** si en la descarga una institución viene `suspended` o una membresía `removed`, el
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
+  Un intento de evaluación cuyo inicio se descarta así también se borra: el servidor nunca lo conoció, y la persona
+  puede empezar de nuevo si la evaluación sigue abierta.
+- **Intento en curso:** solo se continúa y se termina en el teléfono donde empezó, que es el que tiene las respuestas.
+  Los demás lo muestran en curso, pero no escriben nada de él.
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
   para que los mazos aparezcan o desaparezcan sin reiniciar. Si esa sincronización falla, el cambio ya quedó hecho en
   el servidor y se reintenta como las demás.
@@ -81,3 +85,6 @@ servidor; un `error_report` sin enviar lleva un número negativo hasta recibir e
    - Si dos teléfonos gastan la misma congelación en días distintos, vale la del día más reciente. La racha del otro se
      corta en el día que ya no está congelado.
    - Una racha con fecha futura, por un reloj adelantado, se descarta al sincronizar.
+   - El teléfono cuenta los días con su propia zona horaria. Al este de Venezuela, de madrugada (en Madrid, entre las 00:00
+     y las 05:00), «mañana» en el teléfono es pasado mañana en Venezuela. Por eso el servidor puede devolver lo gastado en
+     «Congelar mañana», y ese día queda sin congelar.

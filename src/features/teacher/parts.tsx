@@ -49,7 +49,8 @@ export type Loaded<T> =
 
 /**
  * Loads once and on reload(); keeps only the answer of the latest load. It also loads again when `visits` changes (the
- * person is back on the screen): if that one fails, what was shown stays and `outdated` says why it may be old.
+ * person is back on the screen) and on refresh(): if one of those fails, what was shown stays and `outdated` says why it
+ * may be old.
  */
 export function useLoad<T>(load: () => Promise<T>, visits = 0) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
@@ -72,8 +73,9 @@ export function useLoad<T>(load: () => Promise<T>, visits = 0) {
     }
   }, []);
   const reload = useCallback(() => run(false), [run]);
+  const refresh = useCallback(() => run(true), [run]);
   useEffect(() => void run(visits > 0), [run, visits]);
-  return { state, outdated, reload, setData: (data: T) => setState({ status: 'ready', data }) };
+  return { state, outdated, reload, refresh, setData: (data: T) => setState({ status: 'ready', data }) };
 }
 
 /** Loading spinner or the error with "Reintentar"; renders children only when the data is ready. */
@@ -92,14 +94,17 @@ export function LoadGate<T>({ state, onRetry, children }: { state: Loaded<T>; on
   return <>{children(state.data)}</>;
 }
 
-export const OUTDATED = 'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
+export const OUTDATED = 'No pudimos actualizar esta pantalla: puede que haya cambios que todavía no ves.';
+export const OUTDATED_ENDORSEMENTS =
+  'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
 
-/** What is shown could not be loaded again: a deck decided just now would still look as waiting. */
-export function OutdatedNotice({ reason, onRetry }: { reason: string | null; onRetry: () => void }) {
+/** What is shown could not be loaded again; `text` says what may be old. */
+type OutdatedProps = { reason: string | null; onRetry: () => void; text?: string };
+export function OutdatedNotice({ reason, onRetry, text = OUTDATED }: OutdatedProps) {
   if (reason === null) return null;
   return (
     <View style={styles.gap}>
-      <Notice tone="error" message={`${OUTDATED} ${reason}`} />
+      <Notice tone="error" message={`${text} ${reason}`} />
       <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onRetry} />
     </View>
   );

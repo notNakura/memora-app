@@ -1,5 +1,5 @@
 // Pantalla 24 · Panel docente (RF-24, RF-08, CU-07, CU-17): the teacher's sections as tabs, average
-// mastery per unit, decks waiting for endorsement and "Nueva evaluación" (screen 30, placeholder until the assessments exist).
+// mastery per unit, decks waiting for endorsement and "Nueva evaluación" (screen 30).
 // Visual reference: design/pantallas_png/24_Panel_docente.png
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -16,7 +16,7 @@ type Props = {
   client: TeacherClient;
   teacherName: string;
   onOpenSection: (sectionId: number) => void;
-  onNewAssessment: () => void;
+  onNewAssessment: (sectionId: number) => void;
   /** Opens the decks waiting for endorsement in that section. */
   onReviewDecks: (sectionId: number) => void;
   /** Changes when the person is back on this tab: the counters may be old. */
@@ -75,7 +75,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
                   </View>
                 </Card3D>
               ) : null}
-              <Button3D label="Nueva evaluación" tone="amber" onPress={onNewAssessment} />
+              <Button3D label="Nueva evaluación" tone="amber" onPress={() => onNewAssessment(current.sectionId)} />
             </>
           );
         }}

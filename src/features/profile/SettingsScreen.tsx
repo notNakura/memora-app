@@ -139,7 +139,7 @@ export function SettingsScreen(props: Props) {
         </RowGroup>
 
         <Surface3D tone="amber" depth={depth.button} radius={radius.field} faceStyle={styles.streakFace}>
-          <View style={styles.flex} accessible accessibilityLabel={`${streakTexts.title}. ${streakTexts.detail}`}>
+          <View style={styles.streakTexts} accessible accessibilityLabel={`${streakTexts.title}. ${streakTexts.detail}`}>
             <Text style={styles.streakTitle}>{streakTexts.title}</Text>
             <Text style={styles.streakDetail}>{streakTexts.detail}</Text>
           </View>
@@ -242,7 +242,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: 28, gap: 16 },
   flex: { flex: 1 },
-  streakFace: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 16 },
+  // With a large letter the button goes under the text, instead of leaving it a few pixels.
+  streakFace: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 16 },
+  streakTexts: { flex: 1, minWidth: 140 },
   streakTitle: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   streakDetail: { fontFamily: fonts.body, fontSize: 13, color: colors.textOnLight },
   sections: { gap: 8 },
