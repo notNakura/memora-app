@@ -60,11 +60,11 @@ export function StepperRow({ title, detail, value, onStep, min, max }: StepperRo
     <View style={styles.row}>
       <RowTexts title={title} detail={detail} />
       <View style={styles.stepper}>
-        <StepButton label="Menos" symbol="−" disabled={value <= min} onPress={() => onStep(-1)} />
+        <StepButton label={`Menos: ${title}`} symbol="−" disabled={value <= min} onPress={() => onStep(-1)} />
         <Text accessibilityLabel={`${title}: ${value}`} style={styles.stepValue}>
           {value}
         </Text>
-        <StepButton label="Más" symbol="+" disabled={value >= max} onPress={() => onStep(1)} />
+        <StepButton label={`Más: ${title}`} symbol="+" disabled={value >= max} onPress={() => onStep(1)} />
       </View>
     </View>
   );

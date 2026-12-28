@@ -56,7 +56,7 @@ export function ProfileRoute() {
 /** Ajustes y cuenta (23), pushed from Perfil. */
 export function SettingsRoute() {
   const db = useSQLiteContext();
-  const { completeProfile, signOut } = useSession();
+  const { completeProfile, changePassword, signOut, requestPasswordReset } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
   const { streak, freeze } = useStreakInfo();
@@ -80,6 +80,10 @@ export function SettingsRoute() {
           sex,
         })
       }
+      password={{
+        onRequestCode: () => requestPasswordReset(user.email),
+        onReset: changePassword,
+      }}
       onBeforeLeaveSection={(sectionId, anyway) => sendSectionAttempts(db, user.id, sectionId, anyway)}
       onLeaveSection={leaveSection}
       onOpenHelp={() => router.push(GUIDE)}

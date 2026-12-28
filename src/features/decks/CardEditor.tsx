@@ -2,6 +2,7 @@
 // only has "Escribir tarjetas"; this full-screen sheet follows its fields and buttons.
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { FieldError } from '../../components/form/FieldError';
@@ -81,6 +82,7 @@ type Props = {
 };
 
 export function CardEditor({ card, number, units, error, writing, onSave, onRemove, onPickPhoto, onClose }: Props) {
+  const reduceMotion = useReducedMotion();
   const [draft, setDraft] = useState(() => fromCard(card));
   const [start, setStart] = useState(draft);
   const [errors, setErrors] = useState<CardErrors>({});
@@ -126,7 +128,7 @@ export function CardEditor({ card, number, units, error, writing, onSave, onRemo
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={close}>
+    <Modal visible animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={close}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.safe}>
           <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!dragging}>

@@ -4,7 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { freezeTomorrow, getStreak, type Streak } from '../../services/review';
-import { onSyncFinished } from '../../services/sync';
+import { onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { useSession } from '../auth/session';
 
@@ -52,8 +52,9 @@ export function useStreakInfo(): { streak: Streak | null; freeze: () => Promise<
   // If it cannot be saved nothing changes, and the button stays there to try again.
   const freeze = useCallback(async () => {
     if (userId === null) return;
-    await freezeTomorrow(db, userId, new Date()).catch(() => undefined);
+    const saved = await freezeTomorrow(db, userId, new Date()).then(() => true, () => false);
     await reload().catch(() => undefined);
+    if (saved) void requestSync();
   }, [db, userId, reload]);
 
   return { streak, freeze };

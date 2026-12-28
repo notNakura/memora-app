@@ -69,6 +69,8 @@ type SessionContextValue = SessionState & {
   /** Password recovery (RF-36). Neither the code nor the password is kept by the session. */
   requestPasswordReset(email: string): Promise<void>;
   resetPassword(email: string, code: string, password: string): Promise<void>;
+  /** Of the signed-in person, with a code sent to their email. Rejects only when the password did not change. */
+  changePassword(code: string, password: string): Promise<void>;
   signOut(options?: { keepEmail?: boolean }): Promise<void>;
   /** Institution chosen on screen 22, or null (the widest role decides). */
   activeInstitutionId: number | null;
@@ -315,6 +317,15 @@ export function SessionProvider({
       signIn: async (email, password) => start(await api.login(email.trim(), password)),
       requestPasswordReset: (email) => api.forgotPassword(email.trim()),
       resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
+      changePassword: async (code, password) => {
+        const { user } = state;
+        if (!user) throw new ApiError(401, 'SESSION_CHANGED', 'La sesión cambió. Intenta de nuevo.');
+        await api.resetPassword(user.email, code, password);
+        // It ended every session of the account, so this phone signs in again: only if they are still inside, before asking
+        // and when it answers. If that fails, the server says that the session is over and Ingreso asks for the new one.
+        if (signedInId.current !== user.id) return;
+        await quietly(async () => keepSession(await api.login(user.email, password)), undefined);
+      },
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;
         await endSession(false);

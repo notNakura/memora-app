@@ -1,5 +1,6 @@
 // Password recovery opened from "¿Olvidaste tu contraseña?" (CU-01 1b, RF-36). Step 1 asks for the code,
 // step 2 takes the code and the new password. It has no mockup: it follows the look of screens 01 and 02.
+// Ajustes uses it too, to change the password of the account that is open (screen 23).
 // No text tells whether the email has an account. The code and the password live only in this component.
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -28,6 +29,8 @@ const PASSWORD_RULE = 'Usa al menos 8 caracteres.';
 export const CODE_SENT = 'Si hay una cuenta verificada con ese correo, te enviamos un código.';
 
 type Props = {
+  /** Opened from Ajustes: the email is the one of the account, and it cannot be changed here. */
+  ownAccount?: boolean;
   initialEmail?: string;
   onRequestCode: (email: string) => Promise<void>;
   /** Changes the password and signs in. Rejects only when the password did not change. */
@@ -36,7 +39,7 @@ type Props = {
   onExit: (email: string) => void;
 };
 
-export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onReset, onExit }: Props) {
+export function RecoverPasswordScreen({ ownAccount = false, initialEmail = '', onRequestCode, onReset, onExit }: Props) {
   const [step, setStep] = useState<'email' | 'password'>('email');
   const [email, setEmail] = useState(initialEmail);
   /** Email the last code was asked for, or null when the person already had one (sent by an administrator). */
@@ -48,6 +51,7 @@ export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onRese
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const address = email.trim();
+  const codeSent = ownAccount ? 'Te enviamos un código.' : CODE_SENT;
 
   const clearMessages = () => {
     setErrors({});
@@ -104,7 +108,7 @@ export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onRese
       waitBeforeResend(RESEND_COOLDOWN_SECONDS);
       if (step === 'email') openPasswordStep();
       else setCode('');
-      AccessibilityInfo.announceForAccessibility(CODE_SENT);
+      AccessibilityInfo.announceForAccessibility(codeSent);
     } catch (err) {
       // Too many codes asked: the wait is on the message, and on step 2 also on the countdown.
       if (step === 'password' && err instanceof ApiError && err.retryAfter) waitBeforeResend(err.retryAfter);
@@ -149,34 +153,43 @@ export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onRese
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <IconButton3D accessibilityLabel={onEmailStep ? 'Volver a Ingreso' : 'Volver al paso 1'} onPress={goBack}>
+            <IconButton3D accessibilityLabel={onEmailStep ? (ownAccount ? 'Volver' : 'Volver a Ingreso') : 'Volver al paso 1'} onPress={goBack}>
               <ChevronLeftIcon color={colors.textOnDark} />
             </IconButton3D>
             <View style={styles.titles}>
               <Text accessibilityRole="header" style={styles.title}>
-                {onEmailStep ? 'Recupera tu contraseña' : 'Elige una contraseña nueva'}
+                {onEmailStep ? (ownAccount ? 'Cambia tu contraseña' : 'Recupera tu contraseña') : 'Elige una contraseña nueva'}
               </Text>
-              <Text style={typography.secondary}>Recuperar contraseña · paso {onEmailStep ? 1 : 2} de 2</Text>
+              <Text style={typography.secondary}>{ownAccount ? 'Cambiar' : 'Recuperar'} contraseña · paso {onEmailStep ? 1 : 2} de 2</Text>
             </View>
           </View>
 
           {onEmailStep ? (
             <>
-              <Text style={styles.lead}>
-                Escribe el correo de tu cuenta. Te enviaremos un código de 6 dígitos para elegir una contraseña nueva.
-              </Text>
-              <TextField
-                label="Correo electrónico"
-                value={email}
-                onChangeText={setEmail}
-                error={errors.email}
-                placeholder="luis.perez@gmail.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                textContentType="emailAddress"
-                onSubmitEditing={requestCode}
-              />
+              {ownAccount ? (
+                <Text style={styles.lead}>
+                  Para elegir una contraseña nueva, te enviaremos un código de 6 dígitos a{' '}
+                  <Text style={styles.leadEmail}>{address}</Text>.
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.lead}>
+                    Escribe el correo de tu cuenta. Te enviaremos un código de 6 dígitos para elegir una contraseña nueva.
+                  </Text>
+                  <TextField
+                    label="Correo electrónico"
+                    value={email}
+                    onChangeText={setEmail}
+                    error={errors.email}
+                    placeholder="luis.perez@gmail.com"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    textContentType="emailAddress"
+                    onSubmitEditing={requestCode}
+                  />
+                </>
+              )}
               <TextLink
                 label="Ya tengo un código"
                 tone="primary"
@@ -188,7 +201,7 @@ export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onRese
           ) : (
             <>
               <Text style={styles.lead}>
-                {sentTo ? `${CODE_SENT} Vence en 15 minutos. Correo: ` : 'Escribe el código que llegó a '}
+                {sentTo ? `${codeSent} Vence en 15 minutos. Correo: ` : 'Escribe el código que llegó a '}
                 <Text style={styles.leadEmail}>{address}</Text>
                 {sentTo ? '' : '.'}
               </Text>
@@ -201,7 +214,7 @@ export function RecoverPasswordScreen({ initialEmail = '', onRequestCode, onRese
                 ) : (
                   <TextLink label="Pedir otro código" tone="primary" onPress={requestCode} />
                 )}
-                <TextLink label="Cambiar correo" tone="primary" onPress={goBack} />
+                {ownAccount ? null : <TextLink label="Cambiar correo" tone="primary" onPress={goBack} />}
               </View>
               <View style={styles.password}>
                 <TextField

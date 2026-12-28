@@ -95,7 +95,7 @@ export function AuthScreen({
       >
         <View style={styles.header}>
           <View style={styles.brand}>
-            <Text accessibilityRole="header" style={typography.brand}>
+            <Text accessibilityRole="header" style={typography.brand} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5}>
               memora
             </Text>
             <Text style={typography.secondary}>
