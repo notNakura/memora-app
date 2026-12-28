@@ -7,6 +7,8 @@ type Handler = { handleNotification: () => Promise<{ shouldShowBanner: boolean }
 
 const ALLOWED = { status: 'granted', canAskAgain: true };
 export const ASKABLE = { status: 'undetermined', canAskAgain: true };
+/** Android 13 or later: before anybody is asked, and also after the first no. */
+export const ANDROID_ASKABLE = { status: 'denied', canAskAgain: true };
 export const BLOCKED = { status: 'denied', canAskAgain: false };
 
 export const phone = {

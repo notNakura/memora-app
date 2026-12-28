@@ -117,12 +117,31 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
 
 ## Reto de dominio
 
-- Lo propone el Planificador cada cierto tiempo o antes de una evaluación, no el estudiante.
-- Toma tarjetas `mastered` o con estabilidad alta; unos 2 minutos, 8 s por pregunta, 4 opciones.
-- Acierto a tiempo: `challenge_card.confirmed = true`, se registra como Bien y el intervalo crece.
-- Fallo o tiempo agotado: baja a `review`.
-- Pausar o pedir más tiempo: `challenge.pauses`, `challenge.extra_time_sec`. El tiempo se multiplica por
-  `app_user.time_factor`.
+Lo propone el Planificador, no el estudiante, y se puede dejar para después sin consecuencias.
+
+- **Qué tarjetas:** las de los mazos de la cola del día en estado `mastered`, o en `review` con estabilidad de más de 21 días.
+  No entran las que ya se repasaron hoy. Solo las que tienen cuatro opciones distintas y una sola correcta, igual que en las
+  evaluaciones: las de ordenar y las de imagen no las tienen. Las opciones son las que trae la tarjeta; el teléfono no inventa ninguna.
+- **Cuántas:** de 8 a 15. Si hay más, las de menor probabilidad de recuerdo. Con menos de 8 no se propone.
+- **Cuándo:** si pasaron 7 días desde que empezó el último reto en ese teléfono. Si un mazo tiene en los próximos 3 días un examen
+  o una evaluación sin presentar, bastan 3 días, y el reto lleva solo tarjetas de esos mazos (si reúnen 8).
+- **«Ahora no»:** no se vuelve a proponer en 3 días.
+- **Tiempo:** 8 s por pregunta × `app_user.time_factor`; el total es la suma, unos 2 minutos con 15 tarjetas. Con el lector de
+  pantalla activo se multiplica además por 5, para poder oír la pregunta y las opciones; con letra grande en el teléfono (más de
+  1,3 veces la normal), por 2, porque la pregunta y las opciones ya no caben juntas. Se guarda el tiempo que de verdad se dio.
+- **Acierto a tiempo:** `challenge_card.confirmed = true`, se registra como Bien y el próximo repaso se aleja. Pasa por la misma
+  corrección por tiempo que un repaso.
+- **Fallo o tiempo agotado:** se registra como Otra vez. La tarjeta pasa a `learning`, como con cualquier fallo, y vuelve al repaso
+  del día. Si se agotó el tiempo, no se guarda opción.
+- **Reloj:** corre solo mientras la pregunta está en pantalla y no usa la hora del teléfono, así que cambiarla no da ni quita
+  tiempo. Pausar, salir, bloquear el teléfono o cambiar de aplicación lo detienen, y sigue con los segundos que quedaban; cada vez
+  suma uno a `challenge.pauses`.
+- **Más tiempo:** cada vez que se pide, la pregunta en pantalla recibe el tiempo de otra pregunta y se suma a
+  `challenge.extra_time_sec`. No hay un máximo.
+- **A medias:** se puede seguir durante 24 horas, desde la misma pregunta. Después, o con «Ahora no», queda sin `finished_at`: lo
+  respondido cuenta, lo que faltaba no cuenta como fallo y no da la insignia.
+- **Tarjetas que ya no se pueden preguntar** (se quitó el mazo, se suspendió la institución o se repasaron entretanto): se
+  saltan sin contar como fallo.
 
 ## Evaluaciones
 
@@ -188,17 +207,23 @@ la corrección por tiempo del último repaso (`rating ≠ applied_rating`).
   - **Plan de refuerzo:** se recuerda mientras le queden tarjetas para ese día o para días anteriores. Si también hay repaso,
     llega un solo aviso que menciona los dos.
   - **Cuándo se rehacen:** al abrir la aplicación, al salir de ella, después de cada sincronización (también la que se pide
-    al terminar un repaso) y al cambiar la hora, la cuenta o el permiso. Solo se tocan los que cambiaron.
-  - **Cuándo se cancelan:** al desactivarlos, al cerrar sesión o al entrar con otra cuenta. Si la sesión venció o se abrió sin
+    al terminar un repaso) y al cambiar la hora, la cuenta o el permiso. Solo se tocan los que cambiaron. Durante una evaluación en curso, que
+    sincroniza en cada respuesta, no se rehacen: se hace una vez al terminarla o al salir de ella.
+  - **Cuándo se cancelan:** al desactivarlos, al cerrar sesión o al entrar con otra cuenta (los de la anterior se quitan
+    antes de calcular los nuevos, por si ese cálculo falla). Si la sesión venció o se abrió sin
     conexión, siguen.
   - **Hora:** es la del reloj del teléfono. Si la zona horaria cambia con la aplicación cerrada, el iPhone la sigue; en
     Android se corrige al abrirla. No se piden alarmas exactas, así que en Android puede llegar unos minutos después.
   - **Permiso:** se pide al activar el recordatorio en Ajustes (23), nunca al abrir la aplicación. El interruptor aparece
     encendido solo si la persona lo quiere y el teléfono lo permite; si falta el permiso, Ajustes lo explica. Solo lo ve quien
     es estudiante en alguna institución.
-  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso ni en una evaluación.
+  - **Invitación en Hoy (6):** como el recordatorio viene activado de fábrica, a quien lo tiene así y nunca respondió la
+    pregunta del teléfono se le ofrece activarlo, debajo de todo lo demás. El permiso se pide solo si acepta. Responda lo que
+    responda, o si elige «Ahora no», no vuelve a aparecer para esa cuenta en ese teléfono.
+  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso, en una evaluación ni en el reto.
   - **Textos:** se leen con el teléfono bloqueado, así que no llevan nombres, notas ni contenido de tarjetas.
-  - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar.
+  - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar. Con una
+    evaluación en curso, también en pausa, primero pregunta si quiere salir de ella.
 - **Género gramatical:** si `app_user.sex` es `female` se usa la forma femenina ("Bienvenida",
   "¡Lo lograste, estás lista!"), si es `male` la masculina y si es nulo o `unspecified` una redacción
   neutra ("Te damos la bienvenida", "¡Lo lograste!"). Guardar cada texto con sus tres variantes.

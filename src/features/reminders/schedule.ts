@@ -1,7 +1,7 @@
 // Keeps the reminders scheduled on the phone like the ones that should be, touching only what changed.
 import type { SyncDatabase } from '../../services/sync/database';
 import { cancel, dismissShown, readPermission, schedule, scheduledIds } from './device';
-import { momentOf, type Person, upcoming } from './upcoming';
+import { momentOf, ownerOf, type Person, upcoming } from './upcoming';
 
 /** `person`: null when nobody is to be reminded (signed out, turned off, not a student). */
 type Request = { db: SyncDatabase; person: Person | null };
@@ -34,13 +34,15 @@ async function apply(request: Request) {
   const before = await scheduledIds();
   /** Already as they should be. */
   const settled = new Set<string>();
-  const cancelUntil = async (moment: number) => {
+  const cancelWhere = async (isOver: (id: string) => boolean) => {
     for (const id of before) {
-      if (settled.has(id) || momentOf(id) > moment) continue;
+      if (settled.has(id) || !isOver(id)) continue;
       settled.add(id);
       await cancel(id);
     }
   };
+  // First of all and without reading the database: if that fails, the ones of the previous account are already gone.
+  await cancelWhere((id) => ownerOf(id) !== person?.userId);
   if (person && permission === 'granted') {
     // Today goes first: when the person leaves, the phone may stop the application soon after.
     for await (const { at, reminder } of upcoming(db, person, new Date())) {
@@ -49,10 +51,10 @@ async function apply(request: Request) {
         if (!before.includes(reminder.id)) await schedule(reminder);
         settled.add(reminder.id);
       }
-      await cancelUntil(at.getTime());
+      await cancelWhere((id) => momentOf(id) <= at.getTime());
     }
     if (latest !== request) return;
   }
-  await cancelUntil(Infinity);
+  await cancelWhere(() => true);
   if (!person) await dismissShown();
 }
