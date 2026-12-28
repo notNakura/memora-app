@@ -102,6 +102,16 @@ async function sendStreak({ db, api, call, userId, device }: SyncDeps, outcome: 
   }
 }
 
+/** A rejected report is not kept: sending it again would not help. Returns what to tell the person. */
+async function dropReport(db: SyncDatabase, change: PendingRow, reason = 'El servidor lo rechazó.') {
+  const { card_id: cardId } = JSON.parse(change.payload_json) as { card_id: number };
+  const card = await db.getFirstAsync<{ front: string }>('SELECT front FROM card WHERE card_id = ?', [cardId]);
+  const front = card && (card.front.length > 60 ? `${card.front.slice(0, 59)}…` : card.front);
+  await db.runAsync('DELETE FROM error_report WHERE report_id = ?', [Number(change.record_id)]);
+  await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [change.change_id]);
+  return `No se envió tu reporte${front ? ` de «${front}»` : ' de una tarjeta'}. ${reason}`;
+}
+
 async function run(deps: SyncDeps): Promise<SyncOutcome> {
   const { db, api, call, userId } = deps;
   const outcome: SyncOutcome = {
@@ -145,6 +155,10 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
             // Not kept: the pull below brings back what the server has, and the person can try again.
             await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [r.id]);
             notices.add(`No se guardó un cambio en tus mazos. ${r.reason ?? ''}`.trim());
+            continue;
+          }
+          if (change.table_name === 'error_report') {
+            notices.add(await dropReport(db, change, r.reason));
             continue;
           }
           await db.runAsync('UPDATE pending_change SET rejected_reason = ? WHERE change_id = ?', [

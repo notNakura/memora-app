@@ -3,6 +3,7 @@
  */
 // Detalle del mazo (18) with the real local schema and the real sync engine; only the server is fake.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { DeckDetail } from '../../../services/api/decks';
@@ -94,7 +95,7 @@ const settle = (work: () => unknown = () => undefined) =>
 
 function Probe({ deckId, onOpenDeck }: { deckId: number; onOpenDeck: () => void }) {
   const deck = useDeckDetail(fixture.db, { userId: STUDENT, institutionId: 1, role: 'student', deckId }, client as DeckClient);
-  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} />;
+  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} report={(card) => <Text>{`Reportar ${card.cardId}`}</Text>} />;
 }
 const onOpenDeck = jest.fn();
 const onDeleted = jest.fn();
@@ -337,4 +338,14 @@ it.each([
   [{ mine: '2027-01-10', teacher: '2027-01-10', next: '2027-01-10' }, 'Fecha del profesor: 10/01/2027. Coincide con la tuya.'],
 ])('which exam date is in use: %j', (exam, text) => {
   expect(examNote(exam)).toBe(text);
+});
+
+it('offers to report each card of someone else’s deck; the author corrects their own', async () => {
+  const view = await show(5);
+  expect(screen.getByText('Reportar 90')).toBeTruthy();
+  await view.unmount();
+  client.detail.mockImplementation(async (id: number) => detail(id, { isOwn: true }));
+  await show(6);
+  expect(screen.getByText('¿Qué exige 3FN?')).toBeTruthy();
+  expect(screen.queryByText('Reportar 90')).toBeNull();
 });

@@ -1,5 +1,5 @@
 // Pantalla 18 · Detalle del mazo (RF-14, RF-29, RF-30, RF-31, CU-21, CU-22), for the student and the teacher. Practicar
-// and reportar arrive with their own screens; asignar (CU-08) is DeckAssignments. Visual reference:
+// arrives with its own screen; asignar (CU-08) is DeckAssignments. Visual reference:
 // design/pantallas_png/18_Detalle_del_mazo.png
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -36,9 +36,11 @@ type Props = {
   onDeleted: () => void;
   /** Sections of the teacher with this deck (CU-08); the student has none. */
   assignments?: ReactNode;
+  /** Reportar error (20) under each card of someone else's deck; the author corrects it in Editar. */
+  report?: (card: DeckContent['preview'][number], deck: DeckContent) => ReactNode;
 };
 
-export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, assignments }: Props) {
+export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, assignments, report }: Props) {
   const { view } = deck;
   return (
     <SafeAreaView style={styles.safe}>
@@ -67,7 +69,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
               <Header content={view.content} />
               {view.warning ? <Notice message={view.warning} /> : null}
               <Units units={view.content.units} study={view.study} />
-              <Preview cards={view.content.preview} />
+              <Preview content={view.content} report={report} />
               {role === 'student' && view.download === 'done' && isStudied(view.content, view.study) ? (
                 <ExamDateCard exam={view.study.exam} onSave={deck.setExamDate} />
               ) : null}
@@ -129,7 +131,8 @@ function Units({ units, study }: { units: DeckContent['units']; study: DeckStudy
   );
 }
 
-function Preview({ cards }: { cards: DeckContent['preview'] }) {
+function Preview({ content, report }: { content: DeckContent } & Pick<Props, 'report'>) {
+  const cards = content.preview;
   if (cards.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -137,11 +140,14 @@ function Preview({ cards }: { cards: DeckContent['preview'] }) {
         Vista previa
       </Text>
       {cards.map((card) => (
-        <View key={card.cardId} accessible>
-          <Card3D contentStyle={styles.card}>
-            <Text style={styles.front}>{card.front}</Text>
-            <Text style={styles.backText}>{card.back}</Text>
-          </Card3D>
+        <View key={card.cardId} style={styles.previewCard}>
+          <View accessible>
+            <Card3D contentStyle={styles.card}>
+              <Text style={styles.front}>{card.front}</Text>
+              <Text style={styles.backText}>{card.back}</Text>
+            </Card3D>
+          </View>
+          {content.isOwn ? null : report?.(card, content)}
         </View>
       ))}
     </View>
@@ -258,6 +264,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   unitText: { flex: 1, gap: 2 },
+  previewCard: { gap: 8 },
   card: { paddingVertical: 14, paddingHorizontal: 16, gap: 4 },
   front: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   backText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnLight },

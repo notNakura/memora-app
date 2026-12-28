@@ -68,6 +68,7 @@ flowchart TB
     HOY -->|"pestaña"| MZ
     HOY -->|"pestaña"| PF
     MZ["17 Mazos"]:::est --> P18["18 Detalle del mazo"]:::est --> P20["20 Reportar error"]:::est
+    P9 --> P20
     MZ --> P19["19 Subir mazo"]:::est
     PF["21 Perfil"]:::est --> P22["22 Mis instituciones"]:::est
     PF --> P23["23 Ajustes y cuenta"]:::est
