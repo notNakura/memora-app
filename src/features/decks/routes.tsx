@@ -6,6 +6,8 @@ import { decksApi, withDeadline } from '../../services/api/decks';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { useActiveShell } from '../shell/useActiveShell';
+import { bindTeacherApi } from '../teacher/teacherClient';
+import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
 import type { DeckScope } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
@@ -87,13 +89,26 @@ function Deck(scope: DeckScope) {
     copy: async (id, clientId) =>
       (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
   };
-  const deck = useDeckDetail(useSQLiteContext(), scope, client);
+  const db = useSQLiteContext();
+  const deck = useDeckDetail(db, scope, client);
+  const { view } = deck;
   return (
     <DeckDetailScreen
       role={role}
       deck={deck}
       onBack={() => (router.canGoBack() ? router.back() : router.replace(`/${role}/decks` as Href))}
       onOpenDeck={(id) => open(deckHref(id))}
+      assignments={
+        role === 'teacher' && view.status === 'ready' ? (
+          <DeckAssignments
+            db={db}
+            scope={scope}
+            deck={view.content}
+            client={bindTeacherApi(withAccess, institutionId)}
+            onDeckChanged={() => void deck.retry()}
+          />
+        ) : null
+      }
     />
   );
 }

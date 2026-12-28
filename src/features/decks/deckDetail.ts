@@ -9,7 +9,7 @@ import { type LockedUnit, readLockedUnits } from './lockedUnits';
 export type DeckContent = Pick<
   DeckDetail,
   'name' | 'visibility' | 'authorName' | 'isOwn' | 'cardCount' | 'isEndorsed' | 'endorsedBy' | 'units'
-> & { subjectName: string; preview: { cardId: number; front: string; back: string }[] };
+> & { subjectId: number; subjectName: string; preview: { cardId: number; front: string; back: string }[] };
 
 /** What the person does with the deck, known by the phone even when the deck itself is not downloaded. */
 export type DeckStudy = {
@@ -69,6 +69,7 @@ export async function readLocalDeck(db: SyncDatabase, scope: DeckScope, today = 
     content: {
       name: row.name,
       visibility: row.visibility,
+      subjectId: row.subject_id,
       subjectName: row.subject_name,
       authorName: row.author_name,
       isOwn: Boolean(row.is_own),
@@ -84,7 +85,11 @@ export async function readLocalDeck(db: SyncDatabase, scope: DeckScope, today = 
   };
 }
 
-export const contentOf = ({ subject, ...deck }: DeckDetail): DeckContent => ({ ...deck, subjectName: subject.name });
+export const contentOf = ({ subject, ...deck }: DeckDetail): DeckContent => ({
+  ...deck,
+  subjectId: subject.subjectId,
+  subjectName: subject.name,
+});
 
 type Subscription = Pick<DeckScope, 'userId' | 'deckId'>;
 const keyOf = ({ userId, deckId }: Subscription) => ({ student_id: userId, deck_id: deckId });

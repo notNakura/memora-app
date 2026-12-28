@@ -1,6 +1,7 @@
 // Pantalla 18 · Detalle del mazo (RF-14, RF-29, RF-30, CU-21), for the student and the teacher. Practicar, editar,
 // eliminar, reportar y asignar arrive with their own screens. Visual reference:
 // design/pantallas_png/18_Detalle_del_mazo.png
+import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -29,9 +30,11 @@ type Props = {
   onBack: () => void;
   /** Opens the copy just made. */
   onOpenDeck: (deckId: number) => void;
+  /** Sections of the teacher with this deck (CU-08); the student has none. */
+  assignments?: ReactNode;
 };
 
-export function DeckDetailScreen({ role, deck, onBack, onOpenDeck }: Props) {
+export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, assignments }: Props) {
   const { view } = deck;
   return (
     <SafeAreaView style={styles.safe}>
@@ -64,6 +67,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck }: Props) {
               {role === 'student' && view.download === 'done' && isStudied(view.content, view.study) ? (
                 <ExamDateCard exam={view.study.exam} onSave={deck.setExamDate} />
               ) : null}
+              {assignments}
               <Actions deck={deck} content={view.content} study={view.study} download={view.download} onOpenDeck={onOpenDeck} />
             </>
           ) : null}
