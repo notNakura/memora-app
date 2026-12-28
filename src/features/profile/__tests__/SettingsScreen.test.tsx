@@ -212,7 +212,9 @@ describe('SettingsScreen (23)', () => {
     });
     const ask = async () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
-      await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+      // Not awaited: the press ends when the person has left.
+      const button = screen.getByRole('button', { name: 'Salir de la sección' });
+      await act(async () => void fireEvent.press(button));
     };
     await ask();
     await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
