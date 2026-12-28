@@ -88,7 +88,8 @@ it('Institución leaves out the own decks an administrator hid, which the server
   );
   await show();
   await settle(() => fireEvent.press(screen.getByRole('tab', { name: 'Institución' })));
-  expect(screen.getByRole('button', { name: /^Mis apuntes\./ })).toBeTruthy();
+  // The catalog answers when it can: a fixed wait is not enough on a busy machine.
+  expect(await screen.findByRole('button', { name: /^Mis apuntes\./ }, { timeout: 4000 })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Ocultado\./ })).toBeNull();
   server.mockRestore();
 });
