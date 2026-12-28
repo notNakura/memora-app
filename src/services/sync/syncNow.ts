@@ -3,6 +3,7 @@
 import { ApiError } from '../api/client';
 import type { OutgoingChange, SyncApi } from '../api/sync';
 import { applyPull } from './applyPull';
+import { publishDrafts } from './deckDrafts';
 import { type SyncDatabase, withForeignKeysOff } from './database';
 import { UPLOAD_TABLES } from './tables';
 
@@ -88,8 +89,8 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
   let cursor: string | null = null;
   const notices = new Set<string>();
   try {
-    // Rejected changes stay queued with their reason but are not sent again; drafts of online-only tables
-    // (deck, card, card_option) wait for the publish flow.
+    // Rejected changes stay queued with their reason but are not sent again; the decks not published yet go after the
+    // pull below.
     const pending = await db.getAllAsync<PendingRow>(
       `SELECT change_id, table_name, record_id, operation, payload_json FROM pending_change
         WHERE rejected_reason IS NULL AND table_name IN (${UPLOAD_TABLES.map(() => '?').join(', ')})
@@ -138,13 +139,22 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
       }
     }
 
-    const since = await lastCursor(db);
-    const pull = await call((token) => api.pull(token, since));
-    const applied = await applyPull(db, pull);
-    outcome.received = applied.received;
-    applied.notices.forEach((notice) => notices.add(notice));
-    outcome.result = outcome.rejected > 0 ? 'partial' : 'success';
-    cursor = pull.cursor;
+    const receive = async () => {
+      const since = cursor ?? (await lastCursor(db));
+      const pull = await call((token) => api.pull(token, since));
+      const applied = await applyPull(db, pull, deps.userId);
+      outcome.received += applied.received;
+      applied.notices.forEach((notice) => notices.add(notice));
+      cursor = pull.cursor;
+    };
+    await receive();
+    // After a pull: there is a connection, and the drafts of an institution the person left are gone.
+    const published = await publishDrafts(deps, outcome, notices);
+    if (published.length > 0) {
+      await receive();
+      for (const id of published) await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [id]);
+    }
+    if (outcome.rejected > 0) outcome.result = 'partial';
   } catch (err) {
     outcome.offline = err instanceof ApiError && err.code === 'NETWORK';
     outcome.result = outcome.sent > 0 ? 'partial' : 'failed';

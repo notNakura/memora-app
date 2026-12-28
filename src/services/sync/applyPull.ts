@@ -90,7 +90,11 @@ async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], sti
 
 type PendingRow = { change_id: number; table_name: string; record_id: string; payload_json: string };
 
-export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{ received: number; notices: string[] }> {
+export async function applyPull(
+  db: SyncDatabase,
+  pull: PullResponse,
+  userId: number,
+): Promise<{ received: number; notices: string[] }> {
   const tables = pull.tables ?? {};
   const before = new Map(
     (await db.getAllAsync<{ institution_id: number; name: string; status: string }>(
@@ -117,7 +121,10 @@ export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{
     if (affected.size) {
       const pending = await db.getAllAsync<PendingRow>('SELECT change_id, table_name, record_id, payload_json FROM pending_change', []);
       for (const p of pending) {
-        const inst = await institutionOfChange(db, p.table_name, p.record_id, JSON.parse(p.payload_json));
+        const payload = JSON.parse(p.payload_json);
+        // Decks not published yet of another account of this phone: its own sync decides.
+        if (typeof payload.author_id === 'number' && payload.author_id !== userId) continue;
+        const inst = await institutionOfChange(db, p.table_name, p.record_id, payload);
         if (inst === null || !affected.has(inst)) continue;
         await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [p.change_id]);
         discarded.set(inst, (discarded.get(inst) ?? 0) + 1);
@@ -130,9 +137,8 @@ export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{
       if (local) result.push(notices.removed(local.name, discarded.get(id) ?? 0));
     }
     for (const inst of suspended) {
-      if (before.get(inst.institution_id)?.status !== 'suspended') {
-        result.push(notices.suspended(inst.name, discarded.get(inst.institution_id) ?? 0));
-      }
+      const lost = discarded.get(inst.institution_id) ?? 0;
+      if (lost > 0 || before.get(inst.institution_id)?.status !== 'suspended') result.push(notices.suspended(inst.name, lost));
     }
 
     // Upload tables the server also returns are merged, except records the phone still has to send.

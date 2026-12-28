@@ -1,13 +1,10 @@
 // Sync status of Perfil (21): the latest sync_log row and the
-// pending_change count of the local database, read again after every finished sync. "Sincronizar" runs one
-// sync with the session's access helper; SyncRunner keeps running the automatic ones.
+// pending_change count of the local database, read again after every finished sync. "Sincronizar" asks for one
+// to the automatic sync of the signed-in person (SyncRunner).
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { onSyncFinished, syncNow } from '../../services/sync';
-import { syncApi } from '../../services/api/sync';
+import { onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
-import { deviceName } from '../../services/sync/useAutoSync';
-import { useSession } from '../auth/session';
 import type { SyncStatus } from './preferences';
 
 /** SQLite CURRENT_TIMESTAMP is UTC "YYYY-MM-DD HH:MM:SS"; the screen needs an ISO date with its zone. */
@@ -22,7 +19,7 @@ async function readStatus(db: SyncDatabase): Promise<Omit<SyncStatus, 'syncing'>
     "SELECT occurred_at FROM sync_log WHERE result = 'success' ORDER BY sync_id DESC LIMIT 1",
     [],
   );
-  // The sync does not send the decks not published yet.
+  // The decks not published yet are shown in Mazos, with their own state.
   const pending = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM pending_change WHERE table_name <> 'deck'", []);
   return {
     // sync_log has no "offline" flag: a failed latest run is shown as "Sin conexión".
@@ -34,7 +31,6 @@ async function readStatus(db: SyncDatabase): Promise<Omit<SyncStatus, 'syncing'>
 
 export function useSyncStatus(): { status: SyncStatus; sync: () => Promise<void> } {
   const db: SyncDatabase = useSQLiteContext();
-  const { user, withAccess } = useSession();
   const [status, setStatus] = useState<SyncStatus>({ online: true, pendingReviews: 0, lastSyncedAt: null, syncing: false });
 
   const refresh = useCallback(async () => {
@@ -54,15 +50,14 @@ export function useSyncStatus(): { status: SyncStatus; sync: () => Promise<void>
   }, [refresh]);
 
   const sync = useCallback(async () => {
-    if (!user) return;
     setStatus((current) => ({ ...current, syncing: true }));
     try {
-      await syncNow({ db, api: syncApi, call: withAccess, userId: user.id, device: deviceName() });
+      await requestSync();
     } finally {
       setStatus((current) => ({ ...current, syncing: false }));
       await refresh();
     }
-  }, [db, user, withAccess, refresh]);
+  }, [refresh]);
 
   return { status, sync };
 }
