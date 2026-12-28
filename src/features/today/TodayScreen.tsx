@@ -32,9 +32,11 @@ type Props = {
   onOpenDecks: () => void;
   /** At the right of the streak; also while it loads and when it fails. */
   action?: ReactNode;
+  /** At the end, after the decks; not while there is nothing to study. */
+  footer?: ReactNode;
 };
 
-export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks, action }: Props) {
+export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks, action, footer }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -64,6 +66,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
                   )}
                 </View>
                 {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
+                {hasNoDecks ? null : footer}
               </>
             )}
           </LoadGate>

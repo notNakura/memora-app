@@ -1,9 +1,11 @@
 // Scheduling, cancelling and opening the reminders, over the real SQLite schema and router: the session and the phone are doubles.
 import { Slot, Stack, usePathname } from 'expo-router';
-import { act, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { AppState, Text } from 'react-native';
 import type { Membership, User } from '../../../services/api/client';
+import { syncNow } from '../../../services/sync';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { useInProgress } from '../../shell/inProgress';
 import { ASKABLE, phone } from '../__fixtures__/phone';
 import { ReminderRunner } from '../ReminderRunner';
 
@@ -23,16 +25,29 @@ const outside = (ended: object | null = null): Session => ({ status: 'signedOut'
 
 const mockSetActive = jest.fn(async () => undefined);
 let mockSession: Session;
-let mockRender: (() => void) | null = null;
+/** Everyone who uses the session. */
+const mockUsers = new Set<() => void>();
+const renderUsers = () => mockUsers.forEach((again) => again());
 jest.mock('../../auth/session', () => ({
   useSession: () => {
-    const [, again] = jest.requireActual<typeof import('react')>('react').useReducer((n: number) => n + 1, 0);
-    mockRender = again;
+    const { useEffect, useReducer } = jest.requireActual<typeof import('react')>('react');
+    const [, again] = useReducer((n: number) => n + 1, 0);
+    useEffect(() => {
+      mockUsers.add(again);
+      return () => void mockUsers.delete(again);
+    }, []);
     return { ...mockSession, activeInstitutionId: 1, activeRole: 'student', setActiveInstitution: mockSetActive };
   },
 }));
 
 const Page = () => <Text>{usePathname()}</Text>;
+const ASSESSMENT = { title: 'Tienes una evaluación en curso', text: 'Puedes seguir después.', stay: 'Seguir en la evaluación' };
+let mockIsFinished = false;
+/** As the real one does (AttemptRoute.test.tsx). */
+const AttemptPage = () => {
+  useInProgress(mockIsFinished ? null : ASSESSMENT);
+  return <Page />;
+};
 const pages = {
   _layout: () => (
     <>
@@ -45,7 +60,7 @@ const pages = {
   '(app)/index': Page,
   '(app)/student/index': Page,
   '(app)/review': Page,
-  '(app)/attempt/[attemptId]': Page,
+  '(app)/attempt/[attemptId]': AttemptPage,
   '(app)/reinforcement/[attemptId]': Page,
 };
 
@@ -54,6 +69,7 @@ let stateListeners: Set<(state: string) => void>;
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date(2026, 11, 20, 11), doNotFake: ['nextTick', 'queueMicrotask'] });
   jest.clearAllMocks();
+  mockIsFinished = false;
   phone.reset();
   node = await openNodeDb();
   mockDb = node.db;
@@ -82,7 +98,7 @@ const open = async (session: Session, initialUrl = '/student') => {
 };
 const become = async (session: Session) => {
   mockSession = session;
-  await act(async () => mockRender?.());
+  await act(async () => renderUsers());
   await settle();
 };
 const leaveApp = async () => {
@@ -148,10 +164,48 @@ it('another account only has its own, even while the ones of the first are being
   await become(inside(ana));
   expect(owners()).toEqual([4]);
   mockSession = inside(luis);
-  await act(async () => mockRender?.());
+  await act(async () => renderUsers());
   await become(inside(ana));
   expect(owners()).toEqual([4]);
   await become(inside({ id: 5, memberships: [member(1, 'teacher')] } as User));
+  expect(phone.list()).toEqual([]);
+});
+
+it('if the next days cannot be read after changing the account, none of the previous one is left', async () => {
+  await open(inside(luis));
+  node.raw.exec('ALTER TABLE card_state RENAME TO broken');
+  await become(inside(luis));
+  await leaveApp();
+  expect(owners()).toEqual([3]);
+  await become(inside(ana));
+  expect(phone.list()).toEqual([]);
+  node.raw.exec('ALTER TABLE broken RENAME TO card_state');
+  await leaveApp();
+  expect(owners()).toEqual([4]);
+});
+
+it('during an assessment nothing is calculated after each answer, and it is on leaving', async () => {
+  await open(inside(luis));
+  const router = jest.requireActual<typeof import('expo-router')>('expo-router').router;
+  await act(async () => router.push('/attempt/mine'));
+  await settle();
+  const reads = jest.spyOn(mockDb, 'getAllAsync');
+  const answer = async () => {
+    const fail = () => Promise.reject(new Error('sin conexión'));
+    await act(async () => void (await syncNow({ db: mockDb, api: { push: fail, pull: fail }, call: (fn) => fn('t'), userId: 3, device: 'Web' })));
+    reads.mockClear();
+    await settle();
+    expect(reads).not.toHaveBeenCalled();
+  };
+  node.raw.exec('UPDATE app_user SET daily_new_limit = 0');
+  await answer();
+  await answer();
+  await leaveApp();
+  expect(reads).not.toHaveBeenCalled();
+  expect(phone.list()).toHaveLength(14);
+  await act(async () => router.back());
+  await settle();
+  expect(reads).toHaveBeenCalled();
   expect(phone.list()).toEqual([]);
 });
 
@@ -191,6 +245,46 @@ describe('touching a reminder', () => {
     await settle();
     expect(app.getPathname()).toBe('/student');
     expect(mockSetActive).not.toHaveBeenCalled();
+  });
+
+  describe('during an assessment', () => {
+    const touchAt = async (url: string, data: Record<string, unknown>) => {
+      const app = await open(inside(luis));
+      await act(async () => jest.requireActual<typeof import('expo-router')>('expo-router').router.push(url as '/'));
+      await act(async () => phone.touch(data));
+      await settle();
+      return app;
+    };
+    const press = async (name: string) => {
+      await act(async () => void fireEvent.press(screen.getByRole('button', { name })));
+      await settle();
+    };
+
+    it.each([
+      ['the day', { userId: 3, path: '/student', institutionId: null }, '/student', 0],
+      ['the plan of another institution', plan, '/reinforcement/mine', 1],
+    ])('the one of %s asks before leaving it', async (_name, data, destination, changes) => {
+      const app = await touchAt('/attempt/mine', data);
+      expect(app.getPathname()).toBe('/attempt/mine');
+      expect(screen.getByRole('header', { name: ASSESSMENT.title })).toBeTruthy();
+      await press(ASSESSMENT.stay);
+      expect(app.getPathname()).toBe('/attempt/mine');
+      expect(screen.queryByText(ASSESSMENT.title)).toBeNull();
+      expect(mockSetActive).not.toHaveBeenCalled();
+
+      await act(async () => phone.touch(data));
+      await settle();
+      await press('Ir a mi repaso');
+      expect(app.getPathname()).toBe(destination);
+      expect(screen.queryByText(ASSESSMENT.title)).toBeNull();
+      expect(mockSetActive).toHaveBeenCalledTimes(changes);
+    });
+
+    it('once it is finished, does not ask', async () => {
+      mockIsFinished = true;
+      const app = await touchAt('/attempt/mine', { userId: 3, path: '/student', institutionId: null });
+      expect(app.getPathname()).toBe('/student');
+    });
   });
 
   it.each([

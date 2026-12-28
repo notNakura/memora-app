@@ -29,6 +29,8 @@ async function read(answer: Promise<Notifications.NotificationPermissionsStatus>
 }
 
 export const readPermission = () => read(Notifications.getPermissionsAsync());
+/** Nobody has answered the question of the phone yet; after a no, Android would still let it be asked once more. */
+export const wasNeverAsked = async () => (await Notifications.getPermissionsAsync().catch(() => null))?.status === 'undetermined';
 
 let onAsked: () => void = () => undefined;
 /** `listener` runs when the person has answered the question of the phone. */
