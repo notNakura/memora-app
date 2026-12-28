@@ -37,11 +37,15 @@ export type DeckDetail = CatalogDeck & {
 };
 
 export type CardInput = {
-  type: 'basic' | 'cloze' | 'ordering';
+  type: 'basic' | 'cloze' | 'ordering' | 'image_occlusion';
   unitId: number | null;
   front: string;
-  back: string;
-  options: { text: string; isCorrect: boolean }[];
+  /** Not in an image card, whose answer is the text of its zones; nor `options`. */
+  back?: string;
+  options?: { text: string; isCorrect: boolean }[];
+  /** Only in an image card, which needs both. */
+  imageId?: string;
+  zones?: Zone[];
 };
 export type DeckInput = { subjectId: number; name: string; visibility: CatalogDeck['visibility']; cards: CardInput[] };
 

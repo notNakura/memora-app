@@ -6,6 +6,7 @@ import { Text } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { ApiError } from '../../services/api/client';
 import { decksApi, withDeadline } from '../../services/api/decks';
+import { forgetUploads, holdPhotos, uploadExpired, uploadPhotos } from '../../services/cardImages/photos';
 import {
   deleteDraft, deleteEdit, type Draft, holdDraft, lastSyncOutcome, newRecordId, readDraft, readEdit, releaseDraft, requestSync, saveDraft,
   saveEdit,
@@ -177,6 +178,7 @@ type GuardedProps = Pick<Parameters<typeof DeckFormScreen>[0], 'role' | 'mode' |
 /** The form, which asks before leaving with changes that are not saved. */
 function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   const goBack = useGoBack(form.role);
+  useEffect(() => holdPhotos(), []);
   const { asking, stay, leave } = useLeaveGuard(form.deck.dirty);
   const submit = async () => {
     if (await form.deck.submit()) leave(onSaved);
@@ -291,9 +293,20 @@ function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: 
   const save = async (form: DeckForm) => {
     // The phone may close the app before the answer. Without this copy it can be saved just the same.
     await copy.replace(() => write(form).catch(() => undefined));
-    await send(form).catch((err) => {
-      if (!isOutdated(err)) throw err;
-      return send(form); // Over the deck as it is now.
+    let ready = form;
+    const attempt = async () => {
+      const cards = await uploadPhotos(withAccess, scope, ready.cards);
+      if (cards !== ready.cards) {
+        ready = { ...ready, cards };
+        // If the answer is lost, the images tell which of these cards did arrive.
+        await write(ready).catch(() => undefined);
+      }
+      await send(ready);
+    };
+    await attempt().catch((err) => {
+      if (uploadExpired(err, ready.cards)) ready = { ...ready, cards: forgetUploads(ready.cards) };
+      else if (!isOutdated(err)) throw err;
+      return attempt(); // Over the deck as it is now.
     });
     await deleteEdit(db, scope, deckId).catch(() => undefined);
     await syncBriefly();

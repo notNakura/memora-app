@@ -54,7 +54,7 @@ type Props = {
   onSubmit: () => void;
   /** The card editor closed, and the form already has the card if it was saved. */
   onCardClosed: () => void;
-  /** Before the phone shows its files. */
+  /** Before the phone shows its files, its camera or its gallery. */
   onPickFile: () => Promise<void>;
 };
 
@@ -176,6 +176,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
           writing={deck.writing}
           onSave={deck.saveCard}
           onRemove={deck.removeCard}
+          onPickPhoto={onPickFile}
           onClose={() => setEditing(null)}
         />
       ) : null}

@@ -5,6 +5,7 @@ import { withDeadline } from '../api/decks';
 import { imagesApi } from '../api/images';
 import type { SyncDatabase } from '../sync/database';
 import { deleteOtherAccounts, imageUri, keepImages, saveImage } from './files';
+import { tidyPhotos } from './photos';
 
 export { imageUri };
 
@@ -61,7 +62,7 @@ function tidy(work: () => void) {
 export const forgetOtherAccounts = (userId: number) => tidy(() => deleteOtherAccounts(userId));
 
 /**
- * Deletes the images no card uses and downloads the missing ones. Call it after a pull of `userId`, when the cards of the
+ * Deletes the images and photos no card uses and downloads the missing ones. Call it after a pull of `userId`, when the cards of the
  * phone are theirs. It stops at the first failure that the other images would have too; the next sync goes on.
  */
 export async function syncImages(db: SyncDatabase, call: AccountCall, userId: number): Promise<void> {
@@ -70,6 +71,7 @@ export async function syncImages(db: SyncDatabase, call: AccountCall, userId: nu
   );
   const wanted = rows.map((row) => row.image_id);
   tidy(() => keepImages(userId, new Set([...wanted, ...held.keys()])));
+  await tidyPhotos(db, userId).catch((err) => console.warn('Some photos could not be deleted', err));
   const worker = async () => {
     for (let imageId = wanted.shift(); imageId; imageId = wanted.shift()) {
       if (imageUri(userId, imageId)) continue;

@@ -102,10 +102,9 @@ it('opens with the deck of the server and saves only the card that changed', asy
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
-it('an image card can only be removed', async () => {
+it('an image card can be removed', async () => {
   await show();
   await press(/^Tarjeta 3\./);
-  expect(screen.queryByRole('button', { name: 'Guardar tarjeta' })).toBeNull();
   await press('Quitar tarjeta');
   await press('Quitar tarjeta');
   await press('Guardar cambios');

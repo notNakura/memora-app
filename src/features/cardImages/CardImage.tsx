@@ -1,4 +1,5 @@
 // Image of a card on a white card: in the review, the preview of a deck and the reading of the teacher.
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import type { Zone } from '../../services/api/decks';
@@ -17,12 +18,19 @@ type Props = {
 };
 
 /** With a key: another image starts again. */
-export const CardImage = (props: Props) => <Picture key={props.picture.imageId} {...props} />;
+export const CardImage = ({ picture: { imageId, zones }, revealed, onReady, onSkip }: Props) => (
+  <ServerImage key={imageId} imageId={imageId} onSkip={onSkip}>
+    {(uri, onError) => <ZonedImage uri={uri} zones={zones} revealed={revealed} onReady={onReady} onError={onError} />}
+  </ServerImage>
+);
 
-function Picture({ picture: { imageId, zones }, revealed, onReady, onSkip }: Props) {
+type ServerImageProps = Pick<Props, 'onSkip'> & { imageId: string; children: (uri: string, onError: () => void) => ReactNode };
+
+/** Downloads it when it is not on the phone; says why when it cannot be shown. */
+export function ServerImage({ imageId, onSkip, children }: ServerImageProps) {
   const { state, retry, fail } = useCardImage(imageId);
   if (state.status === 'ready') {
-    return <ZonedImage uri={state.uri} zones={zones} revealed={revealed} onReady={onReady} onError={fail} />;
+    return children(state.uri, fail);
   }
   if (state.status === 'loading') {
     return (
