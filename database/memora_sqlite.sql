@@ -9,6 +9,7 @@
 --   * Tipos simplificados (TEXT para fechas y UUID, INTEGER para booleanos).
 --   * Agrega pending_change, la cola de cambios por enviar, sync_log.cursor
 --     y deck.author_name; deck.client_id se queda en el servidor.
+--   * attempt.paused_at y attempt.started_here solo existen en el teléfono.
 -- Los UUID se generan en el teléfono (expo-crypto) para que no choquen.
 -- =====================================================================
 PRAGMA foreign_keys = ON;
@@ -320,6 +321,8 @@ CREATE TABLE attempt (
     mastery_pct      NUMERIC(5,2)  CHECK (mastery_pct BETWEEN 0 AND 100),
     grade            NUMERIC(4,2)  CHECK (grade BETWEEN 0 AND 20),
     extra_time_sec   INT           NOT NULL DEFAULT 0 CHECK (extra_time_sec >= 0),
+    paused_at        TEXT,              -- solo en el teléfono: desde cuándo está detenido el reloj (nulo: corre)
+    started_here     INTEGER       NOT NULL DEFAULT 0,  -- solo en el teléfono: el intento empezó en este teléfono
     UNIQUE (assessment_id, student_id, attempt_number)
 );
 
