@@ -38,7 +38,18 @@ jest.mock('expo-secure-store', () => ({}));
 // The sync runner needs a SQLite provider; routing tests do not exercise sync.
 jest.mock('../../../services/sync/SyncRunner', () => ({ SyncRunner: () => null }));
 // Perfil (21) and Ajustes (23) read sync_log and streak from the local database: an empty one here.
-const mockEmptyDb = { getFirstAsync: async () => null };
+// Mazos (17) reads its deck rows from mockDeckRows.
+let mockDeckRows: Record<string, unknown>[] = [];
+const mockGetAll = jest.fn(async (_sql: string, _params: unknown[]) => mockDeckRows);
+const mockEmptyDb = { getFirstAsync: async () => null, getAllAsync: mockGetAll };
+const mockSyncListeners = new Set<() => void>();
+const mockFinishSync = () => mockSyncListeners.forEach((listener) => listener());
+jest.mock('../../../services/sync', () => ({
+  onSyncFinished: (listener: () => void) => {
+    mockSyncListeners.add(listener);
+    return () => mockSyncListeners.delete(listener);
+  },
+}));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockEmptyDb }));
 
 const baseUser: User = {
@@ -197,6 +208,28 @@ describe('role shells (boot routing, tab bars)', () => {
     expect(screen.getByRole('tab', { name: 'Evaluaciones' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'Resumen' })).not.toBeSelected();
     expect(screen.getByText('Evaluaciones (30 y 32) aún no está disponible.')).toBeTruthy();
+  });
+
+  it('Mazos (17) reads the active institution again after a sync, and opens Unirse a una sección (5)', async () => {
+    const router = await boot([membership('student', 1), membership('student', 2, 'Curso de Inglés')], { institutionId: 2 });
+    await press(screen.getByRole('tab', { name: 'Mazos' }));
+    expect(await screen.findByText('Aún no tienes mazos asignados')).toBeTruthy();
+    expect(mockGetAll).toHaveBeenLastCalledWith(expect.stringContaining('enrollment'), [1, 2, expect.any(String)]);
+
+    mockDeckRows = [{ deck_id: 1, name: 'Verbos', subject_name: 'Inglés 1', is_assigned: 1, is_mine: 0, is_endorsed: 0, exam_date: null, total: 3, reviewed: 0, mastered: 0 }];
+    await act(async () => mockFinishSync());
+    expect(await screen.findByText('Verbos')).toBeTruthy();
+    mockDeckRows = [];
+
+    await press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
+    expect(router.getPathname()).toBe('/join-section');
+  });
+
+  it('Mazos (17) of the teacher reads the sections they teach', async () => {
+    await boot([membership('teacher')]);
+    await press(screen.getByRole('tab', { name: 'Mazos' }));
+    expect(await screen.findByText('Tus secciones aún no tienen mazos')).toBeTruthy();
+    expect(mockGetAll).toHaveBeenLastCalledWith(expect.stringContaining('teacher_id'), [1, 1, expect.any(String)]);
   });
 
   it('a shell that is not the active one sends the person back to the right shell', async () => {
