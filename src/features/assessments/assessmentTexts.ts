@@ -17,8 +17,23 @@ export function momentText(at: Date, now: Date): string {
   return `${days === 0 ? 'hoy' : 'mañana'} a las ${hourText(at)}`;
 }
 
-const closingText = ({ closesAt }: AssessmentSummary, now: Date) =>
+const closingText = ({ closesAt }: { closesAt: Date | null }, now: Date) =>
   closesAt === null ? 'sin fecha de cierre' : `${closesAt <= now ? 'cerró' : 'cierra'} ${momentText(closesAt, now)}`;
+
+/** "Presentada el 19 dic · cierra en 3 días" */
+export const presentedText = ({ finishedAt, closesAt }: { finishedAt: Date; closesAt: Date | null }, now: Date) =>
+  `Presentada ${momentText(finishedAt, now)} · ${closingText({ closesAt }, now)}`;
+
+/** "66,67" */
+export const decimalText = (value: number) => String(value).replace('.', ',');
+export const percentText = (value: number) => `${decimalText(value)}\u00a0%`;
+
+/** "Te faltan 13,33 puntos para la meta." */
+export function goalText({ masteryPct, minMastery }: { masteryPct: number; minMastery: number }): string {
+  const missing = Math.round((minMastery - masteryPct) * 100) / 100;
+  if (missing <= 0) return 'Alcanzaste la meta de esta evaluación.';
+  return `Te ${missing === 1 ? 'falta 1 punto' : `faltan ${decimalText(missing)} puntos`} para la meta.`;
+}
 
 /** "Pendiente · cierra en 3 días" */
 export function phaseText(assessment: AssessmentSummary, now: Date): string {
@@ -31,7 +46,7 @@ export function phaseText(assessment: AssessmentSummary, now: Date): string {
     case 'in_progress':
       return `${assessment.isPaused ? 'En pausa' : 'En curso'} · ${closing}`;
     case 'presented':
-      return `Presentada ${momentText(assessment.finishedAt!, now)} · ${closing}`;
+      return presentedText({ finishedAt: assessment.finishedAt!, closesAt: assessment.closesAt }, now);
     case 'closed':
       return `Sin presentar · ${closing}`;
   }

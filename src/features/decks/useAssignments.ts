@@ -10,12 +10,20 @@ import { dropAssignment, readSectionsOfDeck, saveAssignment, type SectionOfDeck 
 import type { DeckScope } from './deckDetail';
 
 export const ASSIGN_TEXTS = {
-  offline: 'Para asignar un mazo, cambiar su fecha o quitarlo necesitas conexión a internet. Revísala e intenta de nuevo.',
+  /** Nobody can tell a lost answer from a request that never left. */
+  offline:
+    'No recibimos respuesta: necesitas conexión a internet para asignar un mazo, cambiar su fecha o quitarlo. Quizá el cambio sí llegó; si es así, lo verás aquí cuando vuelva la conexión.',
+  left: 'Sobre tu último cambio en este mazo:',
   nowVisible: 'Ahora lo ven las personas de tus secciones de esta materia.',
 };
 
 const hasCode = (err: unknown, ...codes: string[]) => err instanceof ApiError && codes.includes(err.code);
 const reasonOf = (err: unknown) => (hasCode(err, 'NETWORK') ? ASSIGN_TEXTS.offline : errorReason(err));
+
+type Result = { done: string | null; problem: string | null };
+/** How the last change of a deck went wrong, when its detail was closed before knowing it. Told when it is opened again. */
+const untold = new Map<string, Result>();
+const openDetails = new Set<() => void>();
 
 export type AssignmentsClient = Pick<TeacherClient, 'assignDeck' | 'unassignDeck'>;
 type Options = {
@@ -27,7 +35,7 @@ type Options = {
   onDeckChanged: () => void;
 };
 
-export function useAssignments({ db, scope: { userId, deckId }, subjectId, client, onDeckChanged }: Options) {
+export function useAssignments({ db, scope: { userId, institutionId, deckId }, subjectId, client, onDeckChanged }: Options) {
   const [sections, setSections] = useState<SectionOfDeck[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -44,8 +52,37 @@ export function useAssignments({ db, scope: { userId, deckId }, subjectId, clien
     return onSyncFinished(() => void refresh().catch(() => undefined));
   }, [refresh]);
 
+  const key = `${userId}:${institutionId}:${deckId}`;
+  const isOpen = useRef(false);
+  useEffect(() => {
+    const tell = () => {
+      const result = untold.get(key);
+      if (!result) return;
+      untold.delete(key);
+      setDone(result.done);
+      setProblem(result.problem);
+    };
+    isOpen.current = true;
+    tell();
+    openDetails.add(tell);
+    return () => {
+      isOpen.current = false;
+      openDetails.delete(tell);
+    };
+  }, [key]);
+  const finish = (result: Result) => {
+    if (isOpen.current) {
+      setDone(result.done);
+      setProblem(result.problem);
+    } else if (result.problem) {
+      untold.set(key, { ...result, problem: `${ASSIGN_TEXTS.left} ${result.problem}` });
+      // The detail may already be open again.
+      for (const tell of [...openDetails]) tell();
+    }
+  };
+
   /** `work` returns what was done and why the rest was not. Resolves to whether everything was done. */
-  const run = async (work: () => Promise<{ done: string | null; problem: string | null }>): Promise<boolean> => {
+  const run = async (work: () => Promise<Result>): Promise<boolean> => {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
@@ -54,11 +91,10 @@ export function useAssignments({ db, scope: { userId, deckId }, subjectId, clien
     try {
       const result = await work();
       await refresh();
-      setDone(result.done);
-      setProblem(result.problem);
+      finish(result);
       return result.problem === null;
     } catch (err) {
-      setProblem(reasonOf(err));
+      finish({ done: null, problem: reasonOf(err) });
       return false;
     } finally {
       working.current = false;

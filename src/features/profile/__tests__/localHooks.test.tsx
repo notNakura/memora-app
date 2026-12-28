@@ -124,6 +124,25 @@ describe('useStreakInfo (local streak row)', () => {
     expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
   });
 
+  it('is read again at midnight with the screen open, every day', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 28, 23, 59, 30), doNotFake: ['setImmediate', 'queueMicrotask', 'nextTick'] });
+    try {
+      mockDb.streak = {
+        student_id: 7, current_days: 6, best_streak: 9, last_activity_date: '2026-12-28', freezes_available: 1, last_freeze_date: null,
+      };
+      const view = await render(<StreakProbe />);
+      expect(screen.getByText(/"currentDays":6.*"reviewedToday":true/)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(31_000));
+      expect(screen.getByText(/"currentDays":6.*"reviewedToday":false/)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(86_400_000));
+      expect(screen.getByText(/"currentDays":0/)).toBeTruthy();
+      await view.unmount();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('is read again when the application returns to the foreground on another day', async () => {
     const listen = jest.spyOn(AppState, 'addEventListener');
     mockDb.streak = {
