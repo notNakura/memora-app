@@ -72,7 +72,7 @@ describe('migrateDbIfNeeded', () => {
     raw.exec(TO_VERSION_3);
     raw.exec(`PRAGMA foreign_keys = OFF;
       INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (1, 2, 1, 'Modelo ER');
-      INSERT INTO card_state (student_id, card_id, status) VALUES (3, 10, 'mastered');
+      INSERT INTO card_state (student_id, card_id, status, stability, difficulty) VALUES (3, 10, 'mastered', 30, 5);
       INSERT INTO sync_log (user_id, device, result, cursor) VALUES (3, 'Android', 'success', 'c1');
       INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason)
         VALUES ('review_log', 'r1', 'insert', '{"review_id":"r1"}', NULL), ('review_log', 'r2', 'insert', '{}', 'motivo');`);
