@@ -77,6 +77,14 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
 `review_log.source = 'practice'`: se registra la respuesta pero **no** se actualiza `card_state`
 (`new_stability` y `new_difficulty` quedan nulos; el CHECK de la base de datos lo exige).
 
+- **Qué tarjetas:** todas las activas del mazo o de la unidad elegida, les toque o no, mezcladas y una vez cada una. El mazo tiene
+  que ser uno de los que la persona estudia (los de la cola del día): solo esos están en el teléfono.
+- **Unidades bloqueadas:** se pueden practicar. El bloqueo solo decide qué tarjetas nuevas entran en la cola del día, y practicar
+  no lo cambia: la unidad sigue bloqueada hasta dominar la anterior.
+- **Calificación:** se marca igual que en un repaso, sin intervalos ni corrección por tiempo. Otra vez no repite la tarjeta.
+- **No cuenta** para la cola del día, el límite de nuevas, el tiempo promedio, la racha, el progreso, las insignias, el reto, el
+  plan de refuerzo ni los recordatorios.
+
 ## Racha
 
 - Sube una vez por día al guardar el primer repaso, en la misma transacción (`streak.last_activity_date` es el día local

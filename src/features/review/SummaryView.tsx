@@ -92,7 +92,8 @@ const styles = StyleSheet.create({
   title: { ...typography.title, textAlign: 'center' },
   next: { ...typography.body, lineHeight: 24, textAlign: 'center', color: colors.textSecondaryOnDark },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignSelf: 'stretch', marginTop: 8 },
-  stat: { flexGrow: 1, flexBasis: 96, padding: 14, gap: 2, alignItems: 'center', borderRadius: radius.field, backgroundColor: colors.surface },
+  // As wide as its words: with large letters the third one goes to the next line.
+  stat: { flexGrow: 1, minWidth: 96, padding: 14, gap: 2, alignItems: 'center', borderRadius: radius.field, backgroundColor: colors.surface },
   value: { fontFamily: fonts.displaySemi, fontSize: 26, color: colors.textOnDark },
   label: { fontFamily: fonts.body, fontSize: 13, textAlign: 'center', color: colors.textSecondaryOnDark },
 });
