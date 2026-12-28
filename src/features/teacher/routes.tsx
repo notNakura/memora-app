@@ -3,6 +3,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Share } from 'react-native';
+import { useKept } from '../auth/keptScope';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { NoticesButton } from '../notifications/NoticesButton';
@@ -36,7 +37,7 @@ export const teacherHrefs = {
 /** Teacher API of the active teacher institution, or null while there is none. */
 function useTeacherClient(): TeacherClient | null {
   const { user, activeInstitutionId, withAccess } = useSession();
-  const institutionId = user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null;
+  const institutionId = useKept(user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null);
   return useMemo(
     () => (institutionId === null ? null : bindTeacherApi(withAccess, institutionId)),
     [withAccess, institutionId],

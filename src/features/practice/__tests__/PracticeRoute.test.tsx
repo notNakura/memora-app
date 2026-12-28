@@ -45,6 +45,7 @@ let db: Awaited<ReturnType<typeof openNodeDb>>;
 beforeEach(async () => {
   jest.clearAllMocks();
   mockParams = { deckId: '1' };
+  mockSession.user = { id: 3, memberships: [{ institutionId: 1, role: 'student', status: 'active' }] };
   unregister = registerSyncRunner(sync);
   jest.useFakeTimers({ now: start, doNotFake: ['nextTick', 'queueMicrotask'] });
   db = await openNodeDb();
@@ -230,4 +231,23 @@ it('when no image could be downloaded says so, and trying again offers those car
   await press('Practicar otra vez');
   expect(screen.getByLabelText('Tarjeta 1 de 2')).toBeTruthy();
   expect(logs()).toHaveLength(1);
+});
+
+it.each([
+  ['removed from their only institution', []],
+  ['now a teacher there', [{ institutionId: 1, role: 'teacher', status: 'active' }]],
+])('someone %s goes on with the open practice and leaves', async (_case, memberships) => {
+  await open();
+  await press('Ver respuesta');
+  mockSession.user = { id: 3, memberships };
+  await screen.rerender(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <PracticeRoute />
+    </SafeAreaProvider>,
+  );
+  await settle();
+  await press('Bien');
+  expect(screen.getByText('2 / 2')).toBeTruthy();
+  await press('Cerrar práctica');
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });

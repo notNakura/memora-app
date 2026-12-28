@@ -186,6 +186,16 @@ describe('SettingsScreen (23)', () => {
     expect(screen.queryByText(/^No pudimos conectar/)).toBeNull();
   });
 
+  it('a sync does not hide an error that was not the connection', async () => {
+    const onSavePreferences = jest.fn(async () => {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Revisa los datos.');
+    });
+    await setup({ onSavePreferences });
+    await fireEvent.press(screen.getByRole('switch', { name: 'Vibración' }));
+    await act(async () => mockFinished?.({}));
+    expect(screen.getByText('Revisa los datos.')).toBeTruthy();
+  });
+
   it('changes the reminder time and the daily new limit', async () => {
     const props = await setup();
     await fireEvent.press(screen.getByRole('button', { name: 'Hora del recordatorio: 7:00 p. m.' }));

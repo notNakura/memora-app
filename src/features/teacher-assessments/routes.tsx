@@ -9,6 +9,7 @@ import type { Assessment, AssessmentSummary, NewAssessment } from '../../service
 import { onSyncFinished, requestSync } from '../../services/sync';
 import { typography } from '../../theme';
 import { Sheet } from '../academic/parts';
+import { useKept } from '../auth/keptScope';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { useLeaveGuard } from '../decks/useLeaveGuard';
@@ -36,7 +37,7 @@ type Scope = { userId: number; institutionId: number; client: AssessmentsClient 
 /** The teacher and their active institution, or null while there is none. */
 export function useScope(): Scope | null {
   const { user, activeInstitutionId, withAccess } = useSession();
-  const institutionId = user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null;
+  const institutionId = useKept(user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null);
   const userId = user?.id;
   return useMemo(
     () => (userId === undefined || institutionId === null ? null : { userId, institutionId, client: bindAssessments(withAccess, institutionId) }),

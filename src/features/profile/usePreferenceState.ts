@@ -11,12 +11,12 @@ export const errorMessage = (err: unknown) => (err instanceof ApiError ? err.mes
 
 export function usePreferenceState(user: User, onSave: (patch: PreferencesPatch) => Promise<void>) {
   const [changes, setChanges] = useState<PreferencesPatch>({});
-  const [error, setError] = useState<string | null>(null);
-  // It was the connection, which is back. The change itself went back to the saved value.
+  const [error, setError] = useState<{ text: string; offline: boolean } | null>(null);
+  // The connection is back. The change itself went back to the saved value.
   useEffect(
     () =>
       onSyncFinished((outcome) => {
-        if (!outcome.error) setError(null);
+        if (!outcome.error) setError((shown) => (shown?.offline ? null : shown));
       }),
     [],
   );
@@ -35,11 +35,11 @@ export function usePreferenceState(user: User, onSave: (patch: PreferencesPatch)
           return next;
         });
         onFailure?.();
-        setError(errorMessage(err));
+        setError({ text: errorMessage(err), offline: err instanceof ApiError && err.status === 0 });
       }
     },
     [onSave],
   );
 
-  return { preferences, save, error };
+  return { preferences, save, error: error?.text ?? null };
 }

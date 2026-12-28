@@ -5,8 +5,8 @@ import { useEffect, useMemo } from 'react';
 import type { Rating } from '../../services/review';
 import { requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
+import { useOpenedStudentInstitution } from '../auth/keptScope';
 import { useSession } from '../auth/session';
-import { institutionForRole } from '../auth/startRoute';
 import { shuffled } from '../review/cardContent';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
@@ -16,9 +16,9 @@ import { type PracticeScope, readPracticeCards } from './practiceCards';
 const ID = /^[1-9]\d{0,9}$/;
 
 export function PracticeRoute() {
-  const { user, activeInstitutionId } = useSession();
+  const { user } = useSession();
   const { deckId, unit = 'all' } = useLocalSearchParams<{ deckId: string; unit?: string }>();
-  const isStudent = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) !== null : false;
+  const isStudent = useOpenedStudentInstitution() !== null;
   if (!user || !isStudent || !ID.test(deckId ?? '') || !(unit === 'all' || unit === 'none' || ID.test(unit))) return null;
   const chosen = unit === 'all' || unit === 'none' ? unit : Number(unit);
   return <Practice key={`${deckId}:${unit}`} studentId={user.id} deckId={Number(deckId)} unit={chosen} />;
