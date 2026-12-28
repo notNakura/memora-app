@@ -9,7 +9,7 @@ import { pendingDeck, summary, teacherCard } from '../__fixtures__/teacherFixtur
 import EndorsementsPage from '../../../app/(app)/section/[sectionId]/endorsements/index';
 import ReviewDeckPage from '../../../app/(app)/section/[sectionId]/endorsements/[deckId]';
 import TeacherSummary from '../../../app/(app)/teacher/index';
-import { OUTDATED } from '../parts';
+import { OUTDATED, OUTDATED_ENDORSEMENTS } from '../parts';
 
 jest.mock('expo-sqlite', () => ({}));
 jest.mock('expo-crypto', () => ({}));
@@ -74,14 +74,17 @@ it('says that the list and the Panel may be old when the connection drops right 
     pending = [];
     online = false;
   });
+  const inList = `${OUTDATED_ENDORSEMENTS} ${NETWORK_ERROR_MESSAGE}`;
+  // The person may also come back to the Panel from another screen: it does not talk about deciding on a deck.
   const warning = `${OUTDATED} ${NETWORK_ERROR_MESSAGE}`;
+  expect(OUTDATED).not.toMatch(/mazo/);
   const app = await renderRouter(pages, { initialUrl: '/teacher' });
   await press('Revisar');
   expect(screen.queryByText(warning)).toBeNull();
   await press(/^Normalización/);
   await press('Avalar');
   await press('Volver a la lista');
-  expect(await screen.findByText(warning)).toBeTruthy();
+  expect(await screen.findByText(inList)).toBeTruthy();
   expect(screen.getByRole('button', { name: /^Normalización/ })).toBeTruthy();
   await press('Volver');
   expect(app.getPathname()).toBe('/teacher');

@@ -183,9 +183,10 @@ const styles = StyleSheet.create({
   chevron: { transform: [{ scaleX: -1 }] },
   pressed: { opacity: 0.8 },
   pillTouch: { minHeight: sizes.minTouch, justifyContent: 'center' },
-  pill: { height: 40, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // minHeight, not height: a long label takes two lines when the phone's letter is large (WCAG 1.4.4).
+  pill: { minHeight: 40, paddingVertical: 4, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   pillSolid: { backgroundColor: colors.appBackground },
   pillOutline: { borderWidth: 2, borderColor: colors.surfaceEdge, backgroundColor: 'transparent' },
-  pillText: { fontFamily: fonts.displaySemi, fontSize: 14, color: colors.textOnDark },
+  pillText: { textAlign: 'center', fontFamily: fonts.displaySemi, fontSize: 14, color: colors.textOnDark },
   pillTextOutline: { fontFamily: fonts.bodySemi, fontSize: 13 },
 });

@@ -3,7 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { PendingEndorsement } from '../../services/api/teacher';
 import { DeckCard } from '../decks/DeckCard';
-import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { EmptyState, LoadGate, OUTDATED_ENDORSEMENTS, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 
 type Props = {
@@ -37,7 +37,7 @@ export function EndorsementsScreen({ client, sectionId, visits, onBack, onOpenDe
       <LoadGate state={state} onRetry={reload}>
         {({ pending }) => (
           <>
-            <OutdatedNotice reason={outdated} onRetry={reload} />
+            <OutdatedNotice reason={outdated} onRetry={reload} text={OUTDATED_ENDORSEMENTS} />
             {pending.length === 0 ? (
               <EmptyState title="No hay mazos por avalar" message="Cuando un estudiante comparta un mazo con esta sección, aparecerá aquí." />
             ) : (
