@@ -11,6 +11,8 @@ export type SyncOutcome = {
   result: 'success' | 'partial' | 'failed';
   /** The run failed because there was no connection. */
   offline: boolean;
+  /** Something is left to send that may work in a while: there was no connection or the server failed. */
+  retry?: boolean;
   sent: number;
   received: number;
   conflicts: number;
@@ -183,6 +185,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     if (outcome.rejected > 0) outcome.result = 'partial';
   } catch (err) {
     outcome.offline = err instanceof ApiError && err.code === 'NETWORK';
+    outcome.retry = outcome.offline || (err instanceof ApiError && (err.status === 429 || err.status >= 500));
     outcome.result = outcome.sent > 0 || cursor ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }

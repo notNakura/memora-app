@@ -85,6 +85,24 @@ export function checkDeck({ name, subjectId, cards }: DeckForm): DeckErrors {
   return errors;
 }
 
+/**
+ * First problem of each card left half written when the phone closed the app; the others were checked when they were
+ * saved. The ones that are as `published` were accepted by the server.
+ */
+export function unfinishedCards(cards: FormCard[], published: FormCard[] = []): Record<string, string> {
+  const accepted = new Map(published.map((c) => [c.cardId, contentOf(c)]));
+  const problems = cards.flatMap((card) => {
+    if (card.cardId !== undefined && accepted.get(card.cardId) === contentOf(card)) return [];
+    const [problem] = Object.values(checkCard(card));
+    return problem ? [[card.key, problem]] : [];
+  });
+  return Object.fromEntries(problems);
+}
+
+/** Replaces the card with the same key, or adds it at the end. */
+export const withCard = (cards: FormCard[], card: FormCard) =>
+  cards.some((c) => c.key === card.key) ? cards.map((c) => (c.key === card.key ? card : c)) : [...cards, card];
+
 const toInput = ({ type, unitId, front, back, options }: FormCard) => ({ type, unitId, front, back, options }) as CardInput;
 
 export const toDraft = ({ name, subjectId, visibility, cards }: DeckForm): DraftDeck => ({
@@ -176,16 +194,46 @@ const isSameCard = (sent: FormCard, saved: FormCard) =>
   sent.options.every((o) => saved.options.some((s) => s.text === o.text && s.isCorrect === o.isCorrect));
 
 /**
- * The same edit over what the server has now, after a try whose answer was lost: the new cards that did arrive take the
- * id they were given instead of being added again. Cards added from another phone are left alone.
+ * The same edit over what the server has now: another phone may have changed the deck, or the answer of a previous try was
+ * lost. What the person did not touch is as the server has it, and the new cards that did arrive take the id they were
+ * given instead of being added again. Cards added from another phone are left alone. `gone`: cards the person changed and
+ * another phone removed.
  */
-export function rebase(base: DeckForm, form: DeckForm, now: DeckForm): { base: DeckForm; form: DeckForm } {
-  const known = new Set(base.cards.map((c) => c.cardId));
-  const arrived = now.cards.filter((c) => !known.has(c.cardId));
-  const cards = form.cards.map((card) => {
-    const at = card.cardId === undefined ? arrived.findIndex((c) => isSameCard(card, c)) : -1;
-    return at < 0 ? card : { ...arrived.splice(at, 1)[0], key: card.key };
+export function rebase(base: DeckForm, form: DeckForm, now: DeckForm): { base: DeckForm; form: DeckForm; gone: FormCard[] } {
+  const before = new Map(base.cards.map((c) => [c.cardId, contentOf(c)]));
+  const current = new Map(now.cards.map((c) => [c.cardId, c]));
+  const arrived = now.cards.filter((c) => !before.has(c.cardId));
+  const gone: FormCard[] = [];
+  const cards = form.cards.flatMap((card) => {
+    if (card.cardId === undefined) {
+      const at = arrived.findIndex((c) => isSameCard(card, c));
+      return at < 0 ? [card] : [{ ...arrived.splice(at, 1)[0], key: card.key }];
+    }
+    const saved = current.get(card.cardId);
+    if (before.get(card.cardId) === contentOf(card)) return saved ? [{ ...saved, key: card.key }] : [];
+    if (!saved) gone.push(card);
+    return [card];
   });
   const adopted = new Set(cards.map((c) => c.cardId));
-  return { base: { ...now, cards: now.cards.filter((c) => known.has(c.cardId) || adopted.has(c.cardId)) }, form: { ...form, cards } };
+  return {
+    base: { ...now, cards: now.cards.filter((c) => before.has(c.cardId) || adopted.has(c.cardId)) },
+    form: {
+      ...form,
+      name: form.name.trim() === base.name ? now.name : form.name,
+      visibility: form.visibility === base.visibility ? now.visibility : form.visibility,
+      cards,
+    },
+    gone,
+  };
+}
+
+/** Changes to a published deck kept on the phone: `form` was written over `base`. */
+export type SavedEdit = { base: DeckForm; form: DeckForm };
+
+/** Those changes over the deck as it is now, to go on writing; null when there is nothing left to save. */
+export function recoverEdit({ base, form }: SavedEdit, now: DeckForm): DeckForm | null {
+  // The keys of an earlier run of the app may repeat the ones of this one.
+  const edit = rebase(base, { ...form, cards: form.cards.map((c) => ({ ...c, key: newKey() })) }, now);
+  if (edit.gone.length === 0 && !deckChanges(edit.base, edit.form)) return null;
+  return { ...edit.form, cards: [...edit.form.cards, ...now.cards.filter((c) => !edit.base.cards.includes(c))] };
 }

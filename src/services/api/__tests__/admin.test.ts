@@ -10,7 +10,7 @@ beforeEach(() => {
 const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
-const jsonHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' };
+const jsonHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
 const auth = { Authorization: 'Bearer tok' };
 const P = `${API_URL}/admin/institutions/7`;
 
@@ -21,7 +21,7 @@ describe('adminApi', () => {
     await expect(adminApi.overview('tok', 7)).resolves.toEqual(body);
     expect(fetchMock).toHaveBeenCalledWith(`${P}/overview`, {
       method: 'GET',
-      headers: { Accept: 'application/json', ...auth },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', ...auth },
       body: undefined,
     });
   });
@@ -57,7 +57,7 @@ describe('adminApi', () => {
     await expect(adminApi.resetMemberPassword('tok', 7, 31)).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(`${P}/members/31/password-reset`, {
       method: 'POST',
-      headers: { Accept: 'application/json', ...auth },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', ...auth },
       body: undefined,
     });
   });

@@ -9,7 +9,7 @@ beforeEach(() => {
 
 const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
-const getHeaders = { Accept: 'application/json', Authorization: 'Bearer tok' };
+const getHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' };
 const jsonHeaders = { ...getHeaders, 'Content-Type': 'application/json' };
 const base = `${API_URL}/institutions/7/teacher`;
 

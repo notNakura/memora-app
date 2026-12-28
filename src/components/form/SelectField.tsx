@@ -16,9 +16,10 @@ type Props<V extends string> = {
   onChange: (value: V) => void;
   placeholder?: string;
   error?: string;
+  disabled?: boolean;
 };
 
-export function SelectField<V extends string>({ label, value, options, onChange, placeholder = 'Elegir', error }: Props<V>) {
+export function SelectField<V extends string>({ label, value, options, onChange, placeholder = 'Elegir', error, disabled = false }: Props<V>) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
@@ -28,8 +29,10 @@ export function SelectField<V extends string>({ label, value, options, onChange,
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? 'sin indicar'}`}
         accessibilityHint={error ?? 'Abre la lista de opciones'}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
         onPress={() => setOpen(true)}
-        style={[fieldStyles.box, fieldStyles.row, error ? fieldStyles.focused : null]}
+        style={[fieldStyles.box, fieldStyles.row, error ? fieldStyles.focused : null, disabled && fieldStyles.disabled]}
       >
         <Text numberOfLines={1} style={[fieldStyles.text, styles.flex, !current && fieldStyles.placeholder]}>
           {current?.label ?? placeholder}

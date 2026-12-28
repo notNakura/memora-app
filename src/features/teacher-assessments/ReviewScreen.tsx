@@ -11,7 +11,7 @@ import { Sheet } from '../academic/parts';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { plural } from '../teacher/texts';
 import { AddQuestions } from './AddQuestions';
-import { DateTimeField } from './DateTimeField';
+import { CloseSheet, ReopenSheet } from './LifecycleSheets';
 import { QuestionRow } from './QuestionRow';
 import { datesText, fromServer, momentText, STATUS } from './texts';
 import { canEditQuestions, type Review } from './useReview';
@@ -44,16 +44,11 @@ export function publishText({ studentCount, sectionName, subjectName, opensAt, c
 }
 
 const isPast = (closesAt: string) => Date.parse(`${closesAt}Z`) <= Date.now();
-const nextWeek = () => {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59);
-};
 
 export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCards, onBack, onSettings, onKeepDraft }: Props) {
   const { phase, title, questions, closesAt, submittedCount, studentCount } = assessment;
   const { pending, message, busy } = review;
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [newClose, setNewClose] = useState<string | null>(null);
   const canEdit = canEditQuestions(assessment);
   const shown = useMemo(() => {
     if (pending?.kind !== 'order') return questions;
@@ -187,27 +182,21 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
         )}
         <Button3D label="Seguir revisando" size="secondary" tone="dark" onPress={() => ask(null)} />
       </Sheet>
-      <Sheet visible={asking === 'close'} title="¿Cerrar la evaluación?" onClose={() => ask(null)}>
-        <Text style={typography.body}>
-          {`Nadie más podrá empezarla. ${submittedCount} de ${plural(studentCount, 'estudiante ya la presentó', 'estudiantes ya la presentaron')}. Podrás reabrirla con otra fecha de cierre.`}
-        </Text>
-        {problem}
-        <Button3D label="Dejarla como está" onPress={() => ask(null)} />
-        <Button3D label={busy ? 'Cerrando…' : 'Cerrar ahora'} size="secondary" tone="dark" disabled={busy} onPress={() => void confirm(review.close)} />
-      </Sheet>
-      <Sheet visible={asking === 'reopen'} title="Reabrir la evaluación" onClose={() => ask(null)}>
-        <Text style={typography.body}>
-          Se abre de inmediato, aunque la hayas cerrado antes de su hora de apertura. Tus estudiantes podrán presentarla hasta la nueva fecha de cierre.
-        </Text>
-        <DateTimeField label="Nuevo cierre" value={newClose} onChange={setNewClose} empty="Elegir" start={nextWeek()} disabled={busy} />
-        {problem}
-        <Button3D
-          label={busy ? 'Reabriendo…' : 'Reabrir'}
-          tone="teal"
-          disabled={busy || newClose === null}
-          onPress={() => newClose && void confirm(() => review.reopen(newClose))}
-        />
-      </Sheet>
+      <CloseSheet
+        visible={asking === 'close'}
+        assessment={assessment}
+        problem={problem}
+        busy={busy}
+        onClose={() => ask(null)}
+        onConfirm={() => void confirm(review.close)}
+      />
+      <ReopenSheet
+        visible={asking === 'reopen'}
+        problem={problem}
+        busy={busy}
+        onClose={() => ask(null)}
+        onConfirm={(newClose) => void confirm(() => review.reopen(newClose))}
+      />
       <Sheet visible={removing !== null} title={`¿Quitar la pregunta ${removing?.number}?`} onClose={() => ask(null)}>
         <Text style={typography.body}>Se pierde el enunciado que escribiste. Su tarjeta sigue en el mazo y la podrás agregar de nuevo.</Text>
         {problem}

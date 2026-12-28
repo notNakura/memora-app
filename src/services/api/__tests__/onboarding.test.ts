@@ -10,7 +10,7 @@ beforeEach(() => {
 const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
-const jsonHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' };
+const jsonHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
 const auth = { Authorization: 'Bearer tok' };
 const user = { id: 1 };
 
@@ -31,7 +31,7 @@ describe('onboardingApi', () => {
     await expect(onboardingApi.sectionByCode('tok', 'SK3A26')).resolves.toEqual({ section });
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sections/by-code/SK3A26`, {
       method: 'GET',
-      headers: { Accept: 'application/json', ...auth },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', ...auth },
       body: undefined,
     });
   });
@@ -51,7 +51,7 @@ describe('onboardingApi', () => {
     await onboardingApi.institutionByCode('tok', 'K7M2P9QA', 'teacher');
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/institutions/by-code/K7M2P9QA?role=teacher`, {
       method: 'GET',
-      headers: { Accept: 'application/json', ...auth },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', ...auth },
       body: undefined,
     });
   });
