@@ -236,3 +236,11 @@ la corrección por tiempo del último repaso (`rating ≠ applied_rating`).
   "¡Lo lograste, estás lista!"), si es `male` la masculina y si es nulo o `unspecified` una redacción
   neutra ("Te damos la bienvenida", "¡Lo lograste!"). Guardar cada texto con sus tres variantes.
 - La edad se calcula desde `birth_date` y solo se usa en estadísticas agrupadas del administrador.
+- **Estadísticas de los estudiantes** (Usuarios, 36): cuántos estudiantes activos de la institución hay por sexo (femenino,
+  masculino, sin indicar) y por edad (menos de 18, 18 a 20, 21 a 23, 24 a 26, 27 o más, sin indicar). «Prefiero no decirlo»
+  cuenta como sin indicar y la edad se calcula con el día de Venezuela.
+  - **Quién las ve:** solo el administrador de la institución, con conexión. No se guardan en el teléfono.
+  - **Grupos pequeños:** un grupo con menos de 5 personas (también 0) aparece como «Oculta», igual que el siguiente más pequeño
+    y los que empaten con él. El total se conoce, así que ocultar solo los pequeños permitiría deducirlos restando. Con esta
+    regla siempre quedan ocultas al menos dos cantidades distintas y nada indica cuál es de cada grupo. Lo decide el servidor:
+    la cantidad oculta nunca llega al teléfono.

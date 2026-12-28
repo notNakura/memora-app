@@ -17,7 +17,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 | ID | Caso de uso | Actores | Requerimientos |
 |---|---|---|---|
 | CU-01 | Iniciar sesión, registrarse y recuperar la contraseña | Todos | RF-01, RF-36, RF-56, RF-68 |
-| CU-02 | Gestionar usuarios y membresías | Administrador | RF-02, RF-48, RF-50, RF-67 |
+| CU-02 | Gestionar usuarios y membresías | Administrador | RF-02, RF-48, RF-50, RF-56, RF-67 |
 | CU-03 | Gestionar materias, unidades y secciones del área | Administrador | RF-03 |
 | CU-04 | Unirse a una sección o salir de ella | Estudiante | RF-04, RF-35, RF-60, RF-63 |
 | CU-05 | Crear mazo | Estudiante, Profesor | RF-05, RF-06 |

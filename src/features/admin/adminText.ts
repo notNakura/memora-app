@@ -1,7 +1,7 @@
 // Spanish texts of the admin screens (34, 36, 37) built from API data. Grammatical gender is not adapted
 // here: the admin never sees a member's sex individually (RNF-12), so member rows use the generic form.
 import type { MembershipRole } from '../../services/api/client';
-import type { AreaEntry, AuditEntry, JoinMode, MemberStatus } from '../../services/api/admin';
+import type { AgeGroup, AreaEntry, AuditEntry, JoinMode, MemberStatus, SexGroup } from '../../services/api/admin';
 
 export const JOIN_MODES: { value: JoinMode; title: string; description: string }[] = [
   { value: 'open', title: 'Abierto', description: 'Entra quien tenga el código. Los profesores siempre quedan por confirmar.' },
@@ -52,6 +52,19 @@ const STATUS_TEXT: Record<MemberStatus, string> = {
 /** "Estudiante · activo", "Estudiante · retirado de la institución" (design 36). */
 export const memberLine = (role: MembershipRole, status: MemberStatus, areaName?: string | null) =>
   `${ROLE_TITLES[role]}${areaName ? ` de ${areaName}` : ''} · ${STATUS_TEXT[status]}`;
+
+/** Groups of the statistics (36), with the words of the personal data form. */
+export const SEX_LABELS: Record<SexGroup, string> = { female: 'Femenino', male: 'Masculino', not_given: 'Sin indicar' };
+export const AGE_LABELS: Record<AgeGroup, string> = {
+  under_18: 'Menos de 18 años',
+  '18_20': '18 a 20 años',
+  '21_23': '21 a 23 años',
+  '24_26': '24 a 26 años',
+  '27_plus': '27 años o más',
+  not_given: 'Sin indicar',
+};
+export const HIDDEN_GROUPS =
+  'Para cuidar los datos de cada persona, no mostramos la cantidad de los grupos con menos de 5 estudiantes ni la del siguiente más pequeño.';
 
 const ROLE_REQUEST: Record<MembershipRole, string> = {
   student: 'Se registró como estudiante',

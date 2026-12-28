@@ -15,7 +15,8 @@ deben romper; el detalle está en `docs/`, `design/` y `database/`.
 4. **Sin conexión primero.** Todo lo del estudiante funciona offline con SQLite y se sincroniza después
    (`docs/07_sincronizacion.md`).
 5. **Datos personales mínimos.** Fecha de nacimiento y sexo son opcionales; el sexo solo adapta el
-   género de los textos y el profesor no los ve.
+   género de los textos y el profesor no los ve. El administrador solo ve cuántas personas hay por sexo y
+   edad, nunca los grupos pequeños (`docs/05_logica_fsrs.md`).
 6. **Accesibilidad WCAG 2.2 AA.** Texto ≥ 4.5:1, controles ≥ 3:1, áreas táctiles ≥ 44 px, respetar el
    tamaño de letra del sistema operativo del teléfono y la opción de reducir movimiento, todo límite de
    tiempo se puede pausar o extender. Los diseños actuales ya pasan la medición (mínimo 4.82:1).

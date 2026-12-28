@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ApiError } from '../../../services/api/client';
-import type { JoinRequest, Member, RosterResult } from '../../../services/api/admin';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
+import type { JoinRequest, Member, RosterResult, StudentStats } from '../../../services/api/admin';
 import { CsvFileError, FILE_TEXTS } from '../../../services/csvFile';
 import { UsersScreen } from '../UsersScreen';
 
@@ -49,6 +49,19 @@ const preview: RosterResult = {
   ],
 };
 
+const stats: StudentStats = {
+  total: 40,
+  sex: [{ group: 'female', count: 20 }, { group: 'male', count: null }, { group: 'not_given', count: null }],
+  age: [
+    { group: 'under_18', count: null },
+    { group: '18_20', count: 18 },
+    { group: '21_23', count: 10 },
+    { group: '24_26', count: null },
+    { group: '27_plus', count: null },
+    { group: 'not_given', count: 7 },
+  ],
+};
+
 function makeService() {
   return {
     members: jest.fn(async () => ({ members })),
@@ -59,6 +72,7 @@ function makeService() {
     reinstateMember: jest.fn(async () => ({ member: members[2] })),
     correctEmail: jest.fn(async (userId: number, email: string) => ({ user: { userId, email } })),
     resetMemberPassword: jest.fn(async (_membershipId: number): Promise<void> => undefined),
+    studentStats: jest.fn(async () => ({ stats })),
     previewRoster: jest.fn(async () => ({ roster: preview })),
     importRoster: jest.fn(async () => ({ roster: { ...preview, fileName: 'inscritos_SI3_2026-II.csv', rows: [preview.rows[1]] } })),
     lastImport: jest.fn(async () => ({
@@ -251,10 +265,50 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     expect(screen.getAllByText(/^Fila \d+ \(/)).toHaveLength(50);
   });
 
+  describe('Estadísticas de los estudiantes (RF-56)', () => {
+    const toggle = () => fireEvent.press(screen.getByRole('button', { name: 'Estadísticas de los estudiantes' }));
+
+    it('opens with every count in text, says which ones are hidden and why, and folds again', async () => {
+      const service = await renderScreen();
+      expect(service.studentStats).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Estadísticas de los estudiantes', expanded: false })).toBeTruthy();
+      await toggle();
+      expect(await screen.findByText('40 estudiantes activos')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Estadísticas de los estudiantes', expanded: true })).toBeTruthy();
+      for (const label of ['Femenino: 20', 'Masculino: cantidad oculta', 'Menos de 18 años: cantidad oculta', '18 a 20 años: 18', 'Sin indicar: 7']) {
+        expect(screen.getByLabelText(label)).toBeTruthy();
+      }
+      expect(screen.getAllByText('Oculta')).toHaveLength(5);
+      expect(screen.getByText(/no mostramos la cantidad de los grupos con menos de 5 estudiantes/)).toBeTruthy();
+      await toggle();
+      expect(screen.queryByText('40 estudiantes activos')).toBeNull();
+    });
+
+    it('without connection shows the usual notice and tries again', async () => {
+      const service = makeService();
+      service.studentStats.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+      await renderScreen(service);
+      await toggle();
+      expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+      expect(await screen.findByText('40 estudiantes activos')).toBeTruthy();
+      expect(screen.queryByText(NETWORK_ERROR_MESSAGE)).toBeNull();
+    });
+
+    it('says when there are no students yet', async () => {
+      const service = makeService();
+      service.studentStats.mockResolvedValueOnce({ stats: { ...stats, total: 0 } });
+      await renderScreen(service);
+      await toggle();
+      expect(await screen.findByText('Todavía no hay estudiantes activos.')).toBeTruthy();
+    });
+  });
+
   it('an area admin only sees the requests', async () => {
     const service = await renderScreen(makeService(), false);
     expect(service.members).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Importar CSV' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Estadísticas de los estudiantes' })).toBeNull();
     expect(screen.queryByRole('header', { name: 'Todos' })).toBeNull();
   });
 });

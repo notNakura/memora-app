@@ -1,4 +1,4 @@
-// Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-64, RF-67). Members search, roster import
+// Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-56, RF-64, RF-67). Members search, roster import
 // from CSV, requests to confirm (one by one or in bulk) and options per member. Area admins only see the
 // requests that name their area. The password reset (RF-50) emails a code to the member; the admin never sees it.
 // The CSV is a file of the phone or pasted text.
@@ -18,6 +18,7 @@ import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { agoText, importSummary, memberLine, requestLine } from './adminText';
+import { StudentStats } from './StudentStats';
 import { useAction } from './useAction';
 
 type Service = Pick<
@@ -33,6 +34,7 @@ type Service = Pick<
   | 'previewRoster'
   | 'importRoster'
   | 'lastImport'
+  | 'studentStats'
 >;
 
 type Props = {
@@ -265,6 +267,8 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                 : null}
             </Card3D>
           ) : null}
+
+          <StudentStats service={service} />
         </>
       ) : null}
 

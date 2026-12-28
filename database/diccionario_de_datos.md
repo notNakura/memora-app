@@ -56,8 +56,8 @@ Personas que usan Memora y sus preferencias de estudio. El rol no se guarda aqu�
 | email | VARCHAR(120) | No |  | Correo electrónico; único, se usa para iniciar sesión. |
 | email_verified_at | TIMESTAMP | Sí |  | Fecha en que el usuario verificó su correo con el código enviado; nula mientras no lo haga. Sin verificar no se entregan datos precargados ni membresías de la lista de inscritos. |
 | password_hash | VARCHAR(255) | Sí |  | Contraseña cifrada con bcrypt; nunca se guarda en claro. Es nula en las cuentas cargadas por CSV hasta que la persona verifica su correo y la reclama. |
-| birth_date | DATE | Sí |  | Fecha de nacimiento (opcional); la edad se calcula a partir de ella. |
-| sex | VARCHAR(12) | Sí |  | Sexo (opcional): female, male o unspecified. Adapta el género gramatical de mensajes y notificaciones; si es nulo se usa redacción neutra. |
+| birth_date | DATE | Sí |  | Fecha de nacimiento (opcional); la edad se calcula a partir de ella para las estadísticas agrupadas del administrador. |
+| sex | VARCHAR(12) | Sí |  | Sexo (opcional): female, male o unspecified. Adapta el género gramatical de mensajes y notificaciones; si es nulo se usa redacción neutra. También se cuenta en las estadísticas agrupadas del administrador. |
 | desired_retention | NUMERIC(3,2) | No |  | Meta de retención de FSRS (0,90 = recordar el 90 %). Sube en modo examen. |
 | time_factor | NUMERIC(3,2) | No |  | Multiplicador de los límites de tiempo (1,50 = 50 % más de tiempo). WCAG 2.2.1. |
 | daily_new_limit | SMALLINT | No |  | Máximo de tarjetas nuevas por día. |
