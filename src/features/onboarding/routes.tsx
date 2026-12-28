@@ -7,7 +7,7 @@ import type { JoinOutcome } from '../../services/api/onboarding';
 import { useSession } from '../auth/session';
 import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
-import { RegisterInstitutionScreen } from '../institutions/RegisterInstitutionScreen';
+import { EMPTY_DRAFT, RegisterInstitutionScreen } from '../institutions/RegisterInstitutionScreen';
 import { JoinSectionScreen } from '../sections/JoinSectionScreen';
 import { ChooseUseScreen } from './ChooseUseScreen';
 import { GuideScreen } from './GuideScreen';
@@ -77,6 +77,7 @@ export function MyInstitutionsRoute({ pushed = false }: Pushed) {
 export function RegisterInstitutionRoute({ pushed = false }: Pushed) {
   const { user, registerInstitution, chooseSignup, signOut } = useSession();
   const [isChoosing, setChoosing] = useState(false);
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const router = useRouter();
   const backToStart = useBackToStart();
   if (!user) return null;
@@ -96,6 +97,7 @@ export function RegisterInstitutionRoute({ pushed = false }: Pushed) {
   return (
     <RegisterInstitutionScreen
       email={user.email}
+      initial={draft}
       onRegister={async (input) => {
         await registerInstitution(input);
         backToStart();
@@ -105,7 +107,10 @@ export function RegisterInstitutionRoute({ pushed = false }: Pushed) {
         pushed
           ? undefined
           : {
-              onChooseAgain: () => setChoosing(true),
+              onChooseAgain: (written) => {
+                setDraft(written);
+                setChoosing(true);
+              },
               onUseCode: () => router.push(MY_INSTITUTIONS),
               onSignOut: () => void signOut(),
             }

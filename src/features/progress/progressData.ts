@@ -13,7 +13,8 @@ export type UnitName = { number: number; subjectCode: string };
 export type Badges = { unitMastered: boolean; sevenDays: boolean; firstChallenge: boolean };
 
 export type ProgressData = {
-  institution: { name: string; isSuspended: boolean };
+  /** Null once the person is no longer in it: the next sync takes it, with its cards, off the phone. */
+  institution: { name: string; isSuspended: boolean } | null;
   /** Of the active institution, like everything down to `goal`. */
   total: number;
   counts: CardCounts;
@@ -84,7 +85,7 @@ async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMaste
     firstChallenge: has('FIRST_CHALLENGE') || (await readPassedChallenges(db, userId)).length > 0,
   };
   return {
-    institution: { name: institution?.name ?? '', isSuspended: institution?.status === 'suspended' },
+    institution: institution && { name: institution.name, isSuspended: institution.status === 'suspended' },
     total,
     counts: { mastered, review, learning, fresh: total - mastered - review - learning },
     mastery: mastered + review + learning === 0 ? null : masteryPercent(mastered, total),

@@ -22,6 +22,9 @@ export function goalTexts(goal: Goal): { title: string; count: string; detail: s
 
 /** What to do when there is nothing to measure yet; null when there is. */
 export function emptyTexts({ institution, total, mastery }: ProgressData): { title: string; text: string; action: 'decks' | 'review' | null } | null {
+  if (!institution) {
+    return { title: 'Ya no estás en esta institución', text: 'Sus tarjetas ya no cuentan aquí. Tu racha y tus insignias se conservan.', action: null };
+  }
   if (institution.isSuspended) {
     return { title: 'Institución suspendida', text: `Las tarjetas de ${institution.name} no se pueden repasar por ahora, así que no cuentan aquí.`, action: null };
   }

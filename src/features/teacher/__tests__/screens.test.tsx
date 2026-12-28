@@ -362,6 +362,23 @@ describe('Desempeño del estudiante (28)', () => {
     expect(onRemoved).not.toHaveBeenCalled();
   });
 
+  it('while the student is removed there is no extra time to give, and «Volver» leaves only once', async () => {
+    onExtraTime.mockClear();
+    let removed: () => void = () => undefined;
+    await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeEnabled();
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeDisabled();
+    await fireEvent.press(screen.getByText('DAR TIEMPO EXTRA'));
+    expect(onExtraTime).not.toHaveBeenCalled();
+    // The screen is still mounted while it closes.
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    await act(async () => removed());
+    expect(onRemoved).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeDisabled();
+  });
+
   it('removes the student from the section only after a confirmation (RF-45)', async () => {
     const removeStudent = jest
       .fn()
