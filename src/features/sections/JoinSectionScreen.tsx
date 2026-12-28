@@ -1,6 +1,6 @@
 // Pantalla 05 · Unirse a una sección (RF-04, RF-60, RF-63, RF-65, RF-67, CU-35).
-// The preview loads when the 6th character is typed and "Unirme" confirms. QR and invitation links
-// are not available yet. Pending requests are listed with "Por confirmar".
+// The preview loads when the 6th character is typed and "Unirme" confirms. The QR
+// (QrScanner) and an invitation link (InvitationRunner) only fill the code in. Pending requests are listed with "Por confirmar".
 // Visual reference: design/pantallas_png/05_Unirse_a_una_seccion.png
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -23,8 +23,8 @@ import {
 } from '../onboarding/joinCode';
 import { PendingList } from '../onboarding/PendingList';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { QrScanner } from './QrScanner';
 
-const QR_PENDING = 'Escanear el código QR estará disponible pronto en Memora.';
 const CODE_INCOMPLETE = 'Escribe los 6 caracteres del código.';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -48,6 +48,7 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
   const [formError, setFormError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
   // Only the answer for the code on screen counts when the person keeps typing.
   const latest = useRef('');
 
@@ -123,7 +124,16 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
           Escribe el código de 6 caracteres, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.
         </Text>
 
-        <Button3D label="Escanear código QR" size="secondary" tone="dark" onPress={() => setInfo(QR_PENDING)} />
+        <Button3D label="Escanear código QR" size="secondary" tone="dark" disabled={busy} onPress={() => setScanning(true)} />
+        {scanning ? (
+          <QrScanner
+            onCode={(found) => {
+              setScanning(false);
+              changeCode(found);
+            }}
+            onClose={() => setScanning(false)}
+          />
+        ) : null}
 
         <View style={styles.codeGroup}>
           <Text style={typography.label} nativeID="section-code-label">
