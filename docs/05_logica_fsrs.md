@@ -207,17 +207,23 @@ la corrección por tiempo del último repaso (`rating ≠ applied_rating`).
   - **Plan de refuerzo:** se recuerda mientras le queden tarjetas para ese día o para días anteriores. Si también hay repaso,
     llega un solo aviso que menciona los dos.
   - **Cuándo se rehacen:** al abrir la aplicación, al salir de ella, después de cada sincronización (también la que se pide
-    al terminar un repaso) y al cambiar la hora, la cuenta o el permiso. Solo se tocan los que cambiaron.
-  - **Cuándo se cancelan:** al desactivarlos, al cerrar sesión o al entrar con otra cuenta. Si la sesión venció o se abrió sin
+    al terminar un repaso) y al cambiar la hora, la cuenta o el permiso. Solo se tocan los que cambiaron. Durante una evaluación en curso, que
+    sincroniza en cada respuesta, no se rehacen: se hace una vez al terminarla o al salir de ella.
+  - **Cuándo se cancelan:** al desactivarlos, al cerrar sesión o al entrar con otra cuenta (los de la anterior se quitan
+    antes de calcular los nuevos, por si ese cálculo falla). Si la sesión venció o se abrió sin
     conexión, siguen.
   - **Hora:** es la del reloj del teléfono. Si la zona horaria cambia con la aplicación cerrada, el iPhone la sigue; en
     Android se corrige al abrirla. No se piden alarmas exactas, así que en Android puede llegar unos minutos después.
   - **Permiso:** se pide al activar el recordatorio en Ajustes (23), nunca al abrir la aplicación. El interruptor aparece
     encendido solo si la persona lo quiere y el teléfono lo permite; si falta el permiso, Ajustes lo explica. Solo lo ve quien
     es estudiante en alguna institución.
-  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso ni en una evaluación.
+  - **Invitación en Hoy (6):** como el recordatorio viene activado de fábrica, a quien lo tiene así y nunca respondió la
+    pregunta del teléfono se le ofrece activarlo, debajo de todo lo demás. El permiso se pide solo si acepta. Responda lo que
+    responda, o si elige «Ahora no», no vuelve a aparecer para esa cuenta en ese teléfono.
+  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso, en una evaluación ni en el reto.
   - **Textos:** se leen con el teléfono bloqueado, así que no llevan nombres, notas ni contenido de tarjetas.
-  - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar.
+  - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar. Con una
+    evaluación en curso, también en pausa, primero pregunta si quiere salir de ella.
 - **Género gramatical:** si `app_user.sex` es `female` se usa la forma femenina ("Bienvenida",
   "¡Lo lograste, estás lista!"), si es `male` la masculina y si es nulo o `unspecified` una redacción
   neutra ("Te damos la bienvenida", "¡Lo lograste!"). Guardar cada texto con sus tres variantes.

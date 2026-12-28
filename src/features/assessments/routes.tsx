@@ -10,6 +10,7 @@ import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
+import { type InProgress, useInProgress } from '../shell/inProgress';
 import { useInstitutionData } from '../shell/useInstitutionData';
 import { nextChange, readAssessments, withRetakes } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
@@ -93,6 +94,13 @@ export function AttemptRoute() {
   return <Attempt key={attemptId} userId={user.id} institutionId={institutionId} attemptId={attemptId} />;
 }
 
+const inProgressOf = (clockRuns: boolean): InProgress => ({
+  title: 'Tienes una evaluación en curso',
+  text: `Lo que ya respondiste está guardado y puedes seguir después desde Evaluar.${clockRuns ? ' El tiempo no se detiene mientras tanto.' : ''}`,
+  stay: 'Seguir en la evaluación',
+});
+const IN_PROGRESS = { clockRuns: inProgressOf(true), clockStopped: inProgressOf(false) };
+
 type AttemptProps = { userId: number; institutionId: number; attemptId: string };
 
 function Attempt({ userId, institutionId, attemptId }: AttemptProps) {
@@ -100,6 +108,9 @@ function Attempt({ userId, institutionId, attemptId }: AttemptProps) {
   const session = useAttempt(useSQLiteContext(), userId, attemptId);
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
   const { state } = session;
+  const attempt = state.phase === 'ready' && state.attempt.canGoOn ? state.attempt : null;
+  const clockRuns = attempt !== null && !attempt.clock.pausedAt && (attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null);
+  useInProgress(attempt && (clockRuns ? IN_PROGRESS.clockRuns : IN_PROGRESS.clockStopped));
   if (state.phase === 'ready' && state.attempt.isFinished && state.attempt.refusal === null) {
     return <Results userId={userId} institutionId={institutionId} attemptId={attemptId} onExit={exit} />;
   }

@@ -11,6 +11,7 @@ import { institutionForRole } from '../auth/startRoute';
 import { postpone } from '../challenge/challenge';
 import { NoticesButton } from '../notifications/NoticesButton';
 import { useProfileUser } from '../profile/profileActions';
+import { ReminderInvite } from '../reminders/ReminderInvite';
 import type { User } from '../../services/api/client';
 import { TodayScreen } from './TodayScreen';
 import { useToday } from './useToday';
@@ -69,6 +70,7 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
           <NoticesButton />
         </View>
       }
+      footer={<ReminderInvite user={user} />}
     />
   );
 }
