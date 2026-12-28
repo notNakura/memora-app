@@ -8,7 +8,7 @@ import { Card3D } from '../../components/Card3D';
 import { TabSwitch } from '../../components/TabSwitch';
 import type { SectionSummary } from '../../services/api/teacher';
 import { colors, fonts } from '../../theme';
-import { Bar, EmptyState, LoadGate, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { Bar, EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { percentLabel, percentText, plural } from './texts';
 
@@ -24,7 +24,7 @@ type Props = {
 };
 
 export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, visits }: Props) {
-  const { state, reload } = useLoad(() => client.sections(), visits);
+  const { state, outdated, reload } = useLoad(() => client.sections(), visits);
   const [selected, setSelected] = useState<string | null>(null);
 
   const subjectOf = (sections: SectionSummary[]) =>
@@ -47,6 +47,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
           const manySubjects = new Set(sections.map((s) => s.subjectCode)).size > 1;
           return (
             <>
+              <OutdatedNotice reason={outdated} onRetry={reload} />
               {sections.length > 1 ? (
                 <TabSwitch
                   accessibilityLabel="Tus secciones"

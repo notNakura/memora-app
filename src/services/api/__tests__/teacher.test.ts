@@ -72,6 +72,21 @@ describe('teacherApi', () => {
     ]);
   });
 
+  it('assignDeck sends null to remove the date and nothing to keep it; unassignDeck deletes', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, {}));
+    await teacherApi.assignDeck('tok', 7, 3, 8, '2027-02-10');
+    await teacherApi.assignDeck('tok', 7, 3, 8, null);
+    await teacherApi.assignDeck('tok', 7, 3, 8, undefined);
+    await teacherApi.unassignDeck('tok', 7, 3, 8);
+    const url = `${base}/sections/3/assignments/8`;
+    expect(fetchMock.mock.calls.map((c) => [c[0], c[1].method, c[1].body])).toEqual([
+      [url, 'PUT', '{"examDate":"2027-02-10"}'],
+      [url, 'PUT', '{"examDate":null}'],
+      [url, 'PUT', '{}'],
+      [url, 'DELETE', undefined],
+    ]);
+  });
+
   it('passes the server error through', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(404, { error: { code: 'SECTION_NOT_FOUND', message: 'No encontramos esta sección.' } }),

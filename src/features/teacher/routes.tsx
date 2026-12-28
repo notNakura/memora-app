@@ -63,7 +63,7 @@ function useVisits() {
 
 /** Panel docente (24). */
 export function TeacherDashboardRoute() {
-  const { user } = useSession();
+  const { user, activeInstitutionId } = useSession();
   const client = useTeacherClient();
   const router = useRouter();
   const visits = useVisits();
@@ -72,6 +72,8 @@ export function TeacherDashboardRoute() {
   const name = [user.firstNames, user.lastNames].filter(Boolean).join(' ');
   return (
     <TeacherDashboardScreen
+      // Drops the previous institution's sections at once, also when the new ones cannot be loaded.
+      key={teacherInstitutionFor(user.memberships, activeInstitutionId)}
       client={client}
       teacherName={name}
       onOpenSection={(id) => router.push(teacherHrefs.section(id))}
