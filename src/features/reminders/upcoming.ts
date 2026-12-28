@@ -8,7 +8,7 @@ import { sessionDay } from '../assessments/assessmentTexts';
 /** Whose reminders: `institutionIds` are the ones where the person is a student; `time` is 'HH:MM' on the phone's clock. */
 export type Person = { userId: number; institutionIds: number[]; time: string };
 export type Reminder = {
-  /** The same reminder always has the same one. It starts with the moment (see momentOf). */
+  /** The same reminder always has the same one. It starts with the moment and the person (see momentOf and ownerOf). */
   id: string;
   at: Date;
   title: string;
@@ -65,6 +65,7 @@ async function reminderAt(db: SyncDatabase, { userId }: Person, plans: OpenPlan[
 }
 
 export const momentOf = (id: string) => Number(id.split(':')[0]);
+export const ownerOf = (id: string) => Number(id.split(':')[1]);
 
 /** Whether there is something to review right now. */
 export async function hasSomethingDue(db: SyncDatabase, person: Person, now: Date): Promise<boolean> {

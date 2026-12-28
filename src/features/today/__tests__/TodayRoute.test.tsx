@@ -12,7 +12,8 @@ let mockFocus: () => void = () => undefined;
 let mockSex: Sex | null = null;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
-jest.mock('expo-secure-store', () => ({}));
+jest.mock('expo-secure-store', () => ({ getItemAsync: async () => null }));
+jest.mock('expo-notifications', () => jest.requireActual<typeof import('../../reminders/__fixtures__/phone')>('../../reminders/__fixtures__/phone').notificationsDouble);
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -38,6 +39,7 @@ jest.mock('../../auth/session', () => ({
   },
 }));
 
+import { ASKABLE, phone } from '../../reminders/__fixtures__/phone';
 import { TodayRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -45,6 +47,7 @@ let raw: Awaited<ReturnType<typeof openNodeDb>>['raw'];
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  phone.reset();
   mockFocus = () => undefined;
   mockSex = null;
   const node = await openNodeDb();
@@ -92,6 +95,21 @@ it('lists the decks of the active institution and opens one or all of them', asy
   expect(mockRouter.push).toHaveBeenLastCalledWith('/progress');
   await fireEvent.press(screen.getByRole('link', { name: 'Ver todos' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith('/student/decks');
+});
+
+it('invites to turn the reminder on after everything else, and not while there is nothing to study', async () => {
+  phone.permission = ASKABLE;
+  await open();
+  expect(await screen.findByText('¿Te recordamos tus repasos?')).toBeTruthy();
+  expect(screen.getAllByRole('header').map((header) => header.props.children)).toEqual([
+    expect.stringMatching(/^Buen/),
+    'Tus mazos',
+    '¿Te recordamos tus repasos?',
+  ]);
+  raw.exec('UPDATE card SET is_active = 0; DELETE FROM deck_subscription');
+  await act(async () => mockFocus());
+  expect(await screen.findByText('¡Te damos la bienvenida!')).toBeTruthy();
+  expect(screen.queryByText('¿Te recordamos tus repasos?')).toBeNull();
 });
 
 it.each([

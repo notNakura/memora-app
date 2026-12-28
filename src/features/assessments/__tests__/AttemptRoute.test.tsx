@@ -28,6 +28,7 @@ jest.mock('expo-router', () => ({
 const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
+import { inProgress } from '../../shell/inProgress';
 import { hourText } from '../assessmentTexts';
 import { AssessRoute, AttemptRoute } from '../routes';
 
@@ -125,6 +126,29 @@ it('goes from the first question to the end without telling the result, and a do
   await show(<AssessRoute />);
   expect(screen.getByRole('header', { name: 'Historial' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^(Empezar|Continuar) Unidad 2/ })).toBeNull();
+});
+
+it('says it is in progress until it ends, also in a pause, so nothing takes the person out without asking', async () => {
+  await begin({ totalMin: 15 });
+  expect(inProgress()?.text).toContain('El tiempo no se detiene');
+  await press('Pausar');
+  expect(inProgress()?.title).toBe('Tienes una evaluación en curso');
+  expect(inProgress()?.text).not.toContain('El tiempo');
+  await press('Continuar');
+  for (const [option, next] of [['Opción 10-2', 'Siguiente'], ['Opción 11-1', 'Siguiente'], ['Opción 12-1', 'Terminar']]) {
+    expect(inProgress()).not.toBeNull();
+    await choose(option);
+    await press(next);
+  }
+  expect(screen.getByRole('header', { name: 'Resultados' })).toBeTruthy();
+  expect(inProgress()).toBeNull();
+});
+
+it('leaving it, it is no longer in progress', async () => {
+  await begin({ totalMin: null });
+  expect(inProgress()?.text).not.toContain('El tiempo');
+  await screen.unmount();
+  expect(inProgress()).toBeNull();
 });
 
 it('moves on when the time of a question runs out, also in the background, and ends with the total', async () => {

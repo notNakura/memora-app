@@ -2,6 +2,7 @@
 import { getStreak, type Streak } from '../../services/review';
 import { isMastered, readStudiedUnits, type UnitCards } from '../../services/review/mastery';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
+import { readPassedChallenges } from '../challenge/challengeResult';
 
 export const STREAK_BADGE_DAYS = 7;
 
@@ -71,16 +72,16 @@ async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMaste
   );
   const has = (code: string) => received.some((b) => b.code === code);
   const unsent = await db.getFirstAsync(
-    "SELECT 1 FROM pending_change WHERE user_id = ? AND table_name = 'review_log' AND rejected_reason IS NULL LIMIT 1",
+    `SELECT 1 FROM pending_change WHERE user_id = ? AND table_name = 'review_log' AND rejected_reason IS NULL
+        AND json_extract(payload_json, '$.source') IS NOT 'practice' LIMIT 1`,
     [userId],
   );
   // The server gives the badges; until the next sync, the phone applies the same rules to what it has. The server counts
   // the reviews in order, so a unit that was mastered earns its badge even if a card was forgotten before sending them.
-  // A reto cannot be taken on the phone yet, so its badge only comes from the server.
   const badges = {
     unitMastered: has('UNIT_MASTERED') || everywhere.some(isMastered) || (hasSeenMastered && unsent !== null),
     sevenDays: has('STREAK_7') || bestStreak >= STREAK_BADGE_DAYS,
-    firstChallenge: has('FIRST_CHALLENGE'),
+    firstChallenge: has('FIRST_CHALLENGE') || (await readPassedChallenges(db, userId)).length > 0,
   };
   return {
     institution: { name: institution?.name ?? '', isSuspended: institution?.status === 'suspended' },

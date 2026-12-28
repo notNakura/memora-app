@@ -104,6 +104,11 @@ it('a unit mastered without connection keeps its badge if a card is forgotten be
     (await loadProgress(db, { userId: 3, institutionId: 1, now, hasSeenMastered })).badges.unitMastered;
   raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id) VALUES ('review_log', 'r', 'insert', '{}', 3)");
   expect([await earned(false), await earned(true)]).toEqual([false, true]);
+  // An unsent practice gives no badge.
+  raw.exec(`UPDATE pending_change SET payload_json = '{"source":"practice"}'`);
+  expect(await earned(true)).toBe(false);
+  raw.exec(`UPDATE pending_change SET payload_json = '{"source":"review"}'`);
+  expect(await earned(true)).toBe(true);
   raw.exec("UPDATE pending_change SET rejected_reason = 'x'");
   expect(await earned(true)).toBe(false);
 });
