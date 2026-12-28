@@ -55,7 +55,7 @@ export function SettingsRoute() {
   const { completeProfile, signOut } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
-  const streak = useStreakInfo();
+  const { streak, freeze } = useStreakInfo();
   const router = useRouter();
   useApplyVibrationPreference(user);
   if (!user) return null;
@@ -63,6 +63,7 @@ export function SettingsRoute() {
     <SettingsScreen
       user={user}
       streak={streak}
+      onFreeze={freeze}
       onBack={() => router.back()}
       onSavePreferences={updatePreferences}
       // PUT /me/profile needs the whole step-3 data: cédula and names go back unchanged.

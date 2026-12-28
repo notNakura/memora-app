@@ -4,3 +4,5 @@ export type { CardExplanation, RatingPreview, RecordedReview, RecordReviewInput,
 export type { CardMemory, CardStatus, Rating } from './fsrs';
 export { getDailyQueue } from './dailyQueue';
 export type { DailyQueue, QueueCard } from './dailyQueue';
+export { freezeTomorrow, getStreak } from './streak';
+export type { Streak } from './streak';

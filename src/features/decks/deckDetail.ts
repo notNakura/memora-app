@@ -98,14 +98,15 @@ export const addDeck = (db: SyncDatabase, deck: Subscription) =>
 export const removeDeck = (db: SyncDatabase, deck: Subscription) =>
   runExclusive(db, () => recordChange(db, 'deck_subscription', recordId(deck), 'delete', keyOf(deck)));
 
-/** Own deck, or assigned before being added: the person never added it, only gave it a date. */
+/** Own deck, or already assigned to the person when it was added: they never added it, only gave it a date. */
 const ONLY_FOR_THE_DATE = `
 SELECT 1 FROM deck_subscription ds JOIN deck d ON d.deck_id = ds.deck_id
  WHERE ds.student_id = ? AND ds.deck_id = ? AND (d.author_id = ds.student_id OR EXISTS (
    SELECT 1 FROM deck_assignment da
      JOIN section s ON s.section_id = da.section_id AND NOT s.is_archived
      JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ds.student_id AND e.status = 'active'
-    WHERE da.deck_id = ds.deck_id AND datetime(da.assigned_at) <= datetime(ds.subscribed_at)))`;
+    WHERE da.deck_id = ds.deck_id AND datetime(da.assigned_at) <= datetime(ds.subscribed_at)
+      AND datetime(e.enrolled_at) <= datetime(ds.subscribed_at)))`;
 
 /**
  * Personal exam date (RF-30), also of assigned and own decks. Null removes it: a deck the person added stays, and one
@@ -121,6 +122,8 @@ export const saveExamDate = (db: SyncDatabase, deck: Subscription, date: string 
       deck.userId,
       deck.deckId,
     ]);
+    // A second tap on "Quitar mi fecha": the first one already left it as before.
+    if (!exists && date === null) return;
     if (!exists) await recordChange(db, 'deck_subscription', recordId(deck), 'insert', keyOf(deck));
     // Apart from the insert, which the server ignores when another phone had already added the deck.
     await recordChange(db, 'deck_subscription', recordId(deck), 'update', { ...keyOf(deck), exam_date: date });
