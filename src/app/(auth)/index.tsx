@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AuthScreen } from '../../features/auth/AuthScreen';
 import { RecoverPasswordScreen } from '../../features/auth/RecoverPasswordScreen';
 import { useSession } from '../../features/auth/session';
+import { useSessionEndedNotice } from '../../features/auth/useSessionEndedNotice';
 
 const PASSWORD_CHANGED = 'Tu contraseña ya cambió. Inicia sesión con la nueva.';
 
@@ -12,6 +13,7 @@ const PASSWORD_CHANGED = 'Tu contraseña ya cambió. Inicia sesión con la nueva
  */
 export default function AccessRoute() {
   const { signIn, register, requestPasswordReset, resetPassword, lastEmail } = useSession();
+  const ended = useSessionEndedNotice();
   const [recovering, setRecovering] = useState(false);
   const [recovery, setRecovery] = useState<{ email: string; changed: boolean } | null>(null);
 
@@ -40,9 +42,9 @@ export default function AccessRoute() {
 
   return (
     <AuthScreen
-      initialMode={recovery ? 'login' : undefined}
+      initialMode={recovery || ended ? 'login' : undefined}
       initialEmail={recovery?.email ?? lastEmail}
-      notice={recovery?.changed ? PASSWORD_CHANGED : null}
+      notice={recovery?.changed ? PASSWORD_CHANGED : ended}
       onSignIn={signIn}
       onRegister={register}
       onForgotPassword={(email) => {

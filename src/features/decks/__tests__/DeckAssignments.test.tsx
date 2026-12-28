@@ -97,12 +97,13 @@ afterEach(() => {
 });
 
 const show = async () => {
-  await render(
+  const view = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <DeckRoute />
     </SafeAreaProvider>,
   );
   await settle();
+  return view;
 };
 const assigned = (sectionId: number, date: string | null) =>
   mockFixture.raw.prepare('INSERT INTO deck_assignment (deck_id, section_id, exam_date) VALUES (1, ?, ?)').run(sectionId, date);
@@ -197,6 +198,26 @@ it('says why it failed even if the sheet was closed while it was being sent', as
   await settle(() => fail(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE)));
   expect(screen.getByText(ASSIGN_TEXTS.offline)).toBeTruthy();
   expect(rows()).toHaveLength(1);
+});
+
+it.each(['before', 'after'])('says it in the detail when it failed %s the person opened it again', async (moment) => {
+  let fail: (err: Error) => void = () => undefined;
+  assign.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+  const first = await show();
+  await press('Asignar mazo');
+  await choose('Sección 1 · 2026-II');
+  await press('Asignar');
+  await first.unmount();
+  const lose = () => settle(() => fail(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE)));
+  if (moment === 'before') await lose();
+  const second = await show();
+  if (moment === 'after') await lose();
+  expect(screen.getByText(`${ASSIGN_TEXTS.left} ${ASSIGN_TEXTS.offline}`)).toBeTruthy();
+  expect(ASSIGN_TEXTS.offline).toMatch(/Quizá el cambio sí llegó/);
+  // Only once.
+  await second.unmount();
+  await show();
+  expect(screen.queryByText(/Sobre tu último cambio/)).toBeNull();
 });
 
 it('asks before unassigning and explains the progress; already unassigned counts as done', async () => {

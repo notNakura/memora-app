@@ -4,6 +4,8 @@ import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
+
 const mockSession = {
   lastEmail: null as string | null,
   signIn: jest.fn(async (_email: string, _password: string) => undefined),

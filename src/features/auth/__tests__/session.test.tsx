@@ -94,6 +94,34 @@ const mount = (api: AuthApi, store: TokenStore, choices: SignupChoiceStore = mem
     </SessionProvider>,
   );
 
+describe('a session that ends by itself is told apart from signing out', () => {
+  const expired = () => new ApiError(401, 'SESSION_EXPIRED', 'x');
+
+  it('while the app is open, with whose it was, until someone signs in', async () => {
+    const api = fakeApi();
+    await mount(api, memoryStore('refresh-1'));
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    (api.refresh as jest.Mock).mockRejectedValue(expired());
+    await act(async () => void (await ctx.withAccess(async () => { throw expired(); }).catch(() => undefined)));
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(ctx.ended).toEqual({ userId: 7 });
+    await act(() => ctx.signIn('ana@unerg.edu.ve', 'clave'));
+    expect(ctx.ended).toBeNull();
+    await act(() => ctx.signOut());
+    expect(ctx.ended).toBeNull();
+  });
+
+  it('when the app opens; without connection it did not end', async () => {
+    const view = await mount(fakeApi({ refresh: jest.fn(async () => { throw expired(); }) }), memoryStore('refresh-1'));
+    await screen.findByText('signedOut');
+    expect(ctx.ended).toEqual({ userId: null });
+    await view.unmount();
+    await mount(fakeApi({ refresh: jest.fn(async () => { throw new ApiError(0, 'NETWORK', 'x'); }) }), memoryStore('refresh-1'));
+    await screen.findByText('signedOut');
+    expect(ctx.ended).toBeNull();
+  });
+});
+
 describe('SessionProvider', () => {
   it('starts signed out when no token is saved', async () => {
     await mount(fakeApi(), memoryStore());
