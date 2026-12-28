@@ -11,10 +11,11 @@ import { Memo } from '../../components/Memo';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { colors, fonts, radius, sizes, spacing, typography } from '../../theme';
+import { READ_ONLY_MESSAGE } from '../../services/sync';
 import { spokenFront } from '../review/cardContent';
 import { clockText, timeLeft } from './attemptClock';
 import type { AttemptQuestion, AttemptView } from './attempts';
-import { refusalText } from './assessmentTexts';
+import { ELSEWHERE, refusalText } from './assessmentTexts';
 import type { AttemptSession } from './useAttempt';
 
 type Props = { session: AttemptSession; onExit: () => void };
@@ -22,7 +23,7 @@ type Props = { session: AttemptSession; onExit: () => void };
 export function AttemptScreen({ session, onExit }: Props) {
   const { state, now, notice, error, reload, answer, pause, resume } = session;
   const attempt = state.phase === 'ready' ? state.attempt : null;
-  const question = attempt?.refusal === null && !attempt.clock.pausedAt ? attempt.question : null;
+  const question = attempt && !attempt.clock.pausedAt ? attempt.question : null;
   const left = attempt ? timeLeft(attempt.clock, now) : null;
   const position = (attempt?.answered ?? 0) + 1;
   const total = attempt?.total ?? 0;
@@ -140,10 +141,17 @@ function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }
   );
 }
 
-/** Refused, finished or paused. The question is hidden in a pause: its time is not running. */
+/** Refused, finished, of another phone, suspended or paused. The question is hidden in a pause: its time is not running. */
 function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onResume: () => void; onExit: () => void }) {
   const back = <Button3D label="Volver a Evaluar" onPress={onExit} />;
   if (attempt.refusal !== null) return <Message title="Este intento no cuenta" text={refusalText(attempt.refusal)}>{back}</Message>;
+  if (!attempt.startedHere) {
+    return attempt.isFinished ? (
+      <Message title="Evaluación presentada" text="La presentaste en otro teléfono.">{back}</Message>
+    ) : (
+      <Message title="Evaluación en curso" text={ELSEWHERE}>{back}</Message>
+    );
+  }
   if (attempt.isFinished) {
     return (
       <Message
@@ -154,6 +162,7 @@ function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onRes
       </Message>
     );
   }
+  if (attempt.isSuspended) return <Message title="Evaluación en curso" text={READ_ONLY_MESSAGE}>{back}</Message>;
   return (
     <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra.">
       <Button3D label="Continuar" onPress={onResume} />

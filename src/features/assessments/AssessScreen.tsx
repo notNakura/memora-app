@@ -7,7 +7,7 @@ import { Notice } from '../../components/Notice';
 import { colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
-import { ADJUSTED, CLOCK_RUNNING, factsText, phaseText, refusalText } from './assessmentTexts';
+import { ADJUSTED, CLOCK_RUNNING, ELSEWHERE, factsText, phaseText, refusalText } from './assessmentTexts';
 
 type Props = {
   /** `at`: when it was read; the dates are told from it. */
@@ -51,10 +51,11 @@ export function AssessScreen({ state, onRetry, onOpen, error }: Props) {
 
 type CardProps = { assessment: AssessmentSummary; now: Date };
 
-/** Teal when it can be presented now; dark while it has not opened. */
+/** Teal when it can be presented now; dark while it has not opened or when it goes on in another phone. */
 function CurrentCard({ assessment, now, onOpen }: CardProps & { onOpen: () => void }) {
-  const waiting = assessment.phase === 'upcoming';
-  const running = assessment.phase === 'in_progress' && !assessment.isPaused && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
+  const { isElsewhere } = assessment;
+  const waiting = assessment.phase === 'upcoming' || isElsewhere;
+  const running = assessment.phase === 'in_progress' && !isElsewhere && !assessment.isPaused && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
   const text = { color: waiting ? colors.textOnDark : colors.textOnLight };
   return (
     <Card3D tone={waiting ? 'dark' : 'teal'} contentStyle={styles.card}>
@@ -66,6 +67,7 @@ function CurrentCard({ assessment, now, onOpen }: CardProps & { onOpen: () => vo
       <Text style={[styles.facts, text]}>{factsText(assessment)}</Text>
       {assessment.isAdjusted ? <Text style={[styles.phase, text]}>{ADJUSTED}</Text> : null}
       {assessment.refusal !== null ? <Text style={[styles.phase, text]}>{refusalText(assessment.refusal)}</Text> : null}
+      {isElsewhere ? <Text style={[styles.phase, text]}>{ELSEWHERE}</Text> : null}
       {running ? <Text style={[styles.phase, text]}>{CLOCK_RUNNING}</Text> : null}
       {waiting ? null : (
         <Button3D

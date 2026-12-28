@@ -177,12 +177,73 @@ it('the attempt another phone presented first replaces the one of this phone, an
   // Only the tables that arrive are touched here, so the rest of the phone stays.
   const { outcome } = await sync(refuse('Ese intento ya se había registrado.'), { attempt: [other] });
   expect(outcome.error).toBeUndefined();
-  expect(outcome.notices).toEqual([expect.stringMatching(/Evaluación 1 en otro teléfono/)]);
+  expect(outcome.notices).toEqual([expect.stringMatching(/Evaluación 1 en otro teléfono.* Termínala allí\.$/)]);
   expect(node.all('SELECT attempt_id FROM attempt')).toEqual([{ attempt_id: 'other' }]);
   expect(node.all("SELECT 1 FROM pending_change WHERE table_name IN ('attempt', 'answer')")).toEqual([]);
   expect(await mine.open(6)).toBeNull();
   // The one in progress on the other phone is not ended from here: its answers may not have arrived.
   expect(await settleAttempts(node.db, 3, at(90_000))).toBe(false);
+});
+
+it.each([
+  ['its total time ran out', { totalMin: 10 }],
+  ['the time of its questions ran out', { totalMin: null, questionSec: 60 }],
+])('an attempt of another phone is neither answered nor ended from this one, although %s', async (_case, limits) => {
+  addAssessment(node.raw, 1, limits);
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T15:00:00')");
+  const step = { studentId: 3, attemptId: 'other', now: at(9000) };
+  for (const now of [at(5), at(9000)]) {
+    expect(await start(5)).toMatchObject({ id: 'other' });
+    await openAttempt(node.db, { ...step, now });
+    await answerQuestion(node.db, { ...step, now }, 101, 101);
+    await pauseAttempt(node.db, { ...step, now });
+    await resumeAttempt(node.db, { ...step, now });
+  }
+  expect(await settleAttempts(node.db, 3, at(9000))).toBe(false);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  expect(answers()).toEqual([]);
+  expect(attemptRow()).toEqual({ finished_at: null, extra_time_sec: 0, paused_at: null });
+  expect(await openAttempt(node.db, step)).toMatchObject({ isFinished: false, startedHere: false, question: null });
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(9000) }))[0]).toMatchObject({ phase: 'in_progress', isElsewhere: true });
+});
+
+it('an attempt of a suspended institution is not written, and goes on when the institution comes back', async () => {
+  addAssessment(node.raw, 1, { totalMin: 10 });
+  const attempt = await start();
+  await attempt.answer(5, 101, 101);
+  await sync();
+  node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(false);
+  expect(await attempt.open(5000)).toMatchObject({ isFinished: false, isSuspended: true, question: null });
+  expect(await attempt.answer(10, 102, 111)).toMatchObject({ answered: 1 });
+  expect(await attempt.pause(10)).toMatchObject({ clock: { pausedAt: null } });
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  node.raw.exec("UPDATE institution SET status = 'active'");
+  expect(await attempt.open(20)).toMatchObject({ isFinished: false, question: { questionId: 102 } });
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(true);
+  expect(attemptRow().finished_at).toBe(at(600).toISOString());
+});
+
+it('a start that never reached the server because of a suspension is not presented: it can start again', async () => {
+  addAssessment(node.raw, 1, { totalMin: 10 });
+  const lost = await start();
+  await lost.answer(5, 101, 101);
+  const institutions = (status: string) => ({
+    institution: [
+      { institution_id: 1, name: 'UNERG', type: 'university', join_code: 'UNERGK26', status, created_by: 1 },
+      { institution_id: 2, name: 'Academia Llanos', type: 'course', join_code: 'LLANS7K9', status: 'active', created_by: 2 },
+    ],
+  });
+  const { outcome } = await sync(refuse('La institución está suspendida: no acepta cambios.'), institutions('suspended'));
+  expect(outcome.error).toBeUndefined();
+  expect(outcome.notices).toEqual([expect.stringMatching(/UNERG está suspendida.*Descartamos 2 cambios/)]);
+  await sync(accept, institutions('active'));
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(false);
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(5000) }))[0]).toMatchObject({ phase: 'open', refusal: null });
+  expect(answers()).toEqual([]);
+  const again = await start(5000);
+  expect(again.id).not.toBe(lost.id);
+  expect((await sync()).sent.map((c) => [c.op, c.recordId])).toEqual([['insert', again.id]]);
 });
 
 it('before leaving a section it ends what must end and sends it, or does not let the person leave', async () => {
@@ -200,6 +261,20 @@ it('before leaving a section it ends what must end and sends it, or does not let
   expect(node.all('SELECT * FROM pending_change')).toEqual([]);
   unregister();
   jest.useRealTimers();
+});
+
+it('an attempt that cannot be ended does not keep the person in the section', async () => {
+  addAssessment(node.raw, 1, { closesAt: '2026-12-20T15:00:10', totalMin: null });
+  await start();
+  await sync(refuse('La evaluación ya había cerrado cuando empezaste el intento.'));
+  await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
+
+  addAssessment(node.raw, 2, { totalMin: null });
+  await start(0, 2);
+  await sync();
+  await expect(sendSectionAttempts(node.db, 3, 7)).rejects.toThrow(/en curso/);
+  node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
 });
 
 it('writes the clock', () => {

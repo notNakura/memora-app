@@ -26,6 +26,8 @@ export type AssessmentSummary = {
   finishedAt: Date | null;
   /** The attempt in progress has its clock stopped. */
   isPaused: boolean;
+  /** The attempt in progress started on another phone, the only one that can go on with it. */
+  isElsewhere: boolean;
   /** Why the server refused the attempt of this phone, which does not count. */
   refusal: string | null;
 };
@@ -47,6 +49,7 @@ type AssessmentRow = {
   started_at: string | null;
   finished_at: string | null;
   paused_at: string | null;
+  started_here: number | null;
   refusal: string | null;
 };
 
@@ -57,7 +60,7 @@ my_section AS (${MY_SECTIONS.student})
 SELECT a.assessment_id, a.title, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
        a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, x.assessment_id IS NOT NULL AS has_exception,
        (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at,
-       t.paused_at, ${refusalOf('t.attempt_id')} AS refusal
+       t.paused_at, t.started_here, ${refusalOf('t.attempt_id')} AS refusal
   FROM me
   JOIN app_user u ON u.user_id = me.user_id
   JOIN area ar ON ar.institution_id = me.institution_id
@@ -100,6 +103,7 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
     isAdjusted: Boolean(row.has_exception),
     finishedAt: parseUtc(row.finished_at),
     isPaused: row.paused_at !== null,
+    isElsewhere: attempted === 'in_progress' && !row.started_here,
     refusal: row.refusal,
   };
 }

@@ -54,4 +54,5 @@ export function factsText({ questionCount, limits: { totalMs, questionMs }, minM
 export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
+export const ELSEWHERE = 'La empezaste en otro teléfono. Termínala allí.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;

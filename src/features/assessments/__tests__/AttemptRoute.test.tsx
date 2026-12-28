@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { runExclusive } from '../../../services/sync/database';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { addAssessment, seedSection } from '../__fixtures__/assessments';
 
@@ -91,6 +92,8 @@ const answers = () => node.all('SELECT question_id AS q, selected_option_id AS o
 
 it('goes from the first question to the end without telling the result, and a double tap answers only one', async () => {
   await begin({ totalMin: 15 });
+  expect(runSync).toHaveBeenCalled();
+  runSync.mockClear();
   expect(screen.getByText('Pregunta 1 de 3')).toBeTruthy();
   expect(screen.getByLabelText('Tiempo restante: 15:00')).toBeTruthy();
   expect(screen.getAllByRole('radio')).toHaveLength(4);
@@ -112,7 +115,8 @@ it('goes from the first question to the end without telling the result, and a do
   expect(screen.getByText('Evaluación presentada')).toBeTruthy();
   expect(screen.queryByText(/correct|acert|fall/i)).toBeNull();
   expect(mockHaptics.result).not.toHaveBeenCalled();
-  expect(runSync).toHaveBeenCalledTimes(1);
+  // Once per answer, the last one with the end.
+  expect(runSync).toHaveBeenCalledTimes(3);
   await press('Volver a Evaluar');
   expect(mockRouter.back).toHaveBeenCalled();
   await screen.unmount();
@@ -177,4 +181,57 @@ it('keeps the question when saving fails', async () => {
   node.raw.exec('DROP TRIGGER full');
   await press('Siguiente');
   expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+});
+
+it('an attempt in progress on another phone is shown, but cannot be continued nor changed here', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2', totalMin: 10, questionSec: 60 });
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T14:00:00')");
+  await show(<AssessRoute />);
+  expect(screen.getByText(/^En curso · /)).toBeTruthy();
+  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  // It may be paused there.
+  expect(screen.queryByText('El tiempo sigue corriendo.')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Unidad 2/ })).toBeNull();
+  await screen.unmount();
+
+  mockAttemptId = 'other';
+  await show(<AttemptRoute />);
+  await wait(120_000);
+  expect(screen.getByText('La empezaste en otro teléfono. Termínala allí.')).toBeTruthy();
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  expect(answers()).toEqual([]);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+
+  // Its end arrives with a sync.
+  node.raw.exec("UPDATE attempt SET finished_at = '2026-12-20T15:01:00'");
+  await act(async () => appState('active'));
+  await settle();
+  expect(screen.getByText('La presentaste en otro teléfono.')).toBeTruthy();
+});
+
+it('an attempt whose time ran out in a suspended institution does not stop Evaluar from being read', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2' });
+  addAssessment(node.raw, 2, { section: 8, deck: 2, totalMin: 10 }, [20]);
+  node.raw.exec(`INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at, started_here) VALUES ('stuck', 2, 3, '2026-12-20T14:00:00', 1);
+    UPDATE institution SET status = 'suspended' WHERE institution_id = 2`);
+  await show(<AssessRoute />);
+  expect(button('Empezar Unidad 2')).toBeTruthy();
+  await screen.unmount();
+  mockAttemptId = 'stuck';
+  await show(<AttemptRoute />);
+  expect(screen.getByText(/^Esta institución está suspendida/)).toBeTruthy();
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
+it('an answer given while the attempt is being read again is not lost', async () => {
+  await begin({});
+  await choose('Opción 10-2');
+  let release = () => undefined as void;
+  void runExclusive(mockDb, () => new Promise<void>((resolve) => (release = resolve)));
+  await act(async () => appState('active'));
+  await press('Siguiente', 2);
+  release();
+  await settle();
+  expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
 });

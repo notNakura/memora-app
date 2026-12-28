@@ -18,13 +18,17 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = useRef<AttemptView | null>(null);
-  const busy = useRef(false);
+  const busy = useRef({ step: false, reading: false });
 
-  /** One step at a time: a second tap while the first one is being saved does nothing. */
+  /**
+   * One step at a time: a second tap while the first one is being saved does nothing. Reading again never makes a step
+   * wait or be lost: the database does them in the order they were asked for.
+   */
   const run = useCallback(
     async (step: typeof openAttempt, answers: 0 | 1 = 0) => {
-      if (busy.current) return;
-      busy.current = true;
+      const kind = step === openAttempt ? 'reading' : 'step';
+      if (busy.current.step || busy.current[kind]) return;
+      busy.current[kind] = true;
       try {
         const at = new Date();
         const before = shown.current;
@@ -33,8 +37,9 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
         setNow(at);
         setError(null);
         setState(attempt ? { phase: 'ready', attempt } : { phase: 'gone' });
-        // Sent without waiting for the next automatic sync.
-        if (attempt?.isFinished && !before?.isFinished) void requestSync();
+        // Each answer and the end are sent without waiting for the next automatic sync.
+        const answered = attempt && before && attempt.answered > before.answered;
+        if (answered || (attempt?.isFinished && !before?.isFinished)) void requestSync();
         if (!attempt || !before) return;
         const left = timeLeft(before.clock, at);
         const onTime = answers && left.totalMs !== 0 && left.questionMs !== 0 ? 1 : 0;
@@ -44,7 +49,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
         if (shown.current) setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_SAVED);
         else setState({ phase: 'error' });
       } finally {
-        busy.current = false;
+        busy.current[kind] = false;
       }
     },
     [db, studentId, attemptId],
@@ -63,7 +68,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     };
   }, [reload]);
 
-  const attempt = state.phase === 'ready' && !state.attempt.isFinished ? state.attempt : null;
+  const attempt = state.phase === 'ready' && state.attempt.canGoOn ? state.attempt : null;
   const hasLimit = attempt !== null && (attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null);
   const clock = hasLimit && !attempt.clock.pausedAt ? attempt.clock : null;
   useEffect(() => {

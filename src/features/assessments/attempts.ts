@@ -16,11 +16,17 @@ export type AttemptView = {
   isFinished: boolean;
   /** Why the server refused it, when it does not count. */
   refusal: string | null;
+  /** Only the phone where it started has its answers: any other one shows it, but never writes it. */
+  startedHere: boolean;
+  /** Its institution is suspended, so nothing of it can be written. */
+  isSuspended: boolean;
+  /** It can be answered, paused and ended on this phone. */
+  canGoOn: boolean;
   clock: AttemptClock;
   /** Questions already answered or whose time ran out. */
   answered: number;
   total: number;
-  /** Null when it is finished. */
+  /** Null when it cannot go on. */
   question: AttemptQuestion | null;
 };
 
@@ -53,7 +59,14 @@ type AttemptRow = {
   answered: number;
   answered_ms: number;
   refusal: string | null;
+  started_here: number;
+  suspended: number;
 };
+
+/** SQL: whether the institution of the deck `id` (a column) is suspended. */
+export const isSuspendedDeck = (id: string) => `EXISTS (SELECT 1 FROM deck d JOIN subject s ON s.subject_id = d.subject_id
+  JOIN area ar ON ar.area_id = s.area_id JOIN institution i ON i.institution_id = ar.institution_id
+  WHERE d.deck_id = ${id} AND i.status = 'suspended')`;
 
 async function load(db: SyncDatabase, studentId: number, attemptId: string): Promise<AttemptView | null> {
   const row = await db.getFirstAsync<AttemptRow>(
@@ -62,7 +75,7 @@ async function load(db: SyncDatabase, studentId: number, attemptId: string): Pro
             (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS total,
             (SELECT COUNT(*) FROM answer r WHERE r.attempt_id = t.attempt_id) AS answered,
             (SELECT COALESCE(SUM(r.response_time_ms), 0) FROM answer r WHERE r.attempt_id = t.attempt_id) AS answered_ms,
-            ${refusalOf('t.attempt_id')} AS refusal
+            ${refusalOf('t.attempt_id')} AS refusal, t.started_here, ${isSuspendedDeck('a.deck_id')} AS suspended
        FROM attempt t
        JOIN assessment a ON a.assessment_id = t.assessment_id
        JOIN app_user u ON u.user_id = t.student_id
@@ -71,11 +84,18 @@ async function load(db: SyncDatabase, studentId: number, attemptId: string): Pro
     [attemptId, studentId],
   );
   if (!row) return null;
+  const isFinished = row.finished_at !== null;
+  const startedHere = Boolean(row.started_here);
+  const isSuspended = Boolean(row.suspended);
+  const canGoOn = !isFinished && row.refusal === null && startedHere && !isSuspended;
   return {
     attemptId,
     title: row.title,
-    isFinished: row.finished_at !== null,
+    isFinished,
     refusal: row.refusal,
+    startedHere,
+    isSuspended,
+    canGoOn,
     clock: {
       startedAt: parseUtc(row.started_at),
       pausedAt: parseUtc(row.paused_at),
@@ -85,7 +105,7 @@ async function load(db: SyncDatabase, studentId: number, attemptId: string): Pro
     },
     answered: row.answered,
     total: row.total,
-    question: row.finished_at === null ? await nextQuestion(db, attemptId) : null,
+    question: canGoOn ? await nextQuestion(db, attemptId) : null,
   };
 }
 
@@ -133,7 +153,7 @@ const finish = (db: SyncDatabase, attemptId: string, at: Date) =>
 async function settle(db: SyncDatabase, studentId: number, attemptId: string, now: Date): Promise<AttemptView | null> {
   for (;;) {
     const attempt = await load(db, studentId, attemptId);
-    if (!attempt || attempt.isFinished || attempt.refusal !== null || attempt.clock.pausedAt) return attempt;
+    if (!attempt?.canGoOn || attempt.clock.pausedAt) return attempt;
     const { clock, question } = attempt;
     const { totalMs, questionMs } = clock.limits;
     const questionEnd = clock.answeredMs + (questionMs ?? Infinity);
@@ -165,7 +185,7 @@ export const answerQuestion = (db: SyncDatabase, { studentId, attemptId, now }: 
 export const pauseAttempt = (db: SyncDatabase, { studentId, attemptId, now }: Step) =>
   atomically(db, async () => {
     const attempt = await settle(db, studentId, attemptId, now);
-    if (!attempt || attempt.isFinished || attempt.clock.pausedAt) return attempt;
+    if (!attempt?.canGoOn || attempt.clock.pausedAt) return attempt;
     await db.runAsync('UPDATE attempt SET paused_at = ? WHERE attempt_id = ?', [now.toISOString(), attemptId]);
     return load(db, studentId, attemptId);
   });
@@ -174,7 +194,7 @@ export const pauseAttempt = (db: SyncDatabase, { studentId, attemptId, now }: St
 export const resumeAttempt = (db: SyncDatabase, { studentId, attemptId, now }: Step) =>
   atomically(db, async () => {
     const attempt = await load(db, studentId, attemptId);
-    if (!attempt?.clock.pausedAt) return attempt;
+    if (!attempt?.canGoOn || !attempt.clock.pausedAt) return attempt;
     const { pausedAt, pausedSec } = attempt.clock;
     // Rounded up: a pause never takes time from the person.
     const extra = Math.max(0, Math.ceil((now.getTime() - pausedAt.getTime()) / 1000));

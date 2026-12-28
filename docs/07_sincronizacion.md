@@ -26,6 +26,10 @@
 - **Suspensión o retiro:** si en la descarga una institución viene `suspended` o una membresía `removed`, el
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
+  Un intento de evaluación cuyo inicio se descarta así también se borra: el servidor nunca lo conoció, y la persona
+  puede empezar de nuevo si la evaluación sigue abierta.
+- **Intento en curso:** solo se continúa y se termina en el teléfono donde empezó, que es el que tiene las respuestas.
+  Los demás lo muestran en curso, pero no escriben nada de él.
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
   para que los mazos aparezcan o desaparezcan sin reiniciar. Si esa sincronización falla, el cambio ya quedó hecho en
   el servidor y se reintenta como las demás.

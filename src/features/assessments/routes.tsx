@@ -46,6 +46,7 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
       const result = await startAttempt(db, { studentId: userId, assessmentId, now: new Date() });
       if ('attemptId' in result) {
         setError(null);
+        void requestSync();
         return open(`/attempt/${result.attemptId}` as Href);
       }
       setError(REFUSED[result.refused]);
