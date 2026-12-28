@@ -81,6 +81,12 @@ export type LastImport = {
   errors: { line: number; nationalId: string; message: string }[];
 };
 
+export type SexGroup = 'female' | 'male' | 'not_given';
+export type AgeGroup = 'under_18' | '18_20' | '21_23' | '24_26' | '27_plus' | 'not_given';
+/** `count` is null when the server hides it: the group is small, or it would give away one that is. */
+export type StatGroup<G extends string> = { group: G; count: number | null };
+export type StudentStats = { total: number; sex: StatGroup<SexGroup>[]; age: StatGroup<AgeGroup>[] };
+
 export type ReportedDeck = {
   deckId: number;
   name: string;
@@ -145,6 +151,8 @@ export const adminApi = {
   // Usuarios (36)
   members: (token: string, institutionId: number, filters: MemberFilters = {}) =>
     request<{ members: Member[] }>(`${base(institutionId)}/members${query(filters)}`, { token }),
+  studentStats: (token: string, institutionId: number) =>
+    request<{ stats: StudentStats }>(`${base(institutionId)}/student-stats`, { token }),
   requests: (token: string, institutionId: number) =>
     request<{ requests: JoinRequest[] }>(`${base(institutionId)}/requests`, { token }),
   decide: (token: string, institutionId: number, membershipIds: number[], decision: 'approve' | 'reject') =>
