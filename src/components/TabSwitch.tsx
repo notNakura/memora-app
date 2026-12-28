@@ -52,9 +52,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surfaceEdge,
   },
-  tab: { flex: 1, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // minHeight, not height: labels grow with the phone's font size (WCAG 1.4.4).
+  tab: { flex: 1, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   // White face on a solid 3 px base, like the other 3D surfaces.
   activeBase: { ...StyleSheet.absoluteFill, top: 3, bottom: -3, borderRadius: radius.pill, backgroundColor: base3D.white },
   activeFace: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, backgroundColor: colors.white },
-  label: { fontFamily: fonts.displaySemi, fontSize: 15 },
+  label: { fontFamily: fonts.displaySemi, fontSize: 15, textAlign: 'center' },
 });

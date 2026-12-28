@@ -29,7 +29,8 @@ Reanimated, Jest y Testing Library.
 
 ## Cómo ejecutarla
 
-Necesitas Node.js 20 o superior y el servidor [memora-api](https://github.com/notNakura/memora-api) en marcha.
+Necesitas Node.js 22.13 o superior (si usas la versión 24, desde la 24.3) y el servidor
+[memora-api](https://github.com/notNakura/memora-api) en marcha.
 
 ```bash
 npm install

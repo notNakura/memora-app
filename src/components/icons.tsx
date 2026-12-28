@@ -74,3 +74,11 @@ export function ShieldCheckIcon({ color, size = 22 }: IconProps) {
     </Svg>
   );
 }
+
+export function EnterIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M4 12h10M10 6l6 6-6 6M20 4v16" />
+    </Svg>
+  );
+}
