@@ -6,7 +6,8 @@ import type { TeacherClient } from '../teacherClient';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-export const renderWithSafeArea = (ui: ReactElement) => render(<SafeAreaProvider initialMetrics={metrics}>{ui}</SafeAreaProvider>);
+export const withSafeArea = (ui: ReactElement) => <SafeAreaProvider initialMetrics={metrics}>{ui}</SafeAreaProvider>;
+export const renderWithSafeArea = (ui: ReactElement) => render(withSafeArea(ui));
 
 export const header: SectionHeader = {
   sectionId: 1,

@@ -5,7 +5,7 @@ import { RequestsScreen } from '../RequestsScreen';
 import { SectionScreen } from '../SectionScreen';
 import { StudentScreen } from '../StudentScreen';
 import { TeacherDashboardScreen } from '../TeacherDashboardScreen';
-import { fakeClient, header, renderWithSafeArea, summary } from '../__fixtures__/teacherFixtures';
+import { fakeClient, header, renderWithSafeArea, summary, withSafeArea } from '../__fixtures__/teacherFixtures';
 
 const mockPickCsv = jest.fn();
 jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
@@ -72,6 +72,20 @@ describe('Mi sección (25)', () => {
     await renderWithSafeArea(<SectionScreen client={client} sectionId={1} {...handlers} />);
     return handlers;
   };
+
+  it('shows the new code when the person is back from Invitar', async () => {
+    const section = jest.fn(async () => ({ section: header, students: [] }));
+    const at = (visits: number) => (
+      <SectionScreen client={fakeClient({ section })} sectionId={1} visits={visits} onBack={jest.fn()} onInvite={jest.fn()} onRequests={jest.fn()} onStudent={jest.fn()} onUnits={jest.fn()} />
+    );
+    const view = await renderWithSafeArea(at(0));
+    expect(await screen.findByText('SK3A26')).toBeTruthy();
+    section.mockResolvedValue({ section: { ...header, joinCode: 'NW7K2P', pendingCount: 0 }, students: [] });
+    await view.rerender(withSafeArea(at(1)));
+    expect(await screen.findByText('NW7K2P')).toBeTruthy();
+    expect(screen.queryByText('SK3A26')).toBeNull();
+    expect(screen.queryByText(/por confirmar/)).toBeNull();
+  });
 
   it('shows the code, the pending requests and the students who need attention first', async () => {
     const { onInvite, onRequests, onStudent } = await renderSection();

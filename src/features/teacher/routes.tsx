@@ -83,6 +83,7 @@ export function SectionRoute() {
   const client = useTeacherClient();
   const router = useRouter();
   const back = useBack();
+  const visits = useVisits();
   const sectionId = toId(useLocalSearchParams<{ sectionId: string }>().sectionId);
   if (!client || sectionId === null) return null;
   return (
@@ -94,6 +95,7 @@ export function SectionRoute() {
       onRequests={() => router.push(teacherHrefs.requests(sectionId))}
       onStudent={(studentId) => router.push(teacherHrefs.student(sectionId, studentId))}
       onUnits={() => router.navigate(teacherHrefs.dashboard)}
+      visits={visits}
     />
   );
 }
