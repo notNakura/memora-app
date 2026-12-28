@@ -102,13 +102,22 @@ async function sendStreak({ db, api, call, userId, device }: SyncDeps, outcome: 
   }
 }
 
-/** A rejected report is not kept: sending it again would not help. Returns what to tell the person. */
-async function dropReport(db: SyncDatabase, change: PendingRow, reason = 'El servidor lo rechazó.') {
-  const { card_id: cardId } = JSON.parse(change.payload_json) as { card_id: number };
-  const card = await db.getFirstAsync<{ front: string }>('SELECT front FROM card WHERE card_id = ?', [cardId]);
-  const front = card && (card.front.length > 60 ? `${card.front.slice(0, 59)}…` : card.front);
+type RefusedReport = { cardId: number; reason: string };
+
+/** A rejected report is not kept: sending it again would not help. Returns what its notice needs. */
+async function dropReport(db: SyncDatabase, change: PendingRow, reason = 'El servidor lo rechazó.'): Promise<RefusedReport> {
   await db.runAsync('DELETE FROM error_report WHERE report_id = ?', [Number(change.record_id)]);
   await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [change.change_id]);
+  return { cardId: (JSON.parse(change.payload_json) as { card_id: number }).card_id, reason };
+}
+
+/**
+ * The card is quoted only after a pull, which leaves just the cards this person can see: before it, the phone may hold
+ * the text another account downloaded.
+ */
+async function refusedReportNotice(db: SyncDatabase, { cardId, reason }: RefusedReport, pulled: boolean) {
+  const card = pulled ? await db.getFirstAsync<{ front: string }>('SELECT front FROM card WHERE card_id = ?', [cardId]) : null;
+  const front = card && (card.front.length > 60 ? `${card.front.slice(0, 59)}…` : card.front);
   return `No se envió tu reporte${front ? ` de «${front}»` : ' de una tarjeta'}. ${reason}`;
 }
 
@@ -125,6 +134,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
   };
   let cursor: string | null = null;
   const notices = new Set<string>();
+  const refusedReports: RefusedReport[] = [];
   try {
     // Rejected changes stay queued with their reason but are not sent again; the decks not published yet go after the
     // pull below.
@@ -158,7 +168,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
             continue;
           }
           if (change.table_name === 'error_report') {
-            notices.add(await dropReport(db, change, r.reason));
+            refusedReports.push(await dropReport(db, change, r.reason));
             continue;
           }
           await db.runAsync('UPDATE pending_change SET rejected_reason = ? WHERE change_id = ?', [
@@ -203,6 +213,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     outcome.result = outcome.sent > 0 || cursor ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }
+  for (const report of refusedReports) notices.add(await refusedReportNotice(db, report, cursor !== null));
   outcome.notices = [...notices];
   await log(db, deps, outcome, cursor);
   return outcome;
