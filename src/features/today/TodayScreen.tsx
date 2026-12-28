@@ -1,6 +1,6 @@
 // Pantalla 6 · Inicio del estudiante (CU-10, RF-13, RF-22, RF-59).
-// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio and progreso are not here yet:
-// each one comes with its own Issue.
+// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio is not here yet: it comes with
+// its own Issue.
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

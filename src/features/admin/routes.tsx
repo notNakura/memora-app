@@ -30,6 +30,10 @@ export function adminInstitution(user: User, activeInstitutionId: number | null)
   };
 }
 
+/**
+ * The tabs stay mounted when the person changes the active institution: each screen needs a key with it, so nothing written
+ * or reviewed for one is sent to the other.
+ */
 function useAdmin() {
   const { user, activeInstitutionId, withAccess } = useSession();
   const context = user ? adminInstitution(user, activeInstitutionId) : null;
@@ -49,7 +53,7 @@ const NotAdmin = ({ title, screen }: { title: string; screen: number }) => (
 export function AreasRoute() {
   const { context, service } = useAdmin();
   if (!context || !service || !context.institutionAdmin) return <NotAdmin title="Áreas y administradores" screen={34} />;
-  return <AreasScreen institutionName={context.institutionName} service={service} action={<NoticesButton />} />;
+  return <AreasScreen key={context.institutionId} institutionName={context.institutionName} service={service} action={<NoticesButton />} />;
 }
 
 /** Usuarios (36); an area admin only sees the requests of its areas. */
@@ -57,7 +61,12 @@ export function UsersRoute() {
   const { context, service } = useAdmin();
   if (!context || !service) return <NotAdmin title="Usuarios" screen={36} />;
   return (
-    <UsersScreen institutionName={context.institutionName} service={service} canManageMembers={context.institutionAdmin} />
+    <UsersScreen
+      key={context.institutionId}
+      institutionName={context.institutionName}
+      service={service}
+      canManageMembers={context.institutionAdmin}
+    />
   );
 }
 
@@ -65,5 +74,5 @@ export function UsersRoute() {
 export function ModerationRoute() {
   const { context, service } = useAdmin();
   if (!context || !service || !context.institutionAdmin) return <NotAdmin title="Moderación y bitácora" screen={37} />;
-  return <ModerationScreen institutionName={context.institutionName} service={service} />;
+  return <ModerationScreen key={context.institutionId} institutionName={context.institutionName} service={service} />;
 }

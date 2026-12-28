@@ -80,10 +80,8 @@ export function SettingsRoute() {
           sex,
         })
       }
-      onLeaveSection={async (sectionId) => {
-        await sendSectionAttempts(db, user.id, sectionId);
-        await leaveSection(sectionId);
-      }}
+      onBeforeLeaveSection={(sectionId, anyway) => sendSectionAttempts(db, user.id, sectionId, anyway)}
+      onLeaveSection={leaveSection}
       onOpenHelp={() => router.push(GUIDE)}
       onSignOut={() => signOut()}
       countUnsent={async () => (await countPending(db, user.id)).unsent}

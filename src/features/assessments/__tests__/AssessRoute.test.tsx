@@ -74,7 +74,7 @@ it('shows the assessments of the phone without a connection, and reads them agai
   node.raw.exec("INSERT INTO assessment_exception (assessment_id, student_id, granted_by, extra_time_sec, reason) VALUES (1, 3, 2, 300, 'Reposo')");
   await act(async () => mockFocus());
   expect(await screen.findByRole('header', { name: 'Unidad 2' })).toBeTruthy();
-  expect(screen.getByText('Pendiente · cierra en 3 días')).toBeTruthy();
+  expect(screen.getByText(/^Pendiente · cierra en 3 días, el /)).toBeTruthy();
   expect(screen.getByText('3 preguntas · 25 minutos · dominio mínimo 80 %')).toBeTruthy();
   expect(screen.getByText('La fecha o el tiempo están ajustados para ti.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Cerradas' })).toBeTruthy();
