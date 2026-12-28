@@ -1,11 +1,25 @@
-// Evaluar (12) connected to the session and the local database.
-import { useCallback } from 'react';
+// Evaluar (12) and Presentar evaluación (13) connected to the session, the local database and Expo Router.
+import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
+import { useOpenOnce } from '../decks/routes';
 import { useInstitutionData } from '../shell/useInstitutionData';
 import { readAssessments } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
+import { settleAttempts, startAttempt } from './attempts';
+import { AttemptScreen } from './AttemptScreen';
+import { useAttempt } from './useAttempt';
+
+const REFUSED = {
+  upcoming: 'Esta evaluación todavía no abre.',
+  closed: 'Esta evaluación ya cerró.',
+  unavailable: 'Esta evaluación ya no está disponible.',
+};
+const NOT_OPENED = 'No pudimos abrir la evaluación. Intenta de nuevo.';
 
 export function AssessRoute() {
   const { user, activeInstitutionId } = useSession();
@@ -15,10 +29,42 @@ export function AssessRoute() {
 }
 
 function Assess({ userId, institutionId }: { userId: number; institutionId: number }) {
+  const db: SyncDatabase = useSQLiteContext();
+  const open = useOpenOnce();
+  const [error, setError] = useState<string | null>(null);
   const read = useCallback(
-    async (db: SyncDatabase, now: Date) => ({ assessments: await readAssessments(db, { userId, institutionId, now }) }),
+    async (database: SyncDatabase, now: Date) => {
+      if (await settleAttempts(database, userId, now)) void requestSync();
+      return { assessments: await readAssessments(database, { userId, institutionId, now }) };
+    },
     [userId, institutionId],
   );
-  const { state, retry } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus evaluaciones. Intenta de nuevo.' });
-  return <AssessScreen state={state} onRetry={retry} />;
+  const { state, retry, reload } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus evaluaciones. Intenta de nuevo.' });
+
+  const start = async (assessmentId: number) => {
+    try {
+      const result = await startAttempt(db, { studentId: userId, assessmentId, now: new Date() });
+      if ('attemptId' in result) {
+        setError(null);
+        return open(`/attempt/${result.attemptId}` as Href);
+      }
+      setError(REFUSED[result.refused]);
+      await reload();
+    } catch (err) {
+      setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_OPENED);
+    }
+  };
+  return <AssessScreen state={state} onRetry={retry} onOpen={(id) => void start(id)} error={error} />;
+}
+
+export function AttemptRoute() {
+  const { user } = useSession();
+  const { attemptId } = useLocalSearchParams<{ attemptId: string }>();
+  return user && attemptId ? <Attempt key={attemptId} userId={user.id} attemptId={attemptId} /> : null;
+}
+
+function Attempt({ userId, attemptId }: { userId: number; attemptId: string }) {
+  const router = useRouter();
+  const session = useAttempt(useSQLiteContext(), userId, attemptId);
+  return <AttemptScreen session={session} onExit={() => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href))} />;
 }

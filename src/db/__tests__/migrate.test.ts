@@ -23,7 +23,9 @@ const tableNames = (raw: DatabaseSync) =>
     .all() as { name: string }[]).map((r) => r.name);
 
 /** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_4 = `ALTER TABLE pending_change DROP COLUMN user_id; ALTER TABLE pending_change DROP COLUMN institution_id;
+const TO_VERSION_5 = `ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
+PRAGMA user_version = 5;`;
+const TO_VERSION_4 = `${TO_VERSION_5} ALTER TABLE pending_change DROP COLUMN user_id; ALTER TABLE pending_change DROP COLUMN institution_id;
 PRAGMA user_version = 4;`;
 const TO_VERSION_3 = `${TO_VERSION_4} ALTER TABLE deck DROP COLUMN author_name; PRAGMA user_version = 3;`;
 const TO_VERSION_2 = `${TO_VERSION_3}
@@ -40,7 +42,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(5);
+    expect(DATABASE_VERSION).toBe(6);
     expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
@@ -126,6 +128,15 @@ describe('migrateDbIfNeeded', () => {
       { record_id: 'c1:10', user_id: 3, rejected_reason: null },
       { record_id: 'lost', user_id: null, rejected_reason: null },
     ]);
+  });
+
+  it('upgrades a version-5 phone keeping its attempts, which it did not start', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(`${TO_VERSION_5} PRAGMA foreign_keys = OFF;
+      INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('a1', 1, 4, '2026-11-20')`);
+    await migrateDbIfNeeded(db);
+    expect({ ...raw.prepare('SELECT attempt_id, paused_at, started_here FROM attempt').get() }).toEqual({ attempt_id: 'a1', paused_at: null, started_here: 0 });
   });
 
   it('gives a change that does not say whose it is to the only account that used the phone', async () => {

@@ -29,7 +29,7 @@ export function phaseText(assessment: AssessmentSummary, now: Date): string {
     case 'upcoming':
       return `Pendiente · abre ${momentText(assessment.opensAt!, now)} · ${closing}`;
     case 'in_progress':
-      return `En curso · ${closing}`;
+      return `${assessment.isPaused ? 'En pausa' : 'En curso'} · ${closing}`;
     case 'presented':
       return `Presentada ${momentText(assessment.finishedAt!, now)} · ${closing}`;
     case 'closed':
@@ -52,3 +52,6 @@ export function factsText({ questionCount, limits: { totalMs, questionMs }, minM
 }
 
 export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
+
+export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
+export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;

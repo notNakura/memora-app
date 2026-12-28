@@ -4,6 +4,7 @@ import { localDay } from '../review/dates';
 import { mergeStreaks, type StreakRow, withoutFuture } from '../review/streakRules';
 import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from './database';
 import { institutionOfChange } from './recordChange';
+import { discardAttempt } from './refusedAttempts';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
 
 // ?1 is the institution and ?2 the account that syncs; children are deleted before the parents they hang from. Personal
@@ -51,6 +52,18 @@ async function purgeInstitution(db: SyncDatabase, institutionId: number, userId:
   }
 }
 
+/** The attempt of this phone that another phone presented first: the server keeps only that one. Returns its assessment. */
+async function replacedAttempt(db: SyncDatabase, row: SyncRow): Promise<string | null> {
+  const own = await db.getFirstAsync<{ attempt_id: string; title: string | null }>(
+    `SELECT t.attempt_id, a.title FROM attempt t LEFT JOIN assessment a ON a.assessment_id = t.assessment_id
+      WHERE t.assessment_id = ? AND t.student_id = ? AND t.attempt_number = ? AND t.attempt_id <> ?`,
+    [row.assessment_id, row.student_id, row.attempt_number, row.attempt_id].map(toBindValue),
+  );
+  if (!own) return null;
+  await discardAttempt(db, own.attempt_id);
+  return own.title ?? 'una evaluación';
+}
+
 const changesText = (n: number) => (n === 1 ? '1 cambio sin enviar' : `${n} cambios sin enviar`);
 
 export const notices = {
@@ -60,6 +73,7 @@ export const notices = {
   removed: (name: string, discarded: number) =>
     `Ya no perteneces a ${name}. Borramos sus datos de este teléfono` +
     (discarded ? ` y descartamos ${changesText(discarded)}.` : '.'),
+  attemptReplaced: (title: string) => `Ya habías empezado ${title} en otro teléfono. Vale ese intento, no el de este teléfono.`,
 };
 
 async function upsert(db: SyncDatabase, table: string, row: SyncRow) {
@@ -184,6 +198,8 @@ export async function applyPull(
         if (stillPending.has(`${table}|${recordIdOf(table, row)}`)) continue;
         // The removed membership itself is not kept either: nothing of that institution stays on the phone.
         if (removed.has(row.institution_id as number)) continue;
+        const replaced = table === 'attempt' ? await replacedAttempt(db, row) : null;
+        if (replaced) result.push(notices.attemptReplaced(replaced));
         await upsert(db, table, row);
       }
       if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending);

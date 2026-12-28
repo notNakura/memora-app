@@ -1,0 +1,192 @@
+// Pantalla 13 · Presentar evaluación (CU-13, RF-19, RF-27).
+// Visual reference: design/pantallas_png/13_Presentar_evaluacion.png. It never tells whether an answer was right.
+import { type ReactNode, useEffect, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button3D } from '../../components/Button3D';
+import { Card3D } from '../../components/Card3D';
+import { IconButton3D } from '../../components/IconButton3D';
+import { CloseIcon, StopwatchIcon } from '../../components/icons';
+import { Memo } from '../../components/Memo';
+import { Notice } from '../../components/Notice';
+import { OptionRow } from '../../components/OptionRow';
+import { colors, fonts, radius, sizes, spacing, typography } from '../../theme';
+import { spokenFront } from '../review/cardContent';
+import { clockText, timeLeft } from './attemptClock';
+import type { AttemptQuestion, AttemptView } from './attempts';
+import { refusalText } from './assessmentTexts';
+import type { AttemptSession } from './useAttempt';
+
+type Props = { session: AttemptSession; onExit: () => void };
+
+export function AttemptScreen({ session, onExit }: Props) {
+  const { state, now, notice, error, reload, answer, pause, resume } = session;
+  const attempt = state.phase === 'ready' ? state.attempt : null;
+  const question = attempt?.refusal === null && !attempt.clock.pausedAt ? attempt.question : null;
+  const left = attempt ? timeLeft(attempt.clock, now) : null;
+  const position = (attempt?.answered ?? 0) + 1;
+  const total = attempt?.total ?? 0;
+
+  useEffect(() => {
+    if (question) AccessibilityInfo.announceForAccessibility(`Pregunta ${position} de ${total}. ${spokenFront(question.prompt)}`);
+    // Once per question, not every time the attempt is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question?.questionId]);
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.header}>
+        <IconButton3D accessibilityLabel="Salir de la evaluación" onPress={onExit}>
+          <CloseIcon color={colors.textOnDark} />
+        </IconButton3D>
+        {question ? <Text style={styles.count}>{`Pregunta ${position} de ${total}`}</Text> : null}
+        {question && left && left.totalMs !== null ? <Timer ms={left.totalMs} /> : <View style={styles.noTimer} />}
+      </View>
+      {question ? <Steps answered={position - 1} total={total} /> : null}
+      <ScrollView key={question?.questionId ?? state.phase} contentContainerStyle={styles.content}>
+        {error ? <Notice tone="error" message={error} /> : null}
+        {state.phase === 'loading' ? (
+          <ActivityIndicator accessibilityLabel="Abriendo tu evaluación" color={colors.amber} size="large" style={styles.loading} />
+        ) : null}
+        {state.phase === 'error' ? (
+          <>
+            <Notice tone="error" message="No pudimos abrir tu evaluación. Lo que ya respondiste está guardado." />
+            <Button3D label="Intentar de nuevo" onPress={() => void reload()} />
+          </>
+        ) : null}
+        {state.phase === 'gone' ? (
+          <Message title="Este intento ya no está en el teléfono" text="Vuelve a Evaluar para ver cómo quedó la evaluación.">
+            <Button3D label="Volver a Evaluar" onPress={onExit} />
+          </Message>
+        ) : null}
+        {attempt && !question ? <NoQuestion attempt={attempt} onResume={() => void resume()} onExit={onExit} /> : null}
+        {attempt && question ? (
+          <>
+            {notice ? <Notice message={notice} /> : null}
+            <Question
+              key={question.questionId}
+              title={attempt.title}
+              question={question}
+              questionLeftMs={left?.questionMs ?? null}
+              isLast={position === total}
+              onPause={left && (left.totalMs !== null || left.questionMs !== null) ? () => void pause() : null}
+              onAnswer={(optionId) => void answer(question.questionId, optionId)}
+            />
+          </>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Timer({ ms }: { ms: number }) {
+  return (
+    <View accessible accessibilityRole="timer" accessibilityLabel={`Tiempo restante: ${clockText(ms)}`} style={styles.timer}>
+      <StopwatchIcon color={colors.textOnLight} />
+      <Text style={styles.timerText}>{clockText(ms)}</Text>
+    </View>
+  );
+}
+
+/** One mark per question: done, current and to come. The numbers above say the same. */
+function Steps({ answered, total }: { answered: number; total: number }) {
+  return (
+    <View aria-hidden style={[styles.steps, { gap: total > 20 ? 2 : 4 }]}>
+      {Array.from({ length: total }, (_, i) => (
+        <View key={i} style={[styles.step, { backgroundColor: i < answered ? colors.teal : i === answered ? colors.white : colors.surfaceEdge }]} />
+      ))}
+    </View>
+  );
+}
+
+type QuestionProps = {
+  title: string;
+  question: AttemptQuestion;
+  questionLeftMs: number | null;
+  isLast: boolean;
+  /** Null without a limit: there is no clock to stop. */
+  onPause: (() => void) | null;
+  onAnswer: (optionId: number | null) => void;
+};
+
+function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }: QuestionProps) {
+  const [selected, setSelected] = useState<number | null>(null);
+  // Nothing is chosen when a question appears, so the second tap of a double tap finds the button disabled.
+  const canAnswer = selected !== null || question.options.length === 0;
+  return (
+    <>
+      <Card3D contentStyle={styles.card}>
+        <Text style={styles.cardTitle}>{title}</Text>
+        <Text accessibilityRole="header" accessibilityLabel={spokenFront(question.prompt)} style={styles.prompt}>
+          {question.prompt}
+        </Text>
+        {questionLeftMs !== null ? <Text style={styles.questionTime}>{`${clockText(questionLeftMs)} para esta pregunta`}</Text> : null}
+      </Card3D>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Opciones" style={styles.options}>
+        {question.options.map((option) => (
+          <OptionRow key={option.id} title={option.text} selected={selected === option.id} onPress={() => setSelected(option.id)} />
+        ))}
+      </View>
+      <View style={styles.actions}>
+        {onPause ? <Button3D label="Pausar" size="secondary" tone="dark" onPress={onPause} /> : null}
+        <Button3D label={isLast ? 'Terminar' : 'Siguiente'} disabled={!canAnswer} onPress={() => onAnswer(selected)} />
+      </View>
+    </>
+  );
+}
+
+/** Refused, finished or paused. The question is hidden in a pause: its time is not running. */
+function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onResume: () => void; onExit: () => void }) {
+  const back = <Button3D label="Volver a Evaluar" onPress={onExit} />;
+  if (attempt.refusal !== null) return <Message title="Este intento no cuenta" text={refusalText(attempt.refusal)}>{back}</Message>;
+  if (attempt.isFinished) {
+    return (
+      <Message
+        title={attempt.answered < attempt.total ? 'Se acabó el tiempo' : 'Evaluación presentada'}
+        text="Tus respuestas están guardadas en el teléfono. Se envían solas cuando hay conexión."
+      >
+        {back}
+      </Message>
+    );
+  }
+  return (
+    <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra y tu profesor podrá verlo.">
+      <Button3D label="Continuar" onPress={onResume} />
+    </Message>
+  );
+}
+
+function Message({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <View style={styles.message}>
+      <Memo pose="resting" size={110} />
+      <Text accessibilityRole="header" style={styles.messageTitle}>
+        {title}
+      </Text>
+      <Text style={styles.messageText}>{text}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.appBackground },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: spacing.screenX, paddingTop: 14 },
+  count: { flexShrink: 1, fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textSecondaryOnDark, textAlign: 'center' },
+  noTimer: { width: sizes.minTouch },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.teal },
+  timerText: { fontFamily: fonts.displaySemi, fontSize: 16, color: colors.textOnLight, fontVariant: ['tabular-nums'] },
+  steps: { flexDirection: 'row', paddingHorizontal: spacing.screenX, paddingTop: 16 },
+  step: { flex: 1, height: 6, borderRadius: radius.pill },
+  content: { flexGrow: 1, gap: 14, paddingHorizontal: spacing.screenX, paddingTop: 20, paddingBottom: 28 },
+  loading: { flex: 1 },
+  card: { gap: 10 },
+  cardTitle: { fontFamily: fonts.bodySemi, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnLight },
+  prompt: { fontFamily: fonts.displaySemi, fontSize: 21, lineHeight: 27, color: colors.textOnLight },
+  questionTime: { fontFamily: fonts.bodySemi, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnLight, fontVariant: ['tabular-nums'] },
+  options: { gap: 6 },
+  actions: { marginTop: 'auto', paddingTop: 10, gap: 12 },
+  message: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14 },
+  messageTitle: { ...typography.title, fontSize: 26, textAlign: 'center' },
+  messageText: { ...typography.body, lineHeight: 22, textAlign: 'center' },
+});
