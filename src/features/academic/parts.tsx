@@ -1,7 +1,7 @@
 // Small building blocks of Gestión académica (35): pill buttons with their own screen-reader name, and
 // a bottom sheet for forms and confirmations.
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { tapFeedback } from '../../components/feedback';
 import { colors, fonts, radius, sizes, spacing, typography } from '../../theme';
 
@@ -45,7 +45,8 @@ type SheetProps = {
 export function Sheet({ visible, title, accessibilityLabel, onClose, children }: SheetProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      {/* The iPhone keyboard would cover the field at the bottom; Android already makes room for it. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
         <View accessibilityLabel={accessibilityLabel ?? title} style={styles.sheet}>
           <View style={styles.sheetHeader}>
             <Text accessibilityRole="header" style={[typography.heading, styles.sheetTitle]}>
@@ -57,7 +58,7 @@ export function Sheet({ visible, title, accessibilityLabel, onClose, children }:
             {children}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

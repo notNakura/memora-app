@@ -104,6 +104,9 @@ export type TeacherCard = {
   options: { optionId: number; text: string; isCorrect: boolean }[];
 };
 
+/** Days as YYYY-MM-DD. */
+export type Assignment = { deckId: number; sectionId: number; assignedAt: string; examDate: string | null };
+
 export type JoinSettingsPatch = { joinMode?: JoinMode; capacity?: number | null; codeExpiresOn?: string | null };
 
 const base = (institutionId: number) => `/institutions/${institutionId}/teacher`;
@@ -160,6 +163,17 @@ export const teacherApi = {
       `${base(institutionId)}/decks/${deckId}/cards?limit=100${after === null ? '' : `&after=${after}`}`,
       { token },
     ),
+  /**
+   * Assigns the deck or changes its exam date: null removes it, undefined keeps the current one. A private deck of the
+   * teacher becomes visible to the sections.
+   */
+  assignDeck: (token: string, institutionId: number, sectionId: number, deckId: number, examDate: string | null | undefined) =>
+    request<{ assignment: Assignment; visibilityChanged: boolean }>(
+      `${sectionPath(institutionId, sectionId)}/assignments/${deckId}`,
+      { method: 'PUT', body: { examDate }, token },
+    ),
+  unassignDeck: (token: string, institutionId: number, sectionId: number, deckId: number) =>
+    request<void>(`${sectionPath(institutionId, sectionId)}/assignments/${deckId}`, { method: 'DELETE', token }),
 };
 
 export type TeacherApi = typeof teacherApi;

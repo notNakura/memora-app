@@ -49,10 +49,11 @@ export type Loaded<T> =
 
 /**
  * Loads once and on reload(); keeps only the answer of the latest load. It also loads again when `visits` changes (the
- * person is back on the screen): if that one fails, what was shown stays.
+ * person is back on the screen): if that one fails, what was shown stays and `outdated` says why it may be old.
  */
 export function useLoad<T>(load: () => Promise<T>, visits = 0) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
+  const [outdated, setOutdated] = useState<string | null>(null);
   const latest = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -60,16 +61,19 @@ export function useLoad<T>(load: () => Promise<T>, visits = 0) {
     const id = ++latest.current;
     try {
       const data = await loadRef.current();
-      if (id === latest.current) setState({ status: 'ready', data });
+      if (id !== latest.current) return;
+      setOutdated(null);
+      setState({ status: 'ready', data });
     } catch (err) {
       if (id !== latest.current) return;
       const failed = { status: 'error' as const, message: errorMessage(err) };
+      setOutdated(keepShown ? failed.message : null);
       setState((shown) => (keepShown && shown.status === 'ready' ? shown : failed));
     }
   }, []);
   const reload = useCallback(() => run(false), [run]);
   useEffect(() => void run(visits > 0), [run, visits]);
-  return { state, reload, setData: (data: T) => setState({ status: 'ready', data }) };
+  return { state, outdated, reload, setData: (data: T) => setState({ status: 'ready', data }) };
 }
 
 /** Loading spinner or the error with "Reintentar"; renders children only when the data is ready. */
@@ -86,6 +90,19 @@ export function LoadGate<T>({ state, onRetry, children }: { state: Loaded<T>; on
     );
   }
   return <>{children(state.data)}</>;
+}
+
+export const OUTDATED = 'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
+
+/** What is shown could not be loaded again: a deck decided just now would still look as waiting. */
+export function OutdatedNotice({ reason, onRetry }: { reason: string | null; onRetry: () => void }) {
+  if (reason === null) return null;
+  return (
+    <View style={styles.gap}>
+      <Notice tone="error" message={`${OUTDATED} ${reason}`} />
+      <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onRetry} />
+    </View>
+  );
 }
 
 /** Empty state with Memo (no section yet, no data yet). */

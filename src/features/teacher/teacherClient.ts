@@ -4,6 +4,7 @@ import type { Membership } from '../../services/api/client';
 import { withDeadline } from '../../services/api/decks';
 import {
   teacherApi,
+  type Assignment,
   type EndorsementDecision,
   type JoinRequest,
   type JoinSettingsPatch,
@@ -35,6 +36,9 @@ export type TeacherClient = {
   /** Every card of the deck: the server sends them by pages. */
   deckCards(deckId: number): Promise<TeacherCard[]>;
   decideEndorsement(sectionId: number, deckId: number, decision: EndorsementDecision, comment: string | null): Promise<void>;
+  /** An undefined date keeps the current one; null removes it. */
+  assignDeck(sectionId: number, deckId: number, examDate: string | null | undefined): Promise<{ assignment: Assignment; visibilityChanged: boolean }>;
+  unassignDeck(sectionId: number, deckId: number): Promise<void>;
 };
 
 export type AccessRunner = <T>(call: (token: string) => Promise<T>) => Promise<T>;
@@ -69,6 +73,8 @@ export function bindTeacherApi(run: AccessRunner, institutionId: number, api: Te
     decideEndorsement: async (sectionId, deckId, decision, comment) => {
       await withDeadline(run((t) => api.decideEndorsement(t, i, sectionId, deckId, { decision, comment })));
     },
+    assignDeck: (sectionId, deckId, examDate) => withDeadline(run((t) => api.assignDeck(t, i, sectionId, deckId, examDate))),
+    unassignDeck: (sectionId, deckId) => withDeadline(run((t) => api.unassignDeck(t, i, sectionId, deckId))),
   };
 }
 
