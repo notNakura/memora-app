@@ -23,7 +23,7 @@ type Props = { client: TeacherClient; sectionId: number; deckId: number; onBack:
 const MAX_COMMENT = 300;
 
 export const REVIEW_TEXTS = {
-  gone: 'Alguien ya decidió, o su autor lo cambió, lo eliminó o dejó de compartirlo con esta sección.',
+  gone: 'Alguien ya decidió, o su autor lo eliminó o dejó de compartirlo con esta sección.',
   maybeSent: 'Es posible que tu decisión anterior sí haya llegado, aunque no recibimos la respuesta.',
   changed: 'Su autor cambió el mazo mientras lo leías. Ya ves la versión nueva: léela y aválalo si estás de acuerdo.',
   offline: 'Para avalar o rechazar necesitas conexión a internet. Revísala e intenta de nuevo.',
