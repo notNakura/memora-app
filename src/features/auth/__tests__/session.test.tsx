@@ -122,6 +122,68 @@ describe('a session that ends by itself is told apart from signing out', () => {
   });
 });
 
+describe('changing the password from Ajustes', () => {
+  const other: User = { ...verifiedUser, id: 8, email: 'luis@unerg.edu.ve' };
+  /** Ana is inside; `reset` and `login` answer when the test says. */
+  async function inside() {
+    let reset: () => void = () => undefined;
+    let login: (s: Session) => void = () => undefined;
+    const api = fakeApi({ resetPassword: jest.fn(() => new Promise<void>((resolve) => (reset = resolve))) });
+    const store = memoryStore('refresh-1');
+    await mount(api, store);
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    (api.login as jest.Mock).mockImplementation(() => new Promise<Session>((resolve) => (login = resolve)));
+    let changing: Promise<void> = Promise.resolve();
+    await act(async () => void (changing = ctx.changePassword('482015', 'clave-nueva')));
+    const settle = (answer: () => void) => act(async () => answer());
+    return { api, store, reset: () => settle(() => reset()), login: (s: Session) => settle(() => login(s)), done: () => act(() => changing) };
+  }
+
+  it('signs in again with the new one, because the change ended every session', async () => {
+    const { api, store, reset, login, done } = await inside();
+    await reset();
+    expect(api.login).toHaveBeenCalledWith('ana@unerg.edu.ve', 'clave-nueva');
+    await login(session('refresh-new'));
+    await done();
+    expect(store.value).toBe('refresh-new');
+  });
+
+  it('signing out while the password is saved does not open the account again', async () => {
+    const { api, store, reset, done } = await inside();
+    await act(() => ctx.signOut());
+    await reset();
+    await done();
+    expect(api.login).not.toHaveBeenCalled();
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(store.value).toBeNull();
+  });
+
+  it('nor does an answer that arrives when someone else is inside', async () => {
+    const { api, store, reset, login, done } = await inside();
+    await reset();
+    await act(() => ctx.signOut());
+    (api.register as jest.Mock).mockResolvedValue(session('refresh-luis', other));
+    await act(() => ctx.register('luis@unerg.edu.ve', 'clave', 'student'));
+    await login(session('refresh-new'));
+    await done();
+    expect(screen.getByText('in:luis@unerg.edu.ve:v')).toBeTruthy();
+    expect(store.value).toBe('refresh-luis');
+  });
+
+  it('it is changed even if signing in again fails; a wrong code is told', async () => {
+    const api = fakeApi();
+    await mount(api, memoryStore('refresh-1'));
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    (api.login as jest.Mock).mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    await act(() => ctx.changePassword('482015', 'clave-nueva'));
+    const wrong = new ApiError(400, 'CODE_INVALID', 'x');
+    (api.resetPassword as jest.Mock).mockRejectedValue(wrong);
+    let failed: unknown;
+    await act(async () => void (await ctx.changePassword('000000', 'clave-nueva').catch((e: unknown) => (failed = e))));
+    expect(failed).toBe(wrong);
+  });
+});
+
 describe('SessionProvider', () => {
   it('starts signed out when no token is saved', async () => {
     await mount(fakeApi(), memoryStore());

@@ -56,7 +56,7 @@ export function ProfileRoute() {
 /** Ajustes y cuenta (23), pushed from Perfil. */
 export function SettingsRoute() {
   const db = useSQLiteContext();
-  const { completeProfile, signIn, signOut, requestPasswordReset, resetPassword } = useSession();
+  const { completeProfile, changePassword, signOut, requestPasswordReset } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
   const { streak, freeze } = useStreakInfo();
@@ -82,12 +82,7 @@ export function SettingsRoute() {
       }
       password={{
         onRequestCode: () => requestPasswordReset(user.email),
-        // Changing it ends every session of the account: this phone signs in again with the new one. If that fails, the
-        // password did change, and Ingreso asks for it when the session is found over.
-        onReset: async (code, password) => {
-          await resetPassword(user.email, code, password);
-          await signIn(user.email, password).catch(() => undefined);
-        },
+        onReset: changePassword,
       }}
       onBeforeLeaveSection={(sectionId, anyway) => sendSectionAttempts(db, user.id, sectionId, anyway)}
       onLeaveSection={leaveSection}
