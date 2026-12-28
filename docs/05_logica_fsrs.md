@@ -100,12 +100,40 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
 ## Evaluaciones
 
 - Estados: `draft → published → closed`. El profesor revisa preguntas en borrador (`prompt_override`).
-- Cada pregunta apunta a una tarjeta. Si `updates_cards`: acierto refuerza (rating 3), fallo devuelve a
-  `learning`.
-- Si `mastery_pct < min_mastery` y `creates_plan`: crear `reinforcement_plan` con las tarjetas falladas
-  repartidas en `days`; al completarlo, si `allows_retake`, se habilita el intento 2.
-- Tiempo efectivo = tiempo configurado × `time_factor` + `assessment_exception.extra_time_sec`.
-- Nota sobre 20 visible solo si `show_grade`.
+- Cada pregunta apunta a una tarjeta. Si el autor la corrige después de preguntada, la pregunta conserva una copia
+  inactiva de cómo era y `review_card_id` (lo envía el servidor) dice qué tarjeta se sigue repasando.
+- Tiempo efectivo = tiempo configurado × `time_factor` + `assessment_exception.extra_time_sec`. Con límite por
+  pregunta, cada una recibe una parte igual del tiempo extra. Lo que dura una pausa no cuenta.
+- Durante el intento no se dice si una respuesta es correcta.
+
+### Calificación
+
+- `mastery_pct` = 100 × puntos de los aciertos ÷ puntos de todas las preguntas, con dos decimales. `grade` es la misma
+  proporción sobre 20. Una pregunta sin responder cuenta como fallada.
+- La meta se alcanza si `mastery_pct ≥ min_mastery × 100`.
+- La nota sobre 20 solo se muestra (y solo sale del servidor) si `show_grade`. El dominio se muestra siempre.
+- Si `updates_cards`, al terminar el intento cada acierto cuenta como Bien y cada fallo como Otra vez, que devuelve la
+  tarjeta a `learning`. El tiempo de respuesta no corrige la calificación ni mueve el promedio de la tarjeta.
+- Con dos intentos, para la nota vale el de mayor dominio y, si empatan, el último.
+
+### Plan de refuerzo
+
+- Se crea si no se alcanzó la meta y `creates_plan`: las tarjetas falladas, en el orden de las preguntas, en 3 días y en
+  grupos lo más parejos posible (los primeros días llevan una más). No entran las tarjetas que su autor eliminó.
+- Una tarjeta está hecha cuando se recuerda (Difícil, Bien o Fácil) en un repaso del plan (`review_log.source =
+  'reinforcement'`) posterior al intento. Un repaso normal de Hoy no cuenta para el plan.
+- El plan está completo cuando no le quedan tarjetas activas por hacer.
+
+### Segundo intento
+
+- Hay uno solo, si `allows_retake`, el primero no alcanzó la meta y su plan está completo. Si no se creó plan, se
+  habilita al terminar el primero.
+- Debe empezar antes del cierre, igual que el primero.
+
+### Excepciones por estudiante (`assessment_exception`)
+
+- El profesor concede tiempo extra, otra fecha de cierre o ambas, con una justificación.
+- Para esa persona vale el cierre más tardío entre el general y `new_closes_at`, en los dos intentos.
 
 ## Explicación "¿por qué veo esta tarjeta?"
 
