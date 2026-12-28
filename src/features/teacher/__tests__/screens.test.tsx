@@ -7,6 +7,8 @@ import { StudentScreen } from '../StudentScreen';
 import { TeacherDashboardScreen } from '../TeacherDashboardScreen';
 import { fakeClient, header, renderWithSafeArea, summary } from '../__fixtures__/teacherFixtures';
 
+const mockPickCsv = jest.fn();
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 describe('Panel docente (24)', () => {
@@ -180,6 +182,31 @@ describe('Invitar a la sección (26)', () => {
     await fireEvent.press(screen.getByText('CARGAR 1 PERSONA'));
     await waitFor(() => expect(client.importRoster).toHaveBeenCalledWith(1, 'cedula,nombres,apellidos,correo\n...'));
     expect(await screen.findByText('Cargamos 1 persona: 1 invitada y 0 ya inscritas.')).toBeTruthy();
+  });
+
+  it('loads a chosen roster file, says what is wrong with it, and cancelling keeps the pasted text', async () => {
+    const client = fakeClient();
+    const previewRoster = jest.spyOn(client, 'previewRoster');
+    previewRoster.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa el archivo.', { csv: 'Faltan las columnas: correo.' }));
+    await renderInvite(client);
+    await fireEvent.press(await screen.findByText('ACTUALIZAR'));
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'pegado');
+    mockPickCsv.mockResolvedValueOnce(null);
+    await fireEvent.press(screen.getByText('ELEGIR ARCHIVO'));
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    mockPickCsv.mockResolvedValueOnce({ name: 'malo.csv', text: 'cedula' });
+    await fireEvent.press(screen.getByText('ELEGIR ARCHIVO'));
+    await fireEvent.press(screen.getByText('REVISAR ARCHIVO'));
+    expect(await screen.findByText('Faltan las columnas: correo.')).toBeTruthy();
+
+    mockPickCsv.mockResolvedValueOnce({ name: 'inscritos.csv', text: 'cedula,nombres,apellidos,correo\n...' });
+    await fireEvent.press(screen.getByText('ELEGIR OTRO ARCHIVO'));
+    expect(await screen.findByText('Archivo elegido: inscritos.csv')).toBeTruthy();
+    expect(screen.queryByText('Faltan las columnas: correo.')).toBeNull();
+    await fireEvent.press(screen.getByText('REVISAR ARCHIVO'));
+    await fireEvent.press(await screen.findByText('CARGAR 1 PERSONA'));
+    await waitFor(() => expect(client.importRoster).toHaveBeenCalledWith(1, 'cedula,nombres,apellidos,correo\n...'));
   });
 });
 

@@ -2,8 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../services/api/client';
 import type { JoinRequest, Member, RosterResult } from '../../../services/api/admin';
+import { CsvFileError, FILE_TEXTS } from '../../../services/csvFile';
 import { UsersScreen } from '../UsersScreen';
 
+const mockPickCsv = jest.fn();
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -204,6 +207,48 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await waitFor(() =>
       expect(service.importRoster).toHaveBeenCalledWith('cedula;nombres;apellidos;correo\n...', 'inscritos_SI3_2026-II.csv'),
     );
+  });
+
+  it('imports a chosen file with its name, without losing the pasted text, and cancelling changes nothing', async () => {
+    const service = await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Importar CSV');
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'pegado');
+    mockPickCsv.mockResolvedValueOnce(null);
+    await press('Elegir archivo');
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    mockPickCsv.mockRejectedValueOnce(new CsvFileError(FILE_TEXTS.encoding));
+    await press('Elegir archivo');
+    expect(await screen.findByLabelText(FILE_TEXTS.encoding)).toBeTruthy();
+
+    mockPickCsv.mockResolvedValue({ name: 'inscritos.csv', text: 'cedula;…' });
+    await press('Elegir archivo');
+    expect(await screen.findByText('Archivo elegido: inscritos.csv')).toBeTruthy();
+    expect(screen.queryByLabelText(FILE_TEXTS.encoding)).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Quitar el archivo y pegar el texto' }));
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    await press('Elegir archivo');
+    await press('Vista previa');
+    await waitFor(() => expect(service.previewRoster).toHaveBeenCalledWith('cedula;…'));
+    // Choosing none leaves the preview of the chosen one.
+    mockPickCsv.mockResolvedValueOnce(null);
+    await press('Elegir otro archivo');
+    await press('Importar 1 fila válida');
+    await waitFor(() => expect(service.importRoster).toHaveBeenCalledWith('cedula;…', 'inscritos.csv'));
+    expect(screen.queryByText(/^Archivo elegido/)).toBeNull();
+  });
+
+  it('draws the first errors of a long file and says how many are left', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ ...preview.rows[1], line: i + 2 }));
+    const service = { ...makeService(), previewRoster: jest.fn(async () => ({ roster: { ...preview, totalRows: 60, errorCount: 60, rows } })) };
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Importar CSV' }));
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'x');
+    await fireEvent.press(screen.getByRole('button', { name: 'Vista previa' }));
+    expect(await screen.findByText(/^Y 10 más\./)).toBeTruthy();
+    expect(screen.getAllByText(/^Fila \d+ \(/)).toHaveLength(50);
   });
 
   it('an area admin only sees the requests', async () => {
