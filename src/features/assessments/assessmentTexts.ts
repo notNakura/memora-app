@@ -47,7 +47,7 @@ export function factsText({ questionCount, limits: { totalMs, questionMs }, minM
     ...(totalMs === null ? [] : [durationText(totalMs)]),
     ...(questionMs === null ? [] : [`${durationText(questionMs)} por pregunta`]),
     ...(totalMs === null && questionMs === null ? ['sin límite de tiempo'] : []),
-    `dominio mínimo ${minMastery} %`,
+    `dominio mínimo ${minMastery}\u00a0%`,
   ].join(' · ');
 }
 

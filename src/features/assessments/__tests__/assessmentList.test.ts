@@ -55,9 +55,9 @@ it('applies the exception and the time factor of the person, and not those of so
   expect(adjusted).toMatchObject({ phase: 'open', isAdjusted: true, closesAt: new Date('2026-12-21T22:00:00Z') });
   // 20 min × 1.5 + 5 min; per question, 60 s × 1.5 and its share of the 5 minutes.
   expect(adjusted.limits).toEqual({ totalMs: 35 * 60_000, questionMs: 190_000 });
-  expect(factsText(adjusted)).toBe('3 preguntas · 35 minutos · 3 min 10 s por pregunta · dominio mínimo 80 %');
+  expect(factsText(adjusted)).toBe('3 preguntas · 35 minutos · 3 min 10 s por pregunta · dominio mínimo 80\u00a0%');
   expect(plain).toMatchObject({ isAdjusted: false, closesAt: new Date('2026-12-23T22:00:00Z') });
-  expect(factsText(plain)).toBe('3 preguntas · sin límite de tiempo · dominio mínimo 80 %');
+  expect(factsText(plain)).toBe('3 preguntas · sin límite de tiempo · dominio mínimo 80\u00a0%');
 });
 
 it('only lists published assessments of the active sections of the institution', async () => {
