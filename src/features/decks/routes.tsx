@@ -20,12 +20,12 @@ export function DecksRoute({ role }: { role: DeckRole }) {
 
 function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number; role: DeckRole }) {
   const router = useRouter();
-  const { state, reload } = useDeckLists(userId, institutionId, role);
+  const { state, retry } = useDeckLists(userId, institutionId, role);
   return (
     <DecksScreen
       role={role}
       state={state}
-      onRetry={reload}
+      onRetry={retry}
       onJoinSection={role === 'student' ? () => router.push(JOIN_SECTION) : undefined}
     />
   );

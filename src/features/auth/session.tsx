@@ -33,6 +33,7 @@ import {
   type SignupChoice,
   type SignupChoiceStore,
 } from '../../services/signupChoiceStore';
+import { requestSync } from '../../services/sync/requestSync';
 import { tokenStore as defaultTokenStore, type TokenStore } from '../../services/tokenStore';
 import { hasActiveMembership } from './startRoute';
 
@@ -77,6 +78,11 @@ const quietly = <T,>(call: () => Promise<T>, fallback: T): Promise<T> =>
   Promise.resolve()
     .then(call)
     .catch(() => fallback);
+
+/** Downloads the decks and sections just joined (CU-04). Not awaited: the person is already in, whatever happens to it. */
+const syncIfInside = (outcome: JoinOutcome) => {
+  if (outcome !== 'pending') void requestSync();
+};
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -232,6 +238,7 @@ export function SessionProvider({
       joinSection: async (code) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinSection(token, code));
         await applyUser(user);
+        syncIfInside(result);
         return result;
       },
       previewInstitution: async (code, role) =>
@@ -239,12 +246,14 @@ export function SessionProvider({
       joinInstitution: async (code, role) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinInstitution(token, code, role));
         await applyUser(user);
+        syncIfInside(result);
         return result;
       },
       registerInstitution: async (input) => {
         const { institution, user } = await withAccess((token) => onboardingApi.registerInstitution(token, input));
         await chooseActiveInstitution(institution.id);
         await applyUser(user);
+        void requestSync();
         return institution;
       },
     }),

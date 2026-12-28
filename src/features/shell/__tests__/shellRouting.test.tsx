@@ -41,7 +41,9 @@ jest.mock('../../../services/sync/SyncRunner', () => ({ SyncRunner: () => null }
 // Mazos (17) reads its deck rows from mockDeckRows.
 let mockDeckRows: Record<string, unknown>[] = [];
 const mockGetAll = jest.fn(async (_sql: string, _params: unknown[]) => mockDeckRows);
-const mockEmptyDb = { getFirstAsync: async () => null, getAllAsync: mockGetAll };
+// The person's memberships are already on the phone, so Mazos does not wait for a sync.
+const mockGetFirst = async (sql: string) => (sql.includes('FROM membership') ? {} : null);
+const mockEmptyDb = { getFirstAsync: mockGetFirst, getAllAsync: mockGetAll };
 const mockSyncListeners = new Set<() => void>();
 const mockFinishSync = () => mockSyncListeners.forEach((listener) => listener());
 jest.mock('../../../services/sync', () => ({
@@ -49,6 +51,8 @@ jest.mock('../../../services/sync', () => ({
     mockSyncListeners.add(listener);
     return () => mockSyncListeners.delete(listener);
   },
+  isSyncing: () => false,
+  requestSync: async () => undefined,
 }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockEmptyDb }));
 
