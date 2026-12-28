@@ -134,8 +134,8 @@ describe('the questions', () => {
     await press('Terminar');
     expect(answers()).toEqual([{ q: 901, o: 5011, ms: 9000 }, { q: 902, o: null, ms: 4000 }, { q: 903, o: 5032, ms: 1000 }]);
 
-    expect(screen.getByLabelText('1 tarjeta: ya la sabes')).toBeTruthy();
-    expect(screen.getByLabelText('5 tarjetas: por aprender')).toBeTruthy();
+    expect(screen.getByLabelText('1 tarjeta ya la sabes')).toBeTruthy();
+    expect(screen.getByLabelText('5 tarjetas por aprender')).toBeTruthy();
     expect(inProgress()).toBeNull();
     expect(mockGuard.ask).toBeNull();
     expect(runSync).toHaveBeenCalledTimes(1);

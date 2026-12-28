@@ -32,6 +32,12 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 
 - **Registrar una institución:** 1 → 2 → 3 → 33. La institución exige una cuenta verificada (`created_by`).
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
+- **Practicar (CU-20):** Detalle del mazo (18) → Practicar ahora pregunta si todo el mazo o una unidad y abre las tarjetas como en
+  la Sesión de repaso (9), con el aviso de que no cambia los próximos repasos. Al terminar o salir vuelve al Detalle. No tiene
+  maqueta propia, solo la ve el estudiante y funciona sin conexión.
+- **Evaluación diagnóstica (8):** se ofrece al tocar Empezar en Hoy (6), antes de la Sesión de repaso (9), si ese repaso empieza un
+  mazo que la tiene, y en Detalle del mazo (18) mientras no se haya empezado. Al terminar o salir vuelve a donde se abrió. Salir
+  a la mitad pide confirmar, porque se presenta una sola vez.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
 - **Anular un intento:** Notas de la evaluación (32) → Intentos sin terminar muestra quién tiene uno, desde cuándo y si se le

@@ -1,18 +1,18 @@
 // Pantalla 8 · Evaluación diagnóstica (CU-09, RF-10). Visual reference: design/pantallas_png/08_Evaluacion_diagnostica.png.
 // Like in any assessment, it does not tell whether an answer was right.
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { IconButton3D } from '../../components/IconButton3D';
 import { ChevronLeftIcon } from '../../components/icons';
-import { Memo, type MemoPose } from '../../components/Memo';
+import { Memo } from '../../components/Memo';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
-import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { colors, fonts, spacing, typography } from '../../theme';
 import { spokenFront } from '../review/cardContent';
-import { plural } from '../review/reviewTexts';
+import { SessionEnd } from '../review/SummaryView';
 import type { DiagnosticView } from './diagnostic';
 import type { DiagnosticSession } from './useDiagnostic';
 
@@ -54,12 +54,14 @@ export function DiagnosticScreen({ session, onExit }: { session: DiagnosticSessi
           </>
         ) : null}
         {state.phase === 'gone' ? (
-          <Message
-            pose="resting"
+          <SessionEnd
+            finished={false}
             title="Estas preguntas ya no están disponibles"
             text="Puede que las hayas respondido en otro teléfono o que el mazo haya cambiado. Puedes estudiarlo igual."
-            onContinue={onExit}
-          />
+            stats={[]}
+          >
+            <Button3D label="Continuar" onPress={onExit} />
+          </SessionEnd>
         ) : null}
         {view?.question ? <Question view={view} question={view.question} onAnswer={(id) => void answer(id)} /> : null}
         {state.phase === 'done' ? <Result view={state.view} onContinue={onExit} /> : null}
@@ -110,51 +112,26 @@ function Question({ view, question, onAnswer }: QuestionProps) {
   );
 }
 
-function Result({ view: { deckName, known, toLearn }, onContinue }: { view: DiagnosticView; onContinue: () => void }) {
+function Result({ view: { known, toLearn }, onContinue }: { view: DiagnosticView; onContinue: () => void }) {
   const shownAt = useRef(Date.now());
   const learn = toLearn > 0 ? 'Las demás empiezan como nuevas, unas pocas cada día.' : '';
   return (
-    <Message
-      pose="celebrating"
+    <SessionEnd
+      finished
       title="¡Listo! Ya sabemos por dónde empezar"
       text={known > 0 ? `Las que ya sabes vuelven en unos días, para confirmarlas. ${learn}`.trim() : 'Las tarjetas empiezan como nuevas, unas pocas cada día.'}
-      onContinue={() => {
-        if (Date.now() - shownAt.current >= IGNORE_TAPS_MS) onContinue();
-      }}
+      stats={[
+        { value: known, label: known === 1 ? 'ya la sabes' : 'ya las sabes' },
+        { value: toLearn, label: 'por aprender' },
+      ]}
     >
-      <Text style={styles.text}>{deckName}</Text>
-      <View style={styles.stats}>
-        <Stat value={known} label={known === 1 ? 'ya la sabes' : 'ya las sabes'} />
-        <Stat value={toLearn} label="por aprender" />
-      </View>
-    </Message>
-  );
-}
-
-function Stat({ value, label }: { value: number; label: string }) {
-  return (
-    <View accessible accessibilityLabel={`${plural(value, 'tarjeta', 'tarjetas')}: ${label}`} style={styles.stat}>
-      <Text style={styles.value}>{value}</Text>
-      <Text style={styles.label}>{label}</Text>
-    </View>
-  );
-}
-
-type MessageProps = { pose: MemoPose; title: string; text: string; onContinue: () => void; children?: ReactNode };
-
-function Message({ pose, title, text, onContinue, children }: MessageProps) {
-  return (
-    <>
-      <View style={styles.message}>
-        <Memo pose={pose} size={130} />
-        <Text accessibilityRole="header" style={[styles.title, styles.centered]}>
-          {title}
-        </Text>
-        {children}
-        <Text style={[styles.text, styles.centered]}>{text}</Text>
-      </View>
-      <Button3D label="Continuar" onPress={onContinue} />
-    </>
+      <Button3D
+        label="Continuar"
+        onPress={() => {
+          if (Date.now() - shownAt.current >= IGNORE_TAPS_MS) onContinue();
+        }}
+      />
+    </SessionEnd>
   );
 }
 
@@ -167,16 +144,10 @@ const styles = StyleSheet.create({
   texts: { gap: 8 },
   title: { ...typography.title, lineHeight: 35 },
   text: { ...typography.body, lineHeight: 24, color: colors.textSecondaryOnDark },
-  centered: { textAlign: 'center' },
   memo: { alignSelf: 'flex-end', marginRight: 12, marginTop: -18, marginBottom: -14, zIndex: 1 },
   card: { gap: 6 },
   deck: { fontFamily: fonts.bodySemi, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnLight },
   prompt: { fontFamily: fonts.displaySemi, fontSize: 22, lineHeight: 28, color: colors.textOnLight },
   options: { gap: 8, marginTop: 8 },
   next: { marginTop: 'auto' },
-  message: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 14 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignSelf: 'stretch' },
-  stat: { flexGrow: 1, minWidth: 120, padding: 14, gap: 2, alignItems: 'center', borderRadius: radius.field, backgroundColor: colors.surface },
-  value: { fontFamily: fonts.displaySemi, fontSize: 30, color: colors.textOnDark },
-  label: { fontFamily: fonts.body, fontSize: 14, textAlign: 'center', color: colors.textSecondaryOnDark },
 });

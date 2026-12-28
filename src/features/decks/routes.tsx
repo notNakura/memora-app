@@ -13,6 +13,7 @@ import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
 import type { DeckScope } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
+import type { PracticeUnit } from './PracticeButton';
 import { readHiddenDeckIds, type DeckRole } from './deckList';
 import { savedDeck, savedDeckHref } from './savedDeck';
 import type { LoadCatalog } from './useCatalog';
@@ -24,6 +25,7 @@ import { useDeckScope } from './useDeckScope';
 const JOIN_SECTION = '/join-section' as Href;
 const NEW_DECK = '/deck/new' as Href;
 const deckHref = (deckId: number) => `/deck/${deckId}` as Href;
+const practiceHref = (deckId: number, unit: PracticeUnit) => `/practice/${deckId}${unit === 'all' ? '' : `?unit=${unit}`}` as Href;
 
 /** Opens a screen over this one. A double tap opens it once: nothing else opens until this screen is in front again. */
 export function useOpenOnce() {
@@ -116,8 +118,13 @@ function Deck(scope: DeckScope) {
       onBack={() => (router.canGoBack() ? router.back() : router.replace(`/${role}/decks` as Href))}
       onOpenDeck={(id) => open(deckHref(id))}
       onEdit={() => open(`/deck/${scope.deckId}/edit` as Href)}
+      onPractice={role === 'student' ? (unit) => open(practiceHref(scope.deckId, unit)) : undefined}
       onDeleted={() => router.dismissTo(savedDeckHref(role, 'deleted'))}
-      diagnostic={role === 'student' ? <DeckDiagnostic userId={scope.userId} deckId={scope.deckId} onStart={() => open(`/diagnostic/${scope.deckId}` as Href)} /> : null}
+      diagnostic={
+        role === 'student' ? (
+          <DeckDiagnostic userId={scope.userId} deckId={scope.deckId} onStart={() => open(`/diagnostic/${scope.deckId}` as Href)} />
+        ) : null
+      }
       report={(card, { name }) => <ReportCard card={{ ...card, topic: name, institutionId }} />}
       assignments={
         role === 'teacher' && view.status === 'ready' ? (

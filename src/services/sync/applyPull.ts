@@ -233,7 +233,10 @@ export async function applyPull(
       ),
     );
     // The server no longer sends the diagnostic it refused, which tells which deck does not offer another one.
-    const presented = await db.getAllAsync<{ id: number }>("SELECT assessment_id AS id FROM assessment a WHERE type = 'diagnostic' AND EXISTS (SELECT 1 FROM attempt t WHERE t.assessment_id = a.assessment_id)", []);
+    const presented = await db.getAllAsync<{ id: number }>(
+      `SELECT assessment_id AS id FROM assessment a
+        WHERE type = 'diagnostic' AND EXISTS (SELECT 1 FROM attempt t WHERE t.assessment_id = a.assessment_id)`, [],
+    );
     for (const { id } of presented) stillPending.add(`assessment|${id}`);
     let received = 0;
     for (const [table, rows] of Object.entries(tables)) {

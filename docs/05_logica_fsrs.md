@@ -77,6 +77,14 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
 `review_log.source = 'practice'`: se registra la respuesta pero **no** se actualiza `card_state`
 (`new_stability` y `new_difficulty` quedan nulos; el CHECK de la base de datos lo exige).
 
+- **Qué tarjetas:** todas las activas del mazo o de la unidad elegida, les toque o no, mezcladas y una vez cada una. El mazo tiene
+  que ser uno de los que la persona estudia (los de la cola del día): solo esos están en el teléfono.
+- **Unidades bloqueadas:** se pueden practicar. El bloqueo solo decide qué tarjetas nuevas entran en la cola del día, y practicar
+  no lo cambia: la unidad sigue bloqueada hasta dominar la anterior.
+- **Calificación:** se marca igual que en un repaso, sin intervalos ni corrección por tiempo. Otra vez no repite la tarjeta.
+- **No cuenta** para la cola del día, el límite de nuevas, el tiempo promedio, la racha, el progreso, las insignias, el reto, el
+  plan de refuerzo ni los recordatorios.
+
 ## Racha
 
 - Sube una vez por día al guardar el primer repaso, en la misma transacción (`streak.last_activity_date` es el día local
@@ -114,6 +122,29 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
 - **Pantalla Unidad dominada (16):** sale durante el repaso que deja dominadas todas las tarjetas de una unidad, una sola vez
   por unidad y teléfono, aunque después se olvide una tarjeta y se vuelva a dominar. No depende de la insignia, que es una
   por persona.
+
+## Evaluación diagnóstica
+
+Al empezar un mazo, la persona responde unas preguntas para no repasar desde cero lo que ya sabe (CU-09).
+
+- **Qué se pregunta:** una muestra de 5 a 10 tarjetas con opciones, repartidas entre las unidades. La prepara el servidor con el
+  mazo, sin que el autor haga nada (`assessment.type = 'diagnostic'`). Un mazo con menos de 5 tarjetas así no tiene diagnóstica y
+  empieza directamente.
+- **Cuándo se ofrece:** si el mazo tiene diagnóstica, la persona no la ha presentado y todas sus tarjetas siguen como Nuevas.
+  Aparece al empezar el repaso que traería sus primeras tarjetas y en Detalle del mazo.
+  - Si el repaso empieza varios mazos, se ofrecen juntos en una lista y cada quien responde los que quiera.
+  - «Empezar el repaso» la salta con un toque. Ese teléfono no la vuelve a ofrecer antes del repaso; sigue en Detalle del mazo
+    hasta que se repase la primera tarjeta.
+- **Cómo se responde:** sin límite de tiempo y sin decir si una respuesta es correcta. «No lo sé todavía» se guarda sin opción
+  (`selected_option_id` nulo) y, como un fallo, solo deja la tarjeta como Nueva.
+- **Al terminar:** cada acierto cuenta como el primer Bien de la tarjeta, a la hora en que terminó el intento: estabilidad y
+  dificultad iniciales de FSRS, estado `review` y próximo repaso según la meta de retención (la del modo examen, si aplica). El tiempo de
+  respuesta queda como su promedio; sin un tiempo medido se toman 30 segundos. Las demás tarjetas siguen como Nuevas.
+- **Si se sale antes,** el intento termina ahí: lo respondido cuenta y el resto queda como Nuevas.
+- **Una sola vez por mazo,** aunque el autor corrija tarjetas y la muestra cambie. Si corrigió una después de preguntada, el
+  acierto vale para la tarjeta que se sigue repasando (`review_card_id`).
+- **No cuenta** para la racha, el límite de nuevas, la nota ni el historial de repasos (`review_log`), y no aparece en Evaluar ni en
+  Resultados.
 
 ## Reto de dominio
 

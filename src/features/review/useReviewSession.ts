@@ -35,8 +35,14 @@ export type ReviewState =
  */
 const IGNORE_TAPS_MS = 500;
 
-/** Cards to review instead of the queue of the day; asked again when they run out. Keep the same object between renders. */
-export type OtherCards = { source: ReviewSource; load: (now: Date) => Promise<number[]> };
+/** Cards to review instead of the queue of the day. Keep the same object between renders. */
+export type OtherCards = {
+  source: ReviewSource;
+  /** Asked again when they run out. `done`: cards already finished; 0 when the session starts, or starts over. */
+  load: (now: Date, done: number) => Promise<number[]>;
+  /** After saving each answer. */
+  onSaved?: (rating: Rating) => void;
+};
 
 /**
  * The unit that this card has just finished mastering, only the first time. It is written down before showing it, so
@@ -96,7 +102,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
       const now = new Date();
       const cardId = nextCard(queue.current, now);
       if (cardId === null) {
-        const ids = other ? await other.load(now) : (await getDailyQueue(db, { studentId, now })).cards.map((c) => c.cardId);
+        const ids = other ? await other.load(now, queue.current.done) : (await getDailyQueue(db, { studentId, now })).cards.map((c) => c.cardId);
         const pending = ids.filter((id) => !skipped.current.has(id));
         if (pending.length) {
           queue.current = { ...queue.current, pending };
@@ -169,6 +175,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
           const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs, source: other?.source });
           queue.current = afterAnswer(queue.current, cardId, saved.intervalDays === 0 ? saved.memory.dueAt : null);
           justMastered = saved.justMastered;
+          other?.onSaved?.(rating);
         } catch (err) {
           if (!(await skipIfGone(cardId, err))) return show({ ...current, saveFailed: true });
           return advance();
@@ -200,6 +207,15 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     if (latest.current.phase === 'mastered' && !tappedTooSoon()) await run(advance);
   }, [run, advance, tappedTooSoon]);
 
+  /** From the end, the same cards again, counted from the first one. */
+  const startOver = useCallback(async () => {
+    if (tappedTooSoon()) return;
+    await run(async () => {
+      queue.current = EMPTY_QUEUE;
+      await advance();
+    });
+  }, [run, advance, tappedTooSoon]);
+
   useEffect(() => {
     retry();
     // Back from the background or after a sync, the card may have other data and "now" may be another day.
@@ -222,7 +238,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn };
+  return { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn, startOver };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;
