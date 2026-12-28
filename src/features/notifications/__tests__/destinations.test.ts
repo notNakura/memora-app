@@ -45,42 +45,120 @@ it('opens an assessment, its results and a deck in the institution they belong t
   expect(await to('mazo/2')).toEqual({ refused: REFUSED.deck });
 });
 
-it('finds the section of a request by its id or by what the notice says', async () => {
-  role(1, 'teacher');
-  role(2, 'teacher');
-  node.raw.exec('UPDATE section SET teacher_id = 3');
-  const body = 'Ana Pérez pidió unirse a Inglés 1 · B.';
-  const requests = { href: '/section/8/requests', view: { institutionId: 2, role: 'teacher' }, isTab: false };
-  expect(await to('solicitudes', body)).toEqual(requests);
-  expect(await to('solicitudes?seccion=8')).toEqual(requests);
-  node.raw.exec("INSERT INTO section (section_id, subject_id, term_id, teacher_id, name, join_code) VALUES (9, 2, 3, 3, 'B', 'ABC236')");
-  expect(await to('solicitudes', body)).toEqual({ href: '/teacher', view: { institutionId: 2, role: 'teacher' }, isTab: true });
-  node.raw.exec('UPDATE section SET teacher_id = 2');
-  expect(await to('solicitudes', body)).toEqual({ refused: REFUSED.requests });
+const at = (institutionId: number, asRole: string, href: string, isTab = true) => ({ href, view: { institutionId, role: asRole }, isTab });
+/** Section 9, in institution 1 or 2, taught and attended by the person. */
+const addSection = (institution: 1 | 2, subjectName: string, name: string) =>
+  node.raw.exec(`PRAGMA foreign_keys = OFF;
+    INSERT INTO subject (subject_id, area_id, code, name) VALUES (9, ${institution === 1 ? 1 : 3}, 'X9', '${subjectName}');
+    INSERT INTO section (section_id, subject_id, term_id, teacher_id, name, join_code) VALUES (9, 9, 9, 3, '${name}', 'ABC239');
+    INSERT INTO enrollment (section_id, student_id, status) VALUES (9, 3, 'active')`);
+
+describe('links with the id', () => {
+  it('opens that section or institution, whatever the notice says', async () => {
+    for (const institution of [1, 2]) for (const name of ['teacher', 'institution_admin']) role(institution, name);
+    node.raw.exec('UPDATE section SET teacher_id = 3');
+    expect(await to('solicitudes/seccion/8', 'Ana pidió unirse a Otro nombre · Z.')).toEqual(at(2, 'teacher', '/section/8/requests', false));
+    expect(await to('usuarios/institucion/2', 'Ana pidió unirse a UNERG como estudiante.')).toEqual(at(2, 'institution_admin', '/admin/users'));
+    expect(await to('moderacion/institucion/2')).toEqual(at(2, 'institution_admin', '/admin/moderation'));
+    expect(await to('inicio/institucion/2', 'Ya estás en Otro nombre · Z.')).toEqual(at(2, 'student', '/student'));
+  });
+
+  it('explains when the person no longer has the role it needs there', async () => {
+    role(1, 'teacher');
+    role(1, 'institution_admin');
+    node.raw.exec("UPDATE section SET teacher_id = 3 WHERE section_id = 7; UPDATE membership SET status = 'removed' WHERE institution_id = 2");
+    expect(await to('solicitudes/seccion/8')).toEqual({ refused: REFUSED.requests });
+    expect(await to('usuarios/institucion/2')).toEqual({ refused: REFUSED.admin });
+    expect(await to('moderacion/institucion/2')).toEqual({ refused: REFUSED.admin });
+    expect(await to('inicio/institucion/2')).toEqual({ refused: REFUSED.student });
+  });
+
+  it.each(['solicitudes/seccion/x', 'solicitudes/institucion/8', 'usuarios/institucion', 'moderacion/institucion/1/2', 'inicio/1'])(
+    'does not guess when the link is malformed: %s',
+    async (link) => {
+      role(1, 'institution_admin');
+      expect(await to(link, 'Ya estás en SI III · A.')).toEqual({ refused: REFUSED.unknown });
+    },
+  );
 });
 
-it('opens the administration of the right institution, or says why not', async () => {
-  const users = (institutionId: number) => ({ href: '/admin/users', view: { institutionId, role: 'institution_admin' }, isTab: true });
-  expect(await to('usuarios')).toEqual({ refused: REFUSED.admin });
-  role(2, 'institution_admin');
-  expect(await to('usuarios')).toEqual(users(2));
-  expect(await to('moderacion?institucion=1')).toEqual({ refused: REFUSED.admin });
-  role(1, 'institution_admin');
-  expect(await to('usuarios', 'Ana pidió unirse a UNERG como docente.')).toEqual(users(1));
-  expect(await to('usuarios?institucion=2')).toEqual(users(2));
-  expect(await to('moderacion')).toEqual({ refused: REFUSED.whichInstitution('Moderación') });
+describe('older links, without the id', () => {
+  const asks = (place: string) => `Ana Pérez pidió unirse a ${place}.`;
+
+  it('opens the only section or institution with the whole name of the notice', async () => {
+    role(2, 'teacher');
+    role(2, 'institution_admin');
+    role(1, 'institution_admin');
+    node.raw.exec('UPDATE section SET teacher_id = 3');
+    expect(await to('solicitudes', asks('Inglés 1 · B'))).toEqual(at(2, 'teacher', '/section/8/requests', false));
+    expect(await to('usuarios', asks('Academia Llanos como profesor'))).toEqual(at(2, 'institution_admin', '/admin/users'));
+    expect(await to('usuarios', asks('UNERG como estudiante'))).toEqual(at(1, 'institution_admin', '/admin/users'));
+    expect(await to('inicio', 'Ya estás en Inglés 1 · B.')).toEqual(at(2, 'student', '/student'));
+  });
+
+  it('explains when sections of two institutions have the same name', async () => {
+    role(1, 'teacher');
+    role(2, 'teacher');
+    addSection(1, 'Inglés 1', 'B');
+    node.raw.exec('UPDATE section SET teacher_id = 3');
+    const current: View = { institutionId: 2, role: 'teacher' };
+    expect(await to('solicitudes', asks('Inglés 1 · B'), current)).toEqual({ refused: REFUSED.whichSection });
+    expect(await to('inicio', 'Ya estás en Inglés 1 · B.', { ...current, role: 'student' })).toEqual({ refused: REFUSED.whichInstitution('Hoy') });
+    // The phone still has the other one, although the person does not teach it any more: the notice may be about it.
+    node.raw.exec('UPDATE section SET teacher_id = 2 WHERE section_id = 8');
+    expect(await to('solicitudes', asks('Inglés 1 · B'), current)).toEqual({ refused: REFUSED.whichSection });
+  });
+
+  it('does not take a section whose name is only the end of the one in the notice', async () => {
+    role(1, 'teacher');
+    role(2, 'teacher');
+    addSection(1, 'Datos', 'A');
+    node.raw.exec("UPDATE subject SET name = 'Bases de Datos' WHERE subject_id = 2; UPDATE section SET name = 'A', teacher_id = 3 WHERE section_id = 8");
+    expect(await to('solicitudes', asks('Bases de Datos · A'))).toEqual(at(2, 'teacher', '/section/8/requests', false));
+    expect(await to('inicio', 'Ya estás en Bases de Datos · A.')).toEqual(at(2, 'student', '/student'));
+    node.raw.exec('UPDATE section SET teacher_id = 2 WHERE section_id = 8');
+    expect(await to('solicitudes', asks('Bases de Datos · A'))).toEqual({ refused: REFUSED.requests });
+    // Neither with a section the phone does not have any more.
+    node.raw.exec('DELETE FROM enrollment WHERE section_id = 8; DELETE FROM section WHERE section_id = 8');
+    expect(await to('solicitudes', asks('Bases de Datos · A'))).toEqual({ refused: REFUSED.requests });
+    expect(await to('inicio', 'Ya estás en Bases de Datos · A.')).toEqual({ refused: REFUSED.section });
+  });
+
+  it('explains when the person administrates one institution and the notice is about another', async () => {
+    expect(await to('usuarios', asks('UNERG como profesor'))).toEqual({ refused: REFUSED.admin });
+    role(1, 'institution_admin');
+    expect(await to('usuarios', asks('Academia Llanos como estudiante'))).toEqual({ refused: REFUSED.admin });
+    node.raw.exec('DELETE FROM membership WHERE institution_id = 2; DELETE FROM institution WHERE institution_id = 2');
+    expect(await to('usuarios', asks('Academia Llanos como estudiante'))).toEqual({ refused: REFUSED.admin });
+  });
+
+  it('explains when two institutions have the same name', async () => {
+    role(1, 'institution_admin');
+    role(2, 'institution_admin');
+    node.raw.exec("UPDATE institution SET name = 'UNERG'");
+    expect(await to('usuarios', asks('UNERG como estudiante'))).toEqual({ refused: REFUSED.whichInstitution('Usuarios') });
+  });
+
+  it('explains when the notice does not name the institution, even if the person administrates only one', async () => {
+    role(1, 'institution_admin');
+    expect(await to('usuarios', asks('Inglés 1 · B'))).toEqual({ refused: REFUSED.whichInstitution('Usuarios') });
+    expect(await to('moderacion', 'Reportaron la tarjeta «a» del mazo «Verbos»: contenido inapropiado.')).toEqual({
+      refused: REFUSED.whichInstitution('Moderación'),
+    });
+  });
+
+  it('explains «Ya estás en…» of a section the person left', async () => {
+    node.raw.exec("UPDATE enrollment SET status = 'left', ended_at = '2026-12-05' WHERE section_id = 8");
+    expect(await to('inicio', 'Ya estás en Inglés 1 · B.')).toEqual({ refused: REFUSED.section });
+  });
 });
 
-it('opens Inicio where the request was approved, and explains what cannot be opened', async () => {
-  const home = (institutionId: number) => ({ href: '/student', view: { institutionId, role: 'student' }, isTab: true });
-  expect(await to('inicio', 'Ya estás en Inglés 1 · B.')).toEqual(home(2));
-  expect(await to('inicio', 'Ya estás en Otra · C.', null)).toEqual(home(1));
-  expect(await to('repaso')).toEqual(home(1));
-  expect(await to('evaluar')).toEqual({ ...home(1), href: '/student/assess' });
+it('opens the tabs of the active institution, and explains what cannot be opened', async () => {
+  expect(await to('repaso', '', { institutionId: 2, role: 'student' })).toEqual(at(2, 'student', '/student'));
+  expect(await to('evaluar')).toEqual(at(1, 'student', '/student/assess'));
+  expect(await to('evaluar', '', null)).toEqual({ refused: REFUSED.student });
   expect(await to('instituciones')).toEqual({ href: '/institutions', view: null, isTab: false });
   expect(await to(null)).toBeNull();
   expect(await to('reportes?tarjeta=10')).toEqual({ refused: REFUSED.reports });
   expect(await to('algo-nuevo?x=1')).toEqual({ refused: REFUSED.unknown });
-  node.raw.exec("UPDATE membership SET status = 'removed'");
-  expect(await to('inicio')).toEqual({ refused: REFUSED.student });
 });
