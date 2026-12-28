@@ -35,6 +35,17 @@ const PUBLISH_WAIT_MS = 60_000;
 export const SPENT_ID =
   'Este mazo ya se había publicado y después se eliminó. Si lo quieres de nuevo, publícalo otra vez.';
 
+/** A deck holds up to 500 cards: Míos says the first problems, the form marks all of them. */
+const MAX_PROBLEMS = 2;
+/** What the server said of each field ("Tarjeta 3: falta el reverso."), instead of its general message. */
+function reasonOf(reason: string, fields: Record<string, string>) {
+  const problems = [...new Set(Object.values(fields))];
+  if (problems.length === 0) return reason;
+  const others = problems.length - MAX_PROBLEMS;
+  const more = others > 0 ? [others === 1 ? 'Hay 1 dato más por corregir.' : `Hay ${others} datos más por corregir.`] : [];
+  return [...problems.slice(0, MAX_PROBLEMS), ...more].join(' ');
+}
+
 const findRow = (db: SyncDatabase, userId: number, draftId: string) =>
   db.getFirstAsync<Row>(`SELECT change_id, payload_json, rejected_reason FROM pending_change WHERE ${IS_DRAFT} AND record_id = ?`, [
     userId,
@@ -58,12 +69,28 @@ export function releaseDraft(draftId: string): boolean {
   return skipped.delete(draftId);
 }
 
-/** Saves the whole draft over the previous version; without `publish` it only stays on the phone. */
+/** Queues it instead of the row `before`, in one transaction; call it inside runExclusive. */
+async function replaceRow(db: SyncDatabase, before: Pick<Row, 'change_id'> | null, recordId: string, payload: Record<string, unknown>) {
+  await db.execAsync('BEGIN;');
+  try {
+    if (before) await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [before.change_id]);
+    await recordChange(db, 'deck', recordId, 'insert', payload);
+    await db.execAsync('COMMIT;');
+  } catch (err) {
+    await db.execAsync('ROLLBACK;');
+    throw err;
+  }
+}
+
+/**
+ * Saves the whole draft over the previous version; without `publish` it only stays on the phone. `rejected` puts back a
+ * draft the server had not accepted.
+ */
 export const saveDraft = (
   db: SyncDatabase,
   { userId, institutionId }: DraftOwner,
   draftId: string,
-  { deck, publish, newId }: { deck: DraftDeck; publish: boolean; newId: () => string },
+  { deck, publish, rejected = null, newId }: Pick<Draft, 'deck' | 'publish'> & Partial<Pick<Draft, 'rejected'>> & { newId: () => string },
 ) =>
   runExclusive(db, async () => {
     const before = await findRow(db, userId, draftId);
@@ -74,15 +101,13 @@ export const saveDraft = (
       deck,
       publish,
       sent: false,
+      ...(rejected && { fields: rejected.fields }),
     };
-    await db.execAsync('BEGIN;');
-    try {
-      if (before) await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [before.change_id]);
-      await recordChange(db, 'deck', draftId, 'insert', payload);
-      await db.execAsync('COMMIT;');
-    } catch (err) {
-      await db.execAsync('ROLLBACK;');
-      throw err;
+    await replaceRow(db, before, draftId, payload);
+    if (rejected) {
+      await db.runAsync(`UPDATE pending_change SET rejected_reason = ? WHERE ${IS_DRAFT} AND record_id = ?`, [rejected.reason, userId, draftId]);
+    } else if (publish && holds.get(draftId) === 'writing') {
+      skipped.add(draftId); // Closing its screen publishes it.
     }
   });
 
@@ -111,17 +136,48 @@ export type DraftSummary = {
 };
 
 /** Drafts of the person in one institution, the latest first. */
-export function listDrafts(db: SyncDatabase, { userId, institutionId }: DraftOwner): Promise<DraftSummary[]> {
-  return db.getAllAsync<DraftSummary>(
+export async function listDrafts(db: SyncDatabase, { userId, institutionId }: DraftOwner): Promise<DraftSummary[]> {
+  const rows = await db.getAllAsync<DraftSummary & { fields: string | null }>(
     `SELECT p.record_id AS draftId, json_extract(p.payload_json, '$.deck.name') AS name, s.name AS subjectName,
             json_array_length(p.payload_json, '$.deck.cards') AS cardCount, p.rejected_reason AS reason,
+            json_extract(p.payload_json, '$.fields') AS fields,
             CASE WHEN p.rejected_reason IS NOT NULL THEN 'rejected' WHEN json_extract(p.payload_json, '$.sent') THEN 'sent'
                  WHEN json_extract(p.payload_json, '$.publish') THEN 'queued' ELSE 'draft' END AS status
        FROM pending_change p LEFT JOIN subject s ON s.subject_id = json_extract(p.payload_json, '$.deck.subjectId')
       WHERE ${IS_DRAFT} AND json_extract(p.payload_json, '$.institution_id') = ? ORDER BY p.change_id DESC`,
     [userId, institutionId],
   );
+  return rows.map(({ fields, ...draft }) => ({ ...draft, reason: draft.reason && reasonOf(draft.reason, JSON.parse(fields ?? '{}')) }));
 }
+
+/** Drafts the person asked to publish and the server has not confirmed; the rejected ones wait for the person. */
+export async function countDraftsToPublish(db: SyncDatabase, userId: number): Promise<number> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM pending_change WHERE ${IS_DRAFT} AND rejected_reason IS NULL AND json_extract(payload_json, '$.publish')`,
+    [userId],
+  );
+  return row?.n ?? 0;
+}
+
+// Changes to a published deck that were not saved, in case the phone closes the app. The sync never sends them: Editar
+// mazo shows them again. They have no `deck`, so they are not a draft.
+const IS_EDIT = `table_name = 'deck' AND record_id = ? AND user_id = ? AND institution_id = ?`;
+const editKey = ({ userId, institutionId }: DraftOwner, deckId: number) => [`edit:${deckId}`, userId, institutionId];
+
+export const saveEdit = (db: SyncDatabase, owner: DraftOwner, deckId: number, edit: object) =>
+  runExclusive(db, async () => {
+    const before = await db.getFirstAsync<Pick<Row, 'change_id'>>(`SELECT change_id FROM pending_change WHERE ${IS_EDIT}`, editKey(owner, deckId));
+    await replaceRow(db, before, `edit:${deckId}`, { author_id: owner.userId, institution_id: owner.institutionId, edit });
+  });
+
+export const readEdit = <T>(db: SyncDatabase, owner: DraftOwner, deckId: number): Promise<T | null> =>
+  runExclusive(db, async () => {
+    const row = await db.getFirstAsync<Pick<Row, 'payload_json'>>(`SELECT payload_json FROM pending_change WHERE ${IS_EDIT}`, editKey(owner, deckId));
+    return row && (JSON.parse(row.payload_json) as { edit: T }).edit;
+  });
+
+export const deleteEdit = (db: SyncDatabase, owner: DraftOwner, deckId: number) =>
+  runExclusive(db, () => db.runAsync(`DELETE FROM pending_change WHERE ${IS_EDIT}`, editKey(owner, deckId)));
 
 /**
  * Publishes the drafts of the signed-in person that are waiting. Returns the queued rows the server confirmed: they are
@@ -171,7 +227,10 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
       );
       if (status === 401) throw err;
       outcome.result = 'partial';
-      if (later) continue;
+      if (later) {
+        outcome.retry = true;
+        continue;
+      }
       outcome.rejected += 1;
       if (holds.get(draftId) !== 'publishing') {
         notices.add(`No se publicó el mazo «${payload.deck.name}». Ábrelo en Mazos, en Míos, para ver el motivo y corregirlo.`);

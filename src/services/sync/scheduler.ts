@@ -1,5 +1,5 @@
-// When to sync, without a NetInfo dependency. On start, every time the
-// app returns to the foreground, on demand, and after an offline run with growing delays until one succeeds.
+// When to sync, without a NetInfo dependency. On start, every time the app returns to the foreground, on demand, and after a
+// run without connection or in which the server failed, with growing delays until one succeeds.
 import { AppState } from 'react-native';
 import type { SyncOutcome } from './syncNow';
 
@@ -33,7 +33,7 @@ export function startAutoSync({
     const outcome = await run(afterChange);
     if (stopped) return outcome;
     clearTimer(); // Another attempt may have scheduled its retry meanwhile.
-    if (outcome.offline) {
+    if (outcome.offline || outcome.retry) {
       const delay = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)];
       retries += 1;
       timer = setTimeout(() => void syncNow(), delay);

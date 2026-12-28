@@ -47,7 +47,13 @@
 - **Sin conexión** el borrador espera. Si la respuesta del servidor se pierde, se vuelve a enviar con el mismo `clientId`,
   que no crea otro mazo, y no se puede corregir hasta saber si llegó.
 - **Si el servidor lo rechaza** se conserva con el motivo y no se reintenta hasta que la persona lo corrija y lo publique.
+- **Si el servidor falla** (429 o 5xx) el borrador sigue esperando y la sincronización se repite sola, con esperas cada vez
+  más largas, igual que sin conexión.
 - Un borrador abierto en el formulario no se publica hasta que se cierre o se pida publicar.
+- **La aplicación pasa a segundo plano con el formulario abierto:** lo escrito, también la tarjeta a medias, se guarda en el
+  teléfono, porque puede cerrarla. Un mazo nuevo queda como borrador en Míos. Los cambios a un mazo publicado quedan en una
+  fila de `pending_change` (tabla `deck`, registro `edit:<mazo>`) que nunca se envía: Editar mazo los recupera sobre lo que
+  tenga el servidor. «Salir sin guardar» borra esa copia y deja el borrador como estaba.
 - Editar y eliminar un mazo ya publicado necesitan conexión.
 
 ## Identificadores

@@ -99,6 +99,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
                 options={subjects.map((s) => ({ value: String(s.subjectId), label: s.name }))}
                 onChange={(value) => deck.setSubject(Number(value))}
                 error={errors.subjectId}
+                disabled={busy}
               />
             ) : (
               <Text style={typography.secondary}>{`${subject?.name}. Quienes estudian este mazo conservan su progreso.`}</Text>
@@ -147,6 +148,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
           number={(editing.card ? form.cards.indexOf(editing.card) : form.cards.length) + 1}
           units={subject?.units ?? []}
           error={editing.card ? cardErrors[editing.card.key] : undefined}
+          writing={deck.writing}
           onSave={deck.saveCard}
           onRemove={deck.removeCard}
           onClose={() => setEditing(null)}

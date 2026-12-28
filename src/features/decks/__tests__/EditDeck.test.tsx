@@ -3,6 +3,7 @@
  */
 // Editar mazo (19) with the real local schema; only the server and the router are fake.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
@@ -23,16 +24,22 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ deckId: '6' }),
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: (prevent: boolean) => {
+  usePreventRemove: (prevent: boolean, ask: typeof mockLeave) => {
     mockUnsaved = prevent;
+    mockLeave = ask;
   },
 }));
-jest.mock('../../../services/sync', () => ({ requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id', ReadOnlyInstitutionError: class {} }));
+jest.mock('../../../services/sync', () => ({
+  ...jest.requireActual('../../../services/sync/deckDrafts'),
+  requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id', ReadOnlyInstitutionError: class {},
+}));
 jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
 import { decksApi } from '../../../services/api/decks';
+import { readEdit } from '../../../services/sync/deckDrafts';
 import { EDIT_TEXTS, EditDeckRoute } from '../formRoutes';
+import { RECOVERED } from '../useDeckForm';
 
 const settle = (work: () => unknown = () => undefined) =>
   act(async () => {
@@ -44,7 +51,11 @@ const write = (label: string, text: string) => settle(() => fireEvent.changeText
 const sql = (text: string) => mockFixture.raw.exec(`PRAGMA foreign_keys = OFF; ${text}; PRAGMA foreign_keys = ON;`);
 
 let update: jest.SpyInstance;
+let mockLeave: (event: object) => void;
+let background: () => Promise<void>;
 beforeEach(async () => {
+  const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
+  background = () => settle(() => listen.mock.calls.at(-1)![1]('background'));
   mockFixture = await openNodeDb();
   seedTwoInstitutions(mockFixture.raw);
   sql(`INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (6, 3, 1, 'Mis apuntes');
@@ -55,12 +66,13 @@ beforeEach(async () => {
   update = jest.spyOn(decksApi, 'update').mockResolvedValue({ deck: { deckId: 6 } });
 });
 const show = async () => {
-  await render(
+  const view = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <EditDeckRoute />
     </SafeAreaProvider>,
   );
   await settle();
+  return view;
 };
 const addCard = async (front: string, back: string) => {
   await press('Escribir tarjetas');
@@ -133,4 +145,81 @@ it('a deck of another person cannot be edited', async () => {
   sql('UPDATE deck SET author_id = 2');
   await show();
   expect(screen.getByText(EDIT_TEXTS.gone)).toBeTruthy();
+});
+
+describe('a card removed from another phone', () => {
+  const remove = (id: number) => sql(`UPDATE card SET is_active = 0 WHERE card_id = ${id}`);
+  /** As memora-api src/decks/decks.service.ts. */
+  const server = async (_token: string, _institution: number, _deck: number, patch: Parameters<typeof decksApi.update>[3]) => {
+    const active = new Set((mockFixture.raw.prepare('SELECT card_id AS id FROM card WHERE is_active').all() as { id: number }[]).map((c) => c.id));
+    const at = (patch.cards ?? []).findIndex((c) => c.cardId !== undefined && !active.has(c.cardId));
+    if (at >= 0) throw new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { [`cards.${at}.cardId`]: `Tarjeta ${at + 1}: ya no está en el mazo.` });
+    if (patch.deletedCardIds?.some((id) => !active.has(id))) throw new ApiError(400, 'VALIDATION', 'x', { deletedCardIds: 'Alguna ya no está.' });
+    return { deck: { deckId: 6 } };
+  };
+
+  it('and corrected here is pointed out; without it, the rest is saved', async () => {
+    await show();
+    await press(/^Tarjeta 2\./);
+    await write('Respuesta', 'II');
+    await press('Guardar tarjeta');
+    await write('Nombre del mazo', 'Repaso');
+    remove(62);
+    update.mockImplementation(server);
+    await press('Guardar cambios');
+    expect(screen.getByLabelText(EDIT_TEXTS.cardsGone)).toBeTruthy();
+    await press('Corregir la tarjeta 2');
+    await press('Quitar tarjeta');
+    await press('Quitar tarjeta');
+    await press('Guardar cambios');
+    expect(update.mock.calls.at(-1)[3]).toEqual({ name: 'Repaso' });
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('and removed here too does not get in the way', async () => {
+    await show();
+    await press(/^Tarjeta 2\./);
+    await press('Quitar tarjeta');
+    await press('Quitar tarjeta');
+    await write('Nombre del mazo', 'Repaso');
+    remove(62);
+    update.mockImplementation(server);
+    await press('Guardar cambios');
+    expect(update.mock.calls.map((c) => c[3])).toEqual([{ name: 'Repaso', deletedCardIds: [62] }, { name: 'Repaso' }]);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('what was written when the app went to the background is recovered over the deck as it is now', async () => {
+  const view = await show();
+  await background();
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).toBeNull();
+  await write('Nombre del mazo', 'Repaso');
+  await press(/^Tarjeta 1\./);
+  await write('Respuesta', '');
+  await background();
+  await view.unmount();
+
+  sql(`UPDATE card SET back = 'II' WHERE card_id = 62; INSERT INTO card (card_id, deck_id, type, front, back) VALUES (64, 6, 'basic', 'Cuatro', '4')`);
+  const again = await show();
+  expect(screen.getByLabelText(RECOVERED)).toBeTruthy();
+  expect(mockUnsaved).toBe(true);
+  expect(screen.getByText('4 tarjetas')).toBeTruthy();
+  await press('Guardar cambios');
+  expect(screen.getByLabelText('Falta completar la tarjeta 1.')).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+  await press('Corregir la tarjeta 1');
+  await write('Respuesta', 'I');
+  await press('Guardar tarjeta');
+  await press('Guardar cambios');
+  expect(update.mock.calls).toEqual([['tok', 1, 6, { name: 'Repaso', cards: [expect.objectContaining({ cardId: 61, back: 'I' })] }]]);
+  await again.unmount();
+
+  await show();
+  expect(screen.queryByLabelText(RECOVERED)).toBeNull();
+  await write('Nombre del mazo', 'Otro');
+  await background();
+  await settle(() => mockLeave({ data: { action: {} } }));
+  await press('Salir sin guardar');
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: 1 }, 6)).toBeNull();
 });
