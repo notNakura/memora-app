@@ -111,6 +111,9 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
   `finished_at` de un reto se envía después de sus tarjetas.
 - **Quien ya cumplía** la condición la recibe en su siguiente sincronización.
 - No se crea un aviso por insignia.
+- **Pantalla Unidad dominada (16):** sale durante el repaso que deja dominadas todas las tarjetas de una unidad, una sola vez
+  por unidad y teléfono, aunque después se olvide una tarjeta y se vuelva a dominar. No depende de la insignia, que es una
+  por persona.
 
 ## Reto de dominio
 
@@ -154,6 +157,14 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
   habilita al terminar el primero.
 - Debe empezar antes del cierre, igual que el primero.
 
+### Intento anulado
+
+- Un intento solo se termina en el teléfono donde empezó. Si ese teléfono se perdió, se dañó o se reinstaló la aplicación, el
+  profesor de la sección puede anularlo mientras no haya terminado.
+- Anularlo borra el intento con sus respuestas: no cuenta para la nota, el plan ni el segundo intento, y el siguiente vuelve a
+  tener el mismo número. Los repasos hechos mientras tanto se conservan.
+- El siguiente debe empezar antes del cierre que vale para esa persona. Si la evaluación ya cerró, hace falta otra fecha.
+
 ### Excepciones por estudiante (`assessment_exception`)
 
 - El profesor concede tiempo extra, otra fecha de cierre o ambas, con una justificación.
@@ -169,7 +180,25 @@ la corrección por tiempo del último repaso (`rating ≠ applied_rating`).
 - Tipos en `notification.type`: review_due, new_assessment, assessment_closing, plan_reminder,
   grade_published, report_update, endorsement_update, leech_alert, membership_update, join_request.
 - El recordatorio diario se programa con `expo-notifications` a la hora `app_user.reminder_time` si
-  `notifications_enabled` es verdadero y hay tarjetas pendientes.
+  `notifications_enabled` es verdadero y hay tarjetas pendientes. Son avisos del propio teléfono: no hay servidor de
+  notificaciones ni credenciales, y llegan sin conexión y con la aplicación cerrada.
+  - **Qué días:** un aviso programado no puede consultar la base cuando llega. Por eso se calcula de antemano, día por día,
+    qué tendrán a esa hora la cola del día y los planes de refuerzo, con sus mismas reglas. El día en que no quedará nada no
+    se programa. Se buscan hasta 14 avisos en los próximos 30 días: tras 14 avisos sin abrir la aplicación, no llegan más.
+  - **Plan de refuerzo:** se recuerda mientras le queden tarjetas para ese día o para días anteriores. Si también hay repaso,
+    llega un solo aviso que menciona los dos.
+  - **Cuándo se rehacen:** al abrir la aplicación, al salir de ella, después de cada sincronización (también la que se pide
+    al terminar un repaso) y al cambiar la hora, la cuenta o el permiso. Solo se tocan los que cambiaron.
+  - **Cuándo se cancelan:** al desactivarlos, al cerrar sesión o al entrar con otra cuenta. Si la sesión venció o se abrió sin
+    conexión, siguen.
+  - **Hora:** es la del reloj del teléfono. Si la zona horaria cambia con la aplicación cerrada, el iPhone la sigue; en
+    Android se corrige al abrirla. No se piden alarmas exactas, así que en Android puede llegar unos minutos después.
+  - **Permiso:** se pide al activar el recordatorio en Ajustes (23), nunca al abrir la aplicación. El interruptor aparece
+    encendido solo si la persona lo quiere y el teléfono lo permite; si falta el permiso, Ajustes lo explica. Solo lo ve quien
+    es estudiante en alguna institución.
+  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso ni en una evaluación.
+  - **Textos:** se leen con el teléfono bloqueado, así que no llevan nombres, notas ni contenido de tarjetas.
+  - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar.
 - **Género gramatical:** si `app_user.sex` es `female` se usa la forma femenina ("Bienvenida",
   "¡Lo lograste, estás lista!"), si es `male` la masculina y si es nulo o `unspecified` una redacción
   neutra ("Te damos la bienvenida", "¡Lo lograste!"). Guardar cada texto con sus tres variantes.

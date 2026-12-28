@@ -14,6 +14,7 @@ import { colors, fonts, spacing } from '../../theme';
 import { ReportReviewedCard } from '../reports/routes';
 import { spokenFront } from './cardContent';
 import { CardFace } from './CardFace';
+import { MasteredView } from './MasteredView';
 import { RatingButtons } from './RatingButtons';
 import type { SessionCard } from './sessionData';
 import { SummaryView } from './SummaryView';
@@ -31,7 +32,7 @@ type Props = {
 };
 
 export function ReviewScreen({ session, onExit, end }: Props) {
-  const { state, notice, flip, rate, explain, ignoreNextTap, retry } = session;
+  const { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
 
@@ -85,6 +86,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
               <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
             </>
           ) : null}
+          {state.phase === 'mastered' ? <MasteredView unit={state.unit} onContinue={goOn} /> : null}
           {state.phase === 'done' || state.phase === 'empty' ? (
             (end ?? <SummaryView summary={state.summary} finished={state.phase === 'done'} onExit={onExit} />)
           ) : null}

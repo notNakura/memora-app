@@ -17,6 +17,8 @@ export type RecordedReview = {
   memory: CardMemory;
   /** Days until the next review (0 = again today); null in free practice, which schedules nothing. */
   intervalDays: number | null;
+  /** The card was not mastered before this review and now it is. */
+  justMastered: boolean;
 };
 
 /**
@@ -68,7 +70,8 @@ export function recordReview(db: SyncDatabase, input: RecordReviewInput): Promis
         await countStudyDay(db, studentId, now);
       }
       await db.execAsync('RELEASE record_review;');
-      return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays };
+      const justMastered = memory.status !== 'mastered' && after.status === 'mastered';
+      return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays, justMastered };
     } catch (err) {
       await db.execAsync('ROLLBACK TO record_review; RELEASE record_review;');
       throw err;
