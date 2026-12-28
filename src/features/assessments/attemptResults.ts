@@ -44,12 +44,12 @@ export type AttemptResult = {
   plan: ReinforcementPlan | null;
   /**
    * The second attempt while it is possible. ready: can start; after_plan: when the plan is complete; after_sync: only
-   * the server knows whether the plan has more cards.
+   * the server knows whether the plan has more cards. Null in a suspended institution.
    */
   retake: 'ready' | 'after_plan' | 'after_sync' | null;
   /** Its institution is suspended: it is only shown. */
   isSuspended: boolean;
-  /** There is another attempt and this is the one that counts for the grade. */
+  /** There is another attempt and this is the one that counts for the grade the person sees. */
   counts: boolean;
 };
 
@@ -121,13 +121,14 @@ SELECT p.days, x.card_id, x.day, x.is_completed OR p.is_completed AS is_done, CO
   FROM reinforcement_plan p JOIN plan_card x ON x.plan_id = p.plan_id LEFT JOIN card c ON c.card_id = x.card_id
  WHERE p.attempt_id = ? ORDER BY x.day, x.card_id`;
 
-// Same rule as the server: recalled in a review of the plan after the attempt. The ones it refused do not count.
+// Same rule as the server: recalled in a review of the plan after the attempt. The ones it refused do not count, nor
+// the ones a suspension discarded, which are neither sent nor waiting.
 const MOMENT = (column: string) => `strftime('%Y-%m-%d %H:%M:%f', ${column})`;
 const RECALLED = `
 SELECT DISTINCT l.card_id FROM attempt t JOIN review_log l ON l.student_id = t.student_id
  WHERE t.attempt_id = ? AND l.source = 'reinforcement' AND l.rating > 1 AND ${MOMENT('l.occurred_at')} >= ${MOMENT('t.finished_at')}
-   AND NOT EXISTS (SELECT 1 FROM pending_change p
-                    WHERE p.table_name = 'review_log' AND p.record_id = l.review_id AND p.rejected_reason IS NOT NULL)`;
+   AND (l.is_synced OR EXISTS (SELECT 1 FROM pending_change p
+                    WHERE p.table_name = 'review_log' AND p.record_id = l.review_id AND p.rejected_reason IS NULL))`;
 
 /**
  * The plan of the server or, until it grades the attempt, the one it will make: the failed cards that still exist. Its
@@ -162,7 +163,7 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
   const plan = await readPlan(db, row, questions, reached, now);
   // An inactive card may be the copy of one its author corrected: the phone does not know which one is reviewed instead.
   const isUnsure = isEstimate && row.creates_plan === 1 && questions.some((q) => !q.is_right && !q.is_active);
-  const canRetake = row.attempt_number === 1 && row.allows_retake && !reached && !row.has_second && phaseWithoutAttempt(null, closesAt, now) === 'open';
+  const canRetake = !row.suspended && row.attempt_number === 1 && row.allows_retake && !reached && !row.has_second && phaseWithoutAttempt(null, closesAt, now) === 'open';
   return {
     attemptId: row.attempt_id,
     assessmentId: row.assessment_id,
@@ -194,7 +195,7 @@ export async function loadResults(db: SyncDatabase, scope: Scope): Promise<Attem
   for (const row of await db.getAllAsync<AttemptRow>(FINISHED, [scope.userId, ...filter])) results.push(await toResult(db, row, scope.now));
   for (const result of results) {
     const attempts = results.filter((r) => r.assessmentId === result.assessmentId);
-    result.counts = attempts.length > 1 && countingAttempt(attempts) === result;
+    result.counts = result.grade !== null && attempts.length > 1 && countingAttempt(attempts) === result;
   }
   return results.sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
 }

@@ -91,6 +91,9 @@ it('says what the server says once it grades the attempt, also for one of anothe
   const [second, first] = await read();
   expect(first).toMatchObject({ grade: 13.33, plan: { days: 3, total: 1 }, retake: null, counts: false });
   expect(second).toMatchObject({ attemptId: 'other', reached: true, cards: { right: 3, failed: 0 }, ranOutOfTime: false, counts: true });
+  // Without the grade there is nothing to count for.
+  node.raw.exec('UPDATE assessment SET show_grade = 0');
+  expect((await read()).map((r) => r.counts)).toEqual([false, false]);
   // With questions of different points, only the server knows how many were right.
   node.raw.exec('UPDATE question SET points = 2 WHERE question_id = 101');
   expect((await read())[0].cards).toBeNull();
@@ -109,11 +112,19 @@ it('advances the plan like the server: only with its own reviews, recalled and a
   review(10, '2026-12-20T15:20:00.000Z', 1);
   review(10, '2026-12-20T15:21:00.000Z', 3, 'review');
   review(11, '2026-12-20T15:22:00.000Z', 3, 'reinforcement', 'refused');
-  node.raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('review_log', 'refused', 'insert', '{}', 'x')");
+  node.raw.exec("UPDATE review_log SET is_synced = 0 WHERE review_id = 'refused'; INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('review_log', 'refused', 'insert', '{}', 'x')");
   expect(await plan()).toEqual({ days: 3, day: 1, total: 2, done: 0, pending: [{ cardId: 10, day: 1 }, { cardId: 11, day: 2 }] });
   review(10, '2026-12-20T15:10:00.000Z', 2);
   expect(await plan(new Date('2026-12-21T16:00:00Z'))).toMatchObject({ day: 2, done: 1, pending: [{ cardId: 11, day: 2 }] });
   expect(await plan(new Date('2026-12-30T16:00:00Z'))).toMatchObject({ day: 3 });
+
+  // Its sending was discarded by a suspension: the server will never know it. One that waits does count.
+  review(11, '2026-12-20T15:23:00.000Z', 3, 'reinforcement', 'discarded');
+  node.raw.exec("UPDATE review_log SET is_synced = 0 WHERE review_id = 'discarded'");
+  expect(await plan()).toMatchObject({ done: 1 });
+  node.raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES ('review_log', 'discarded', 'insert', '{}')");
+  expect(await plan()).toMatchObject({ done: 2 });
+  node.raw.exec("DELETE FROM pending_change WHERE record_id = 'discarded'");
 
   // The plan of the server, with what another phone did in it, adds the reviews of this one.
   node.raw.exec(`UPDATE attempt SET mastery_pct = 33.33; PRAGMA foreign_keys = OFF; INSERT INTO reinforcement_plan (plan_id, attempt_id, days) VALUES (1, 'mine', 3);
@@ -136,6 +147,7 @@ it('opens the second attempt with the conditions of the server', async () => {
   };
   expect(await retake()).toBe('after_plan');
   expect(await having('UPDATE assessment SET creates_plan = 0', 'UPDATE assessment SET creates_plan = 1')).toBe('ready');
+  expect(await having("UPDATE institution SET status = 'suspended'", "UPDATE institution SET status = 'active'")).toBeNull();
   expect(await having('UPDATE assessment SET allows_retake = 0', 'UPDATE assessment SET allows_retake = 1')).toBeNull();
   expect(await having('UPDATE assessment SET min_mastery = 0.5', 'UPDATE assessment SET min_mastery = 0.8')).toBeNull();
   expect(await retake(new Date('2026-12-23T22:00:00Z'))).toBeNull();

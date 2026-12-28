@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, type User } from '../../../services/api/client';
 import { SettingsScreen } from '../SettingsScreen';
@@ -73,6 +73,7 @@ async function setup(overrides: Partial<React.ComponentProps<typeof SettingsScre
     onBack: jest.fn(),
     onSavePreferences: jest.fn(async () => undefined),
     onSavePersonalData: jest.fn(async () => undefined),
+    onBeforeLeaveSection: jest.fn(async () => undefined),
     onLeaveSection: jest.fn(async () => undefined),
     onOpenHelp: jest.fn(),
     onSignOut: jest.fn(),
@@ -198,7 +199,61 @@ describe('SettingsScreen (23)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    expect(props.onBeforeLeaveSection).toHaveBeenCalledWith(9, false);
     expect(props.onLeaveSection).toHaveBeenCalledWith(9);
+  });
+
+  it('can still cancel while it checks what is pending, and then does not leave', async () => {
+    const checks: (() => void)[] = [];
+    let finishLeaving = () => {};
+    const props = await setup({
+      onBeforeLeaveSection: jest.fn(() => new Promise<void>((resolve) => checks.push(resolve))),
+      onLeaveSection: jest.fn(() => new Promise<void>((resolve) => (finishLeaving = resolve))),
+    });
+    const ask = async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+      // Not awaited: the press ends when the person has left.
+      const button = screen.getByRole('button', { name: 'Salir de la sección' });
+      await act(async () => void fireEvent.press(button));
+    };
+    await ask();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await act(async () => checks[0]());
+    expect(props.onLeaveSection).not.toHaveBeenCalled();
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
+
+    // It does not hold back the next time. Once it is asked to the server, it can no longer be cancelled.
+    await ask();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+    await act(async () => checks[1]());
+    expect(props.onLeaveSection).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    await act(async () => finishLeaving());
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
+
+    // Closing the screen is cancelling too.
+    await ask();
+    await screen.unmount();
+    await act(async () => checks[2]());
+    expect(props.onLeaveSection).toHaveBeenCalledTimes(1);
+  });
+
+  it('with an assessment in progress on another phone, says it and leaves only if the person insists', async () => {
+    const onBeforeLeaveSection = jest.fn(async (_sectionId: number, anyway: boolean) => {
+      if (!anyway) throw new ApiError(0, 'ATTEMPT_ELSEWHERE', 'Tienes una evaluación en curso en otro teléfono: Unidad 2.');
+    });
+    const { onLeaveSection } = await setup({ onBeforeLeaveSection });
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    expect(screen.getByText('Tienes una evaluación en curso en otro teléfono: Unidad 2.')).toBeTruthy();
+    // Asking again starts from the beginning.
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de todos modos' }));
+    expect(onBeforeLeaveSection.mock.calls).toEqual([[9, false], [9, false], [9, true]]);
+    expect(onLeaveSection).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
   });
 
   it('with changes not sent, says they are kept for this account before signing out', async () => {
