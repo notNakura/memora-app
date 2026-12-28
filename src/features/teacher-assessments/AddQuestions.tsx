@@ -1,6 +1,7 @@
 // Cards of the deck that are not in the assessment yet, to add them as questions (31, RF-40).
 import { useState } from 'react';
 import { FlatList, Modal, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Notice } from '../../components/Notice';
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export function AddQuestions({ load, inUse, review, onAdded, onClose }: Props) {
+  const reduceMotion = useReducedMotion();
   const { state, reload } = useLoad(load);
   const [marked, setChosen] = useState<number[]>([]);
   const cards = state.status === 'ready' ? state.data.filter((card) => !inUse.includes(card.cardId)) : [];
@@ -35,7 +37,7 @@ export function AddQuestions({ load, inUse, review, onAdded, onClose }: Props) {
     else void reload();
   };
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.safe}>
           <View style={[styles.column, styles.header]}>

@@ -90,6 +90,12 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     expect(screen.getByRole('radio', { name: 'Curso de Inglés Nivel 1. Estudiante · Curso · 1 sección' })).not.toBeChecked();
   });
 
+  it('without one chosen, the selected one is where the application starts', async () => {
+    await renderScreen({ activeInstitutionId: null, user: { ...user, memberships: [unerg, { ...english, role: 'teacher' }] } });
+    expect(screen.getByRole('radio', { name: /Inglés/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /UNERG/ })).not.toBeChecked();
+  });
+
   it('choosing an institution makes it the active one', async () => {
     const { onSelect } = await renderScreen();
     await fireEvent.press(screen.getByRole('radio', { name: /Curso de Inglés Nivel 1/ }));

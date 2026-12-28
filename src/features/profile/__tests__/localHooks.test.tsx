@@ -40,6 +40,9 @@ jest.mock('../../../services/sync', () => ({
 }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 7 } }) }));
 
+const mockFreeze = jest.fn(async () => undefined);
+jest.mock('../../../services/review', () => ({ ...jest.requireActual('../../../services/review'), freezeTomorrow: () => mockFreeze() }));
+
 import { localDay } from '../../../services/review/dates';
 import { useStreakInfo } from '../useStreakInfo';
 import { useSyncStatus } from '../useSyncStatus';
@@ -54,7 +57,8 @@ function SyncProbe() {
 }
 
 function StreakProbe() {
-  return <Text>{JSON.stringify(useStreakInfo().streak)}</Text>;
+  const { streak, freeze } = useStreakInfo();
+  return <Text onPress={freeze}>{JSON.stringify(streak)}</Text>;
 }
 
 const outcome = (o: Partial<SyncOutcome>): SyncOutcome => ({
@@ -122,6 +126,16 @@ describe('useStreakInfo (local streak row)', () => {
     mockDb.streak.last_activity_date = '2026-01-01';
     await act(async () => mockFinished?.(outcome({})));
     expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
+  });
+
+  it('freezing tomorrow is sent right away, and not when it could not be saved', async () => {
+    mockRequestSync.mockClear();
+    await render(<StreakProbe />);
+    mockFreeze.mockRejectedValueOnce(new Error('disk full'));
+    await fireEvent.press(await screen.findByText('null'));
+    expect(mockRequestSync).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('null'));
+    expect(mockRequestSync).toHaveBeenCalledTimes(1);
   });
 
   it('is read again at midnight with the screen open, every day', async () => {

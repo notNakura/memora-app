@@ -10,7 +10,9 @@ import { SelectField, type SelectOption } from '../../components/form/SelectFiel
 import { Notice } from '../../components/Notice';
 import type { Sex, User } from '../../services/api/client';
 import { colors, fonts, spacing, typography } from '../../theme';
+import { RecoverPasswordScreen } from '../auth/RecoverPasswordScreen';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { LinkRow, RowGroup } from './SettingRows';
 import { errorMessage } from './usePreferenceState';
 
 export type PersonalDataChange = { birthDate: string | null; sex: Sex | null };
@@ -25,18 +27,27 @@ const sexOptions: SelectOption<Sex>[] = [
 // app_user.birth_date CHECK (birth_date >= '1920-01-01')
 const MIN_BIRTH_DATE = new Date(1920, 0, 1);
 
+/** Same steps as recovering it (RF-36), with a code sent to the email of the account. */
+export type PasswordChange = {
+  onRequestCode: () => Promise<void>;
+  onReset: (code: string, password: string) => Promise<void>;
+};
+
 type Props = {
   user: User;
   onSave: (data: PersonalDataChange) => Promise<void>;
+  password: PasswordChange;
   /** Back to Ajustes y cuenta, after saving or with "Volver". */
   onDone: () => void;
 };
 
-export function PersonalDataEdit({ user, onSave, onDone }: Props) {
+export function PersonalDataEdit({ user, onSave, password, onDone }: Props) {
   const [birthDate, setBirthDate] = useState<string | null>(user.birthDate);
   const [sex, setSex] = useState<Sex | null>(user.sex);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const name = [user.firstNames, user.lastNames].filter(Boolean).join(' ');
 
   const submit = async () => {
@@ -52,10 +63,26 @@ export function PersonalDataEdit({ user, onSave, onDone }: Props) {
     }
   };
 
+  if (changingPassword) {
+    return (
+      <RecoverPasswordScreen
+        ownAccount
+        initialEmail={user.email}
+        onRequestCode={password.onRequestCode}
+        onReset={async (_email, code, next) => {
+          await password.onReset(code, next);
+          setPasswordChanged(true);
+          setChangingPassword(false);
+        }}
+        onExit={() => setChangingPassword(false)}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHeader title="Datos personales" onBack={onDone} />
+        <ScreenHeader title="Datos y contraseña" onBack={onDone} />
 
         <View style={styles.fixed}>
           <View style={styles.fixedRow}>
@@ -85,6 +112,17 @@ export function PersonalDataEdit({ user, onSave, onDone }: Props) {
           La fecha de nacimiento y el sexo son opcionales. Sirven para dirigirnos a ti correctamente en los mensajes
           y para estadísticas generales; tu profesor no los ve.
         </Text>
+
+        {passwordChanged ? <Notice message="Tu contraseña ya cambió. Úsala la próxima vez que inicies sesión." /> : null}
+        <RowGroup>
+          <LinkRow
+            label="Cambiar contraseña"
+            onPress={() => {
+              setPasswordChanged(false);
+              setChangingPassword(true);
+            }}
+          />
+        </RowGroup>
 
         <View style={styles.footer}>
           {error ? <Notice tone="error" message={error} /> : null}

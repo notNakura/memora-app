@@ -15,7 +15,7 @@ import type { Streak } from '../../services/review';
 import { colors, depth, fonts, radius, spacing } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { ReminderRow } from '../reminders/ReminderRow';
-import { PersonalDataEdit, type PersonalDataChange } from './PersonalDataEdit';
+import { PersonalDataEdit, type PasswordChange, type PersonalDataChange } from './PersonalDataEdit';
 import {
   DAILY_LIMIT_MAX,
   DAILY_LIMIT_MIN,
@@ -34,6 +34,7 @@ type Props = {
   onBack: () => void;
   onSavePreferences: (patch: PreferencesPatch) => Promise<void>;
   onSavePersonalData: (data: PersonalDataChange) => Promise<void>;
+  password: PasswordChange;
   /**
    * Checks and sends what is pending there; it may wait for the network. Rejects, with a message, when they should not leave.
    * `anyway`: the person already knows that they have an assessment in progress on another phone.
@@ -83,7 +84,7 @@ export function SettingsScreen(props: Props) {
   const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 
   if (editingPersonalData) {
-    return <PersonalDataEdit user={user} onSave={onSavePersonalData} onDone={() => setEditingPersonalData(false)} />;
+    return <PersonalDataEdit user={user} onSave={onSavePersonalData} password={props.password} onDone={() => setEditingPersonalData(false)} />;
   }
 
   const changeVibration = (enabled: boolean) => {
@@ -143,7 +144,7 @@ export function SettingsScreen(props: Props) {
           />
           <SwitchRow
             title="Mostrar mi nombre en mazos públicos"
-            detail="Si lo apagas, aparece «Estudiante de la UNERG»"
+            detail="Si lo apagas, tus mazos no dicen quién los hizo"
             value={preferences.showNamePublicly}
             onChange={(v) => save({ showNamePublicly: v })}
           />
@@ -270,6 +271,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     minHeight: 56,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radius.field,
     backgroundColor: colors.surface,

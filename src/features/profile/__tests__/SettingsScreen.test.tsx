@@ -73,6 +73,7 @@ async function setup(overrides: Partial<React.ComponentProps<typeof SettingsScre
     onBack: jest.fn(),
     onSavePreferences: jest.fn(async () => undefined),
     onSavePersonalData: jest.fn(async () => undefined),
+    password: { onRequestCode: jest.fn(async () => undefined), onReset: jest.fn(async () => undefined) },
     onBeforeLeaveSection: jest.fn(async () => undefined),
     onLeaveSection: jest.fn(async () => undefined),
     onOpenHelp: jest.fn(),
@@ -94,7 +95,7 @@ describe('SettingsScreen (23)', () => {
     expect(screen.getByRole('switch', { name: 'Vibración' })).toBeTruthy();
     expect(screen.getByText('Al responder y al tocar los botones principales')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Mostrar mi nombre en mazos públicos' })).toBeTruthy();
-    expect(screen.getByText('Si lo apagas, aparece «Estudiante de la UNERG»')).toBeTruthy();
+    expect(screen.getByText('Si lo apagas, tus mazos no dicen quién los hizo')).toBeTruthy();
     expect(screen.getByText('Tarjetas nuevas por día')).toBeTruthy();
     expect(screen.getByText('Menos tarjetas, repasos más cortos')).toBeTruthy();
     expect(screen.getByText('20')).toBeTruthy();
@@ -180,11 +181,11 @@ describe('SettingsScreen (23)', () => {
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ reminderTime: '07:30' });
     expect(screen.getByText('7:30 a. m.')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Más' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Más: Tarjetas nuevas por día' }));
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ dailyNewLimit: 25 });
     expect(screen.getByText('25')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Menos' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Menos' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Menos: Tarjetas nuevas por día' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Menos: Tarjetas nuevas por día' }));
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ dailyNewLimit: 15 });
   });
 
@@ -294,10 +295,36 @@ describe('SettingsScreen (23)', () => {
     expect(props.onBack).toHaveBeenCalled();
   });
 
+  it('changes the password with a code sent to the email of the account', async () => {
+    const password = { onRequestCode: jest.fn(async () => undefined), onReset: jest.fn(async (_code: string, _password: string) => undefined) };
+    await setup({ password });
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Datos personales y contraseña');
+    await press('Cambiar contraseña');
+    expect(screen.getByRole('header', { name: 'Cambia tu contraseña' })).toBeTruthy();
+    expect(screen.getByText('luis.perez@gmail.com')).toBeTruthy();
+    expect(screen.queryByLabelText('Correo electrónico')).toBeNull();
+    await press('Enviar código');
+    expect(password.onRequestCode).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Te enviamos un código\. Vence en 15 minutos/)).toBeTruthy();
+    expect(screen.queryByText('Cambiar correo')).toBeNull();
+
+    password.onReset.mockRejectedValueOnce(new ApiError(400, 'CODE_INVALID', 'El código no es correcto.'));
+    await fireEvent.changeText(screen.getByLabelText('Código de verificación'), '482015');
+    await fireEvent.changeText(screen.getByLabelText('Contraseña nueva'), 'clave-nueva');
+    await press('Guardar contraseña');
+    expect(screen.getByText('El código no es correcto.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Código de verificación'), '482016');
+    await press('Guardar contraseña');
+    expect(password.onReset).toHaveBeenLastCalledWith('482016', 'clave-nueva');
+    expect(screen.getByText('Tu contraseña ya cambió. Úsala la próxima vez que inicies sesión.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Datos y contraseña' })).toBeTruthy();
+  });
+
   it('edits the optional birth date and sex (RF-56) and goes back to the settings', async () => {
     const props = await setup();
     await fireEvent.press(screen.getByRole('button', { name: 'Datos personales y contraseña' }));
-    expect(screen.getByRole('header', { name: 'Datos personales' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Datos y contraseña' })).toBeTruthy();
     expect(screen.getByText('V-20000001')).toBeTruthy();
     expect(screen.getByText('Luis Pérez')).toBeTruthy();
 
