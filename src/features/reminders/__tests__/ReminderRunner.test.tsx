@@ -41,7 +41,7 @@ jest.mock('../../auth/session', () => ({
 }));
 
 const Page = () => <Text>{usePathname()}</Text>;
-const ASSESSMENT = { title: 'Tienes una evaluación en curso', text: 'Puedes seguir después.', stay: 'Seguir en la evaluación' };
+const ASSESSMENT = { title: 'Tienes una evaluación en curso', text: 'Puedes seguir después.', stay: 'Seguir en la evaluación', onAsk: jest.fn() };
 let mockIsFinished = false;
 /** As the real one does (AttemptRoute.test.tsx). */
 const AttemptPage = () => {
@@ -267,6 +267,7 @@ describe('touching a reminder', () => {
       const app = await touchAt('/attempt/mine', data);
       expect(app.getPathname()).toBe('/attempt/mine');
       expect(screen.getByRole('header', { name: ASSESSMENT.title })).toBeTruthy();
+      expect(ASSESSMENT.onAsk).toHaveBeenCalled();
       await press(ASSESSMENT.stay);
       expect(app.getPathname()).toBe('/attempt/mine');
       expect(screen.queryByText(ASSESSMENT.title)).toBeNull();

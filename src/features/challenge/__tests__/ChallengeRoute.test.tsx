@@ -31,6 +31,7 @@ const mockUser = { id: 3, firstNames: 'Luisa', sex: null, memberships: [{ instit
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
 import { TodayRoute } from '../../today/routes';
+import { inProgress } from '../../shell/inProgress';
 import { ChallengeRoute } from '../routes';
 
 const T0 = new Date(2026, 11, 20, 10);
@@ -250,4 +251,20 @@ it('"Ahora no" hides it, and opening the screen without a proposal starts nothin
   expect(screen.getByRole('header', { name: 'Ahora no hay ningún reto' })).toBeTruthy();
   expect(node.all('SELECT * FROM challenge')).toEqual([]);
   expect(screen.queryByRole('timer')).toBeNull();
+});
+
+it('says it is in progress until it ends, and stops its clock while a touched reminder asks whether to leave', async () => {
+  await show(<ChallengeRoute />);
+  expect(inProgress()).toMatchObject({ title: 'Tienes un reto en curso', stay: 'Seguir en el reto' });
+  await wait(2000);
+  await act(async () => inProgress()?.onAsk?.());
+  await wait(20_000);
+  expect(answers()).toEqual([]);
+  expect(row().pauses).toBe(1);
+  expect(inProgress()).not.toBeNull(); // paused, there is still something to come back to
+  await press('Continuar');
+  expect(screen.getByLabelText('Quedan 6 segundos')).toBeTruthy();
+  for (let i = 0; i < 8; i++) await answer(true);
+  expect(screen.getByRole('header', { name: '¡Confirmaste las 8!' })).toBeTruthy();
+  expect(inProgress()).toBeNull();
 });

@@ -16,7 +16,7 @@ import { forgetTouched, onArrival, onPermissionAsked, useTouched } from './devic
 import { updateReminders } from './schedule';
 import { hasSomethingDue, type Person, TODAY_PATH } from './upcoming';
 
-/** In a review, the plan, an assessment or whatever else says it is in progress: nothing interrupts it. */
+/** In a review, the plan, an assessment, the Reto de dominio or whatever else says it is in progress: nothing interrupts it. */
 const isBusy = (path: string) => inProgress() !== null || /^\/(review|reinforcement|attempt)(\/|$)/.test(path);
 
 export function ReminderRunner() {
@@ -101,8 +101,10 @@ function OpenTouched({ path }: { path: string }) {
       if (touched.path.startsWith(TODAY_PATH)) router.dismissTo(touched.path as Href);
       else if (touched.path !== path) router.push(touched.path as Href);
     };
-    if (inProgress()) setAsked(() => () => void open());
-    else void open();
+    const what = inProgress();
+    if (!what) return void open();
+    what.onAsk?.();
+    setAsked(() => () => void open());
   }, [touched, user, isInside, path, router, activeInstitutionId, activeRole, setActiveInstitution]);
   // It ended while it was asking, for example because the time ran out: there is nothing left to ask.
   useEffect(() => {

@@ -1,10 +1,10 @@
-// What is on screen that the person should not be taken out of without asking: an assessment, and later the Reto de
+// What is on screen that the person should not be taken out of without asking: an assessment or the Reto de
 // dominio. The screen says so while it lasts; whoever wants to open something else on its own looks here first.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useSyncExternalStore } from 'react';
 
 /** Written by the screen: only it knows what happens to what is left half done. */
-export type InProgress = { title: string; text: string; stay: string };
+export type InProgress = { title: string; text: string; stay: string; /** The person is being asked, so they cannot see the screen. */ onAsk?: () => void };
 
 let current: InProgress | null = null;
 const listeners = new Set<() => void>();
