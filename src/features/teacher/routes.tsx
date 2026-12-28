@@ -24,7 +24,11 @@ export const teacherHrefs = {
   requests: (sectionId: number) => `/section/${sectionId}/requests` as Href,
   endorsements: (sectionId: number) => `/section/${sectionId}/endorsements` as Href,
   endorsement: (sectionId: number, deckId: number) => `/section/${sectionId}/endorsements/${deckId}` as Href,
-  student: (sectionId: number, studentId: number) => `/section/${sectionId}/student/${studentId}` as Href,
+  /** `assessmentId` is the one they came from: «Dar tiempo extra» starts with it. */
+  student: (sectionId: number, studentId: number, assessmentId?: number) =>
+    `/section/${sectionId}/student/${studentId}${assessmentId ? `?assessment=${assessmentId}` : ''}` as Href,
+  extraTime: (sectionId: number, studentId: number, assessmentId: number | null) =>
+    `/section/${sectionId}/student/${studentId}/extra-time${assessmentId ? `?assessment=${assessmentId}` : ''}` as Href,
 };
 
 /** Teacher API of the active teacher institution, or null while there is none. */
@@ -173,9 +177,18 @@ export function ReviewDeckRoute() {
 export function StudentRoute() {
   const client = useTeacherClient();
   const back = useBack();
-  const params = useLocalSearchParams<{ sectionId: string; studentId: string }>();
+  const open = useOpenOnce();
+  const params = useLocalSearchParams<{ sectionId: string; studentId: string; assessment?: string }>();
   const sectionId = toId(params.sectionId);
   const studentId = toId(params.studentId);
   if (!client || sectionId === null || studentId === null) return null;
-  return <StudentScreen client={client} sectionId={sectionId} studentId={studentId} onBack={back} />;
+  return (
+    <StudentScreen
+      client={client}
+      sectionId={sectionId}
+      studentId={studentId}
+      onBack={back}
+      onExtraTime={() => open(teacherHrefs.extraTime(sectionId, studentId, toId(params.assessment)))}
+    />
+  );
 }

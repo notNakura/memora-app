@@ -51,7 +51,15 @@
 - **Sin conexión** el borrador espera. Si la respuesta del servidor se pierde, se vuelve a enviar con el mismo `clientId`,
   que no crea otro mazo, y no se puede corregir hasta saber si llegó.
 - **Si el servidor lo rechaza** se conserva con el motivo y no se reintenta hasta que la persona lo corrija y lo publique.
+- **Si el servidor falla** (429 o 5xx) el borrador sigue esperando y la sincronización se repite sola, con esperas cada vez
+  más largas (5 s, 15 s, 1 min y 5 min). Si aun así falla, espera hasta que se abra la aplicación o se pida otra
+  sincronización; sin conexión, en cambio, se sigue intentando cada 5 minutos.
 - Un borrador abierto en el formulario no se publica hasta que se cierre o se pida publicar.
+- **La aplicación pasa a segundo plano con el formulario abierto:** lo escrito, también la tarjeta a medias, se guarda en el
+  teléfono, porque puede cerrarla. Un mazo nuevo queda como borrador en Míos. Los cambios a un mazo publicado quedan en una
+  fila de `pending_change` (tabla `deck`, registro `edit:<mazo>`) que nunca se envía: Editar mazo los recupera sobre lo que
+  tenga el servidor. Al descartar lo escrito, también una tarjeta a medias, el teléfono queda como estaba
+  antes de esa copia: un borrador en cola vuelve a la cola.
 - Editar y eliminar un mazo ya publicado necesitan conexión.
 
 ## Identificadores
@@ -82,3 +90,21 @@ servidor; un `error_report` sin enviar lleva un número negativo hasta recibir e
    - El teléfono cuenta los días con su propia zona horaria. Al este de Venezuela, de madrugada (en Madrid, entre las 00:00
      y las 05:00), «mañana» en el teléfono es pasado mañana en Venezuela. Por eso el servidor puede devolver lo gastado en
      «Congelar mañana», y ese día queda sin congelar.
+
+## Evaluaciones
+
+- **Orden de envío:** inicio del intento, una respuesta por pregunta y cierre. Los repasos del plan van después y el
+  segundo intento al final, así que todo puede llegar en una sola sincronización.
+- **Quién calcula:** el servidor califica al recibir el cierre, actualiza las tarjetas y crea el plan. Mientras tanto el
+  teléfono muestra el resultado y el plan que calcula con las mismas reglas (`docs/05_logica_fsrs.md`), sin guardarlos.
+  Al sincronizar vale lo del servidor.
+- **Avance del plan:** es la suma de lo que dice el servidor (`plan_card.is_completed`) y los repasos del plan hechos en
+  este teléfono, enviados o no, salvo los que el servidor rechazó.
+- **Segundo intento sin conexión:** el teléfono lo habilita con las mismas condiciones y el servidor las comprueba al
+  recibirlo. Si una pregunta fallada muestra una tarjeta inactiva y el intento no se ha calificado, el teléfono no sabe
+  qué tarjeta se repasa en su lugar: esa tarjeta llega al plan al sincronizar y el segundo intento espera hasta entonces.
+- **Otro teléfono:** un intento solo se continúa y se termina en el teléfono donde empezó. Los demás no escriben nada de
+  él. Sus respuestas no se descargan, pero sí su resultado y su plan, que se puede completar en cualquier teléfono.
+- **Excepciones:** se descargan con la evaluación. Un intento es válido si empezó antes del cierre que vale para esa
+  persona, aunque se envíe después (regla 2).
+- **Institución suspendida:** los resultados se consultan, pero no se empieza ni se repasa nada.

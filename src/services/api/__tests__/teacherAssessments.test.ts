@@ -21,6 +21,9 @@ it('each action goes to its route of the institution', async () => {
   await api.publish('tok', 7, 40);
   await api.close('tok', 7, 40);
   await api.reopen('tok', 7, 40, closesAt);
+  await api.list('tok', 7, true);
+  await api.grades('tok', 7, 40);
+  await api.grant('tok', 7, 40, 3, { extraTimeSec: 600, reason: 'Reposo' });
   const calls = fetchMock.mock.calls as unknown as [string, { method: string; body?: string }][];
   expect(calls.map(([url, { method, body }]) => [method, url.replace(`${API_URL}/institutions/7/assessments`, ''), body && JSON.parse(body)])).toEqual([
     ['GET', '', undefined],
@@ -35,5 +38,17 @@ it('each action goes to its route of the institution', async () => {
     ['POST', '/40/publish', undefined],
     ['POST', '/40/close', undefined],
     ['POST', '/40/reopen', { closesAt }],
+    ['GET', '?archived=true', undefined],
+    ['GET', '/40/grades', undefined],
+    ['PUT', '/40/exceptions/3', { extraTimeSec: 600, reason: 'Reposo' }],
   ]);
+});
+
+it('brings the grades file as text, and its errors as any other', async () => {
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => 'Cédula;Nombre' } as Response);
+  expect(await api.gradesCsv('tok', 7, 40)).toBe('Cédula;Nombre');
+  expect(fetchMock).toHaveBeenLastCalledWith(`${API_URL}/institutions/7/assessments/40/grades.csv`, expect.anything());
+  const error = { code: 'ASSESSMENT_NOT_PUBLISHED', message: 'Publica la evaluación.' };
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error }) } as Response);
+  await expect(api.gradesCsv('tok', 7, 40)).rejects.toMatchObject({ status: 409, ...error });
 });

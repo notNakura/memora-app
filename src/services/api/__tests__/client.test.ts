@@ -12,7 +12,7 @@ const noContent = () =>
   ({ ok: true, status: 204, json: async () => Promise.reject(new SyntaxError('no body')) }) as unknown as Response;
 
 const session = { user: { id: 1 }, accessToken: 'a', refreshToken: 'r' };
-const jsonHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' };
+const jsonHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
 
 describe('authApi', () => {
   it('posts JSON to the API and returns the body', async () => {
@@ -52,7 +52,7 @@ describe('authApi', () => {
     await expect(authApi.resendCode('tok')).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/auth/email/resend`, {
       method: 'POST',
-      headers: { Accept: 'application/json', Authorization: 'Bearer tok' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' },
       body: undefined,
     });
   });
@@ -87,7 +87,7 @@ describe('authApi', () => {
   it('sends the access token as Bearer for /me', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { user: { id: 1 } }));
     await authApi.me('tok');
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer tok' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' });
   });
 
   it('turns server errors into ApiError with code, message and fields', async () => {

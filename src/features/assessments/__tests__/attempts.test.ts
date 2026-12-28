@@ -8,8 +8,10 @@ import { syncNow } from '../../../services/sync';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { addAssessment, seedSection } from '../__fixtures__/assessments';
-import { readAssessments } from '../assessmentList';
+import { readAssessments, withRetakes } from '../assessmentList';
 import { clockText, timeLeft } from '../attemptClock';
+import { readResults } from '../attemptResults';
+import { recordReview } from '../../../services/review';
 import { answerQuestion, openAttempt, pauseAttempt, resumeAttempt, settleAttempts, startAttempt } from '../attempts';
 import { sendSectionAttempts } from '../leaveSection';
 
@@ -275,6 +277,61 @@ it('an attempt that cannot be ended does not keep the person in the section', as
   await expect(sendSectionAttempts(node.db, 3, 7)).rejects.toThrow(/en curso/);
   node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
   await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
+});
+
+it('makes the plan and the second attempt offline, and sends everything in the order the server needs', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  const first = await start();
+  await first.answer(5, 101, 101);
+  await first.answer(9, 102, 122);
+  // Before the plan is done there is no second attempt: the first one is shown.
+  expect(await start(10)).toMatchObject({ id: first.id });
+  await recordReview(node.db, { studentId: 3, cardId: 12, now: at(60), rating: 3, responseTimeMs: 4000, source: 'reinforcement' });
+  const evaluar = async (seconds: number) => {
+    const scope = { userId: 3, institutionId: 1, now: at(seconds) };
+    return withRetakes(await readAssessments(node.db, scope), await readResults(node.db, scope))[0];
+  };
+  expect(await evaluar(61)).toMatchObject({ phase: 'open', isRetake: true });
+  const second = await start(70);
+  expect(second.id).not.toBe(first.id);
+  expect(await start(71)).toMatchObject({ id: second.id });
+  expect(await evaluar(72)).toMatchObject({ phase: 'in_progress', isRetake: false });
+  await second.answer(75, 101, 101);
+  await second.answer(79, 102, 121);
+  expect(await start(80)).toMatchObject({ id: second.id });
+  const { sent } = await sync();
+  expect(sent.filter((c) => c.table !== 'streak').map((c) => [c.table, c.op])).toEqual([
+    ...[['attempt', 'insert'], ['answer', 'insert'], ['answer', 'insert'], ['attempt', 'update'], ['review_log', 'insert'], ['card_state', 'insert']],
+    ...[['attempt', 'insert'], ['answer', 'insert'], ['answer', 'insert'], ['attempt', 'update']],
+  ]);
+  expect(sent.filter((c) => c.table === 'attempt' && c.op === 'insert').map((c) => c.payload.attempt_number)).toEqual([1, 2]);
+});
+
+it('a second attempt the server refused can start again, and the first one stays', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  node.raw.exec('UPDATE assessment SET creates_plan = 0');
+  const first = await start();
+  for (const [question, option] of [[101, 102], [102, 122]]) await first.answer(5, question, option);
+  await sync();
+  const refused = await start(10);
+  await sync(refuse('Todavía no tienes un segundo intento en esta evaluación.'));
+  const [shown] = await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(11) });
+  expect(shown).toMatchObject({ phase: 'presented', refusal: expect.stringMatching(/segundo intento/) });
+  const again = await start(12);
+  expect(node.all('SELECT attempt_id, attempt_number AS n FROM attempt ORDER BY n')).toEqual([{ attempt_id: first.id, n: 1 }, { attempt_id: again.id, n: 2 }]);
+  expect(again.id).not.toBe(refused.id);
+});
+
+it('when the server refuses both attempts, it starts again from the first', async () => {
+  addAssessment(node.raw, 1, {}, [10, 12]);
+  node.raw.exec('UPDATE assessment SET creates_plan = 0');
+  const first = await start();
+  for (const question of [101, 102]) await first.answer(5, question, null);
+  await start(10);
+  await sync(refuse('La evaluación todavía no había abierto cuando empezaste el intento.'));
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(11) }))[0]).toMatchObject({ phase: 'open', refusal: expect.any(String) });
+  const again = await start(12);
+  expect(node.all('SELECT attempt_id, attempt_number AS n FROM attempt')).toEqual([{ attempt_id: again.id, n: 1 }]);
 });
 
 it('writes the clock', () => {
