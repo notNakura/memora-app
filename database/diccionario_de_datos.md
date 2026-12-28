@@ -112,7 +112,7 @@ Materias de un área.
 
 ## unit
 
-Unidades temáticas de una materia; se desbloquean por dominio.
+Unidades temáticas de una materia; sus tarjetas nuevas se desbloquean por dominio de la unidad anterior.
 
 | Campo | Tipo | Nulo | Clave | Descripción |
 |---|---|---|---|---|

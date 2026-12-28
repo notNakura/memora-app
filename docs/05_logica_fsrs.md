@@ -47,15 +47,20 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
 
 ## Cola del día
 
-1. Calcular R de las tarjetas con `due_at ≤ ahora` (y las que bajaron de la meta).
+1. Calcular R de las tarjetas con `due_at ≤ ahora`. También entran antes de esa fecha las que ya tienen R por debajo de
+   una meta que subió después de programarlas (modo examen o nueva `desired_retention`). Si la meta no subió, se
+   respeta la fecha que mostró el botón: FSRS suma hasta 2 días para separar Difícil, Bien y Fácil, y una diferencia
+   de ese tamaño no adelanta la tarjeta.
 2. Ordenar de menor a mayor R (más riesgo primero).
 3. Agregar nuevas hasta `app_user.daily_new_limit`, descontando las que ya se vieron hoy.
 4. Intercalar materias y unidades. Un repaso se adelanta como máximo 9 puestos, para no perder el orden por riesgo.
-5. Unidades bloqueadas: no entran tarjetas de una unidad si la anterior no está dominada, salvo que exista
-   un registro en `unit_unlock`. Una unidad está dominada cuando al menos el 80 % de sus tarjetas (en los mazos del
+5. Unidades bloqueadas: no entran tarjetas **nuevas** de una unidad si la anterior no está dominada, salvo que exista
+   un registro en `unit_unlock`. Las tarjetas que el estudiante ya empezó siguen saliendo cuando les toca, aunque la
+   unidad anterior baje después del dominio exigido. Una unidad está dominada cuando al menos el 80 % de sus tarjetas (en los mazos del
    estudiante) está en `mastered`; las unidades sin tarjetas se saltan.
 6. Entran los mazos propios, agregados o asignados a una sección activa, de todas las instituciones del estudiante,
    salvo las suspendidas (solo lectura).
+7. Si se está aplicando una descarga, la cola espera a que termine para no mezclar datos viejos y nuevos.
 
 ## Modo examen
 

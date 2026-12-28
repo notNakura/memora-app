@@ -2,7 +2,9 @@
  * @jest-environment node
  */
 import { openNodeDb, seedTwoInstitutions } from '../../sync/__fixtures__/nodeDb';
+import { withForeignKeysOff } from '../../sync/database';
 import { getDailyQueue } from '../dailyQueue';
+import { applyReview, NEW_CARD, type Rating } from '../fsrs';
 import { interleave } from '../queueOrder';
 
 const now = new Date('2026-12-20T15:00:00.000Z');
@@ -33,7 +35,7 @@ async function openStudy() {
     const result = await getDailyQueue(db, { studentId: 3, now });
     return { ...result, ids: result.cards.map((c) => c.cardId) };
   };
-  return { raw, add, queue };
+  return { raw, db, add, queue };
 }
 
 it('puts the cards most likely to be forgotten first, then the new ones, and leaves out what is not due', async () => {
@@ -82,18 +84,75 @@ it('alternates subjects and units without moving a card forward more than the wi
   expect(interleave(risky).findIndex((c) => c.i === 30)).toBe(21);
 });
 
-it('leaves out units until 80 % of the previous one is mastered, except with unit_unlock', async () => {
+it('leaves out the new cards of a unit until 80 % of the previous one is mastered, except with unit_unlock', async () => {
   const { raw, add, queue } = await openStudy();
   for (let i = 0; i < 5; i++) add(101 + i, 1, 11, { status: i < 3 ? 'mastered' : 'review', stability: 30, ago: 1 });
   add(120, 1, 12, { stability: 5, ago: 9 });
   add(121, 1, 12);
   add(130, 1, 13);
   add(140, 1);
-  expect(await queue()).toMatchObject({ ids: [140], lockedUnitIds: [12, 13] });
+  expect(await queue()).toMatchObject({ ids: [120, 140], lockedUnitIds: [12, 13] });
   raw.exec("INSERT INTO unit_unlock (student_id, unit_id, granted_by, reason) VALUES (3, 13, 2, 'Reposo médico')");
-  expect(await queue()).toMatchObject({ ids: [140, 130], lockedUnitIds: [12] });
+  expect(await queue()).toMatchObject({ ids: [120, 140, 130], lockedUnitIds: [12] });
   raw.exec("DELETE FROM unit_unlock; UPDATE card_state SET status = 'mastered' WHERE card_id = 104");
   expect(await queue()).toMatchObject({ ids: [120, 140, 121], lockedUnitIds: [13] });
+});
+
+it('keeps the started cards of unit 3 when unit 2 falls below the required mastery', async () => {
+  const { raw, add, queue } = await openStudy();
+  add(101, 1, 11, { status: 'mastered', stability: 30, ago: 1 });
+  for (let i = 0; i < 5; i++) add(111 + i, 1, 12, { status: 'mastered', stability: 30, ago: 1 });
+  add(130, 1, 13, { stability: 5, ago: 9 });
+  add(131, 1, 13, { status: 'learning', stability: 1, ago: 1 });
+  add(132, 1, 13, { stability: 5, ago: 1 });
+  add(133, 1, 13);
+  expect(await queue()).toMatchObject({ ids: [130, 131, 133], lockedUnitIds: [] });
+  raw.exec("UPDATE card_state SET status = 'learning' WHERE card_id IN (111, 112)");
+  expect(await queue()).toMatchObject({ ids: [130, 131], newCount: 0, lockedUnitIds: [13] });
+});
+
+it('does not bring a card forward to the date its button promised', async () => {
+  const { raw, add, queue } = await openStudy();
+  // Good gave 3 days to a stability of 2.25, although the goal is crossed after 2.25 days.
+  add(101, 1, null, { stability: 2.25, ago: 2, due: 1 });
+  add(102, 1, null, { stability: 2.25, ago: 2.9, due: 0.1 });
+  add(103, 1, null, { stability: 2.25, ago: 3, due: 0 });
+  expect((await queue()).ids).toEqual([103]);
+
+  raw.exec('DELETE FROM card_state; DELETE FROM card WHERE card_id < 200');
+  const insertState = raw.prepare(`INSERT INTO card_state (student_id, card_id, status, stability, difficulty, last_review_at, due_at)
+    VALUES (3, ?, ?, ?, ?, ?, ?)`);
+  let id = 1000;
+  for (let stability = 0.5; stability < 40; stability += 0.5) {
+    for (const rating of [2, 3, 4] as Rating[]) {
+      const before = { ...NEW_CARD, status: 'review' as const, stability, difficulty: 9, lastReviewAt: new Date(now.getTime() - DAY) };
+      const { memory, intervalDays } = applyReview(before, { rating, responseTimeMs: 1, at: now, retention: 0.9 });
+      add(++id, 1);
+      // One hour before the promised date.
+      insertState.run(id, memory.status, memory.stability, memory.difficulty, iso(1 / 24 - intervalDays), iso(1 / 24));
+    }
+  }
+  expect((await queue()).reviewCount).toBe(0);
+});
+
+it('brings forward the cards below a goal the student raised', async () => {
+  const { raw, add, queue } = await openStudy();
+  add(101, 1, null, { stability: 20, ago: 10 });
+  add(102, 1, null, { stability: 20, ago: 5 });
+  raw.exec('UPDATE app_user SET desired_retention = 0.95');
+  expect((await queue()).ids).toEqual([101]);
+});
+
+it('waits for a pull that is being written instead of reading half of it', async () => {
+  const { raw, db, add, queue } = await openStudy();
+  add(101, 1, null, { stability: 10, ago: 12 });
+  const pull = withForeignKeysOff(db, async () => {
+    raw.exec('UPDATE card SET is_active = 0');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    raw.exec('UPDATE card SET is_active = 1 WHERE card_id = 101');
+  });
+  const [result] = await Promise.all([queue(), pull]);
+  expect(result.ids).toEqual([101]);
 });
 
 it('brings forward the cards below the goal that the exam raises', async () => {
