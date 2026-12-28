@@ -22,8 +22,9 @@ type Props = {
 };
 
 export function ProgressScreen({ state, onRetry, onBack, onReview, onOpenDecks }: Props) {
+  const institution = state.status === 'ready' ? state.data.institution : null;
   return (
-    <TeacherFrame title="Tu progreso" subtitle={state.status === 'ready' ? `Tus tarjetas en ${state.data.institution.name}` : undefined} onBack={onBack}>
+    <TeacherFrame title="Tu progreso" subtitle={institution ? `Tus tarjetas en ${institution.name}` : undefined} onBack={onBack}>
       <LoadGate state={state} onRetry={onRetry}>
         {(data) => {
           const empty = emptyTexts(data);

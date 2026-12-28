@@ -326,6 +326,23 @@ describe('without an active membership there is always a way out', () => {
     expect(router.getPathname()).toBe('/');
   });
 
+  it('33 keeps what was written when they look at the choice and go back, or choose the same', async () => {
+    await start('institution');
+    const again = async () => press(await screen.findByRole('link', { name: 'Volver a elegir cómo usar Memora' }));
+    const kept = () => {
+      expect(screen.getByLabelText('Nombre de la institución').props.value).toBe('Instituto Los Llanos');
+      expect(screen.getByRole('radio', { name: /^Instituto/ })).toBeChecked();
+    };
+    await act(async () => fireEvent.changeText(await screen.findByLabelText('Nombre de la institución'), 'Instituto Los Llanos'));
+    await press(screen.getByRole('radio', { name: /^Instituto/ }));
+    await again();
+    await press(screen.getByRole('button', { name: 'Volver' }));
+    kept();
+    await again();
+    await press(screen.getByRole('button', { name: 'Continuar' }));
+    kept();
+  });
+
   it('33 opens Mis instituciones to join with a code, and ends the session', async () => {
     const router = await start('institution');
     await press(await screen.findByRole('link', { name: 'Unirme con un código' }));

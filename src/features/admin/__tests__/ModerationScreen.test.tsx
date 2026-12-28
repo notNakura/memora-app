@@ -149,6 +149,12 @@ describe('admin texts', () => {
     );
   });
 
+  it('says which student was removed from a section; older entries did not keep the name', () => {
+    const removed = { status: 'removed', name: 'Carla Rojas' };
+    expect(auditDescription(entry({ action: 'student_removed', newValue: removed }))).toBe('retiró a Carla Rojas de una sección');
+    expect(auditDescription(entry({ action: 'student_removed', newValue: { status: 'removed' } }))).toBe('retiró a un estudiante de una sección');
+  });
+
   it('reads the time as UTC, with the zone or without it', () => {
     const sent = utc('2026-11-20T10:12:00');
     expect(whenText(sent.replace('.000Z', ''), NOW)).toBe('hoy, 10:12\u00a0a.\u00a0m.');

@@ -70,7 +70,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
     }
   };
 
-  /** They may go back while it is asked to the server: then there is no screen to leave. */
+  /** Leaves once: they may go back while the student is being removed, and the screen is still there while it closes. */
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -78,22 +78,27 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
       open.current = false;
     };
   }, []);
+  const leave = (go: () => void) => {
+    if (!open.current) return;
+    open.current = false;
+    go();
+  };
   const remove = async () => {
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
       await client.removeStudent(sectionId, studentId);
-      if (open.current) onRemoved();
+      // Still busy while the screen closes: the student is already out.
+      leave(onRemoved);
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
       setBusy(false);
     }
   };
 
   return (
-    <TeacherFrame title={ready ? ready.student.name : 'Estudiante'} subtitle={ready ? subtitleOf(ready) : undefined} onBack={onBack}>
+    <TeacherFrame title={ready ? ready.student.name : 'Estudiante'} subtitle={ready ? subtitleOf(ready) : undefined} onBack={() => leave(onBack)}>
       <LoadGate state={state} onRetry={reload}>
         {(p) => {
           const totalReviews = p.activity.reduce((n, d) => n + d.reviews, 0);
@@ -193,7 +198,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
               )}
 
               <View style={styles.actions}>
-                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} style={t.grow} />
+                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} disabled={busy} style={t.grow} />
                 <Button3D
                   label="Desbloquear unidad"
                   size="secondary"

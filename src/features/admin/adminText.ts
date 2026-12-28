@@ -338,7 +338,8 @@ export function auditDescription(entry: AuditEntry): string {
     case 'enrollment_left':
       return 'salió de una sección';
     case 'student_removed':
-      return 'retiró a un estudiante de una sección';
+      // Older entries do not keep the name.
+      return name ? `retiró a ${name} de una sección` : 'retiró a un estudiante de una sección';
     case 'unit_unlocked':
       return 'desbloqueó una unidad a un estudiante';
     case 'assessment_published':
