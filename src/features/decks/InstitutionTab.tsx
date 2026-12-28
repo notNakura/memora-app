@@ -18,7 +18,7 @@ const toCard = ({ subject, ...deck }: CatalogDeck) => ({
   lockedUnits: [],
 });
 
-export function InstitutionTab({ load }: { load: LoadCatalog }) {
+export function InstitutionTab({ load, onOpenDeck }: { load: LoadCatalog; onOpenDeck: (deckId: number) => void }) {
   const { decks, nextBefore, loading, error, text, setText, q, loadNext } = useCatalog(load);
   return (
     <View style={styles.column}>
@@ -34,7 +34,13 @@ export function InstitutionTab({ load }: { load: LoadCatalog }) {
       {decks.length > 0 ? (
         <View style={styles.list}>
           {decks.map((deck, index) => (
-            <DeckCard key={deck.deckId} deck={toCard(deck)} highlighted={index === 0} showMastery={false} />
+            <DeckCard
+              key={deck.deckId}
+              deck={toCard(deck)}
+              highlighted={index === 0}
+              showMastery={false}
+              onPress={() => onOpenDeck(deck.deckId)}
+            />
           ))}
         </View>
       ) : null}

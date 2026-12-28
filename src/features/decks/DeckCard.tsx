@@ -20,10 +20,10 @@ export const authorText = ({ isOwn, authorName }: Pick<DeckSummary, 'isOwn' | 'a
 export const lockedText = ({ number, previous }: Pick<LockedUnit, 'number' | 'previous'>) =>
   `Unidad ${number} bloqueada hasta dominar la Unidad\u00a0${previous}`;
 
-type Props = { deck: Omit<DeckSummary, 'deckId'>; highlighted: boolean; showMastery: boolean };
+type Props = { deck: Omit<DeckSummary, 'deckId'>; highlighted: boolean; showMastery: boolean; onPress: () => void };
 
-/** Read as a single sentence by screen readers. The first of the list is the white, highlighted one. */
-export function DeckCard({ deck, highlighted, showMastery }: Props) {
+/** Opens the detail; read as a single sentence by screen readers. The first of the list is the white, highlighted one. */
+export function DeckCard({ deck, highlighted, showMastery, onPress }: Props) {
   const details = [
     deck.subjectName,
     plural(deck.cardCount, 'tarjeta', 'tarjetas'),
@@ -42,31 +42,29 @@ export function DeckCard({ deck, highlighted, showMastery }: Props) {
   ].join('. ');
   const tone = highlighted ? onLight : onDark;
   return (
-    <View accessible accessibilityLabel={label}>
-      <Card3D tone={highlighted ? 'white' : 'dark'} contentStyle={styles.card}>
-        <View style={styles.row}>
-          <Text style={[styles.name, { color: tone.name }]}>{deck.name}</Text>
-          {showMastery ? <Text style={[styles.percent, { color: tone.percent }]}>{percentText(deck.mastery)}</Text> : null}
+    <Card3D tone={highlighted ? 'white' : 'dark'} contentStyle={styles.card} onPress={onPress} accessibilityLabel={label}>
+      <View style={styles.row}>
+        <Text style={[styles.name, { color: tone.name }]}>{deck.name}</Text>
+        {showMastery ? <Text style={[styles.percent, { color: tone.percent }]}>{percentText(deck.mastery)}</Text> : null}
+      </View>
+      <Text style={[styles.details, { color: tone.details }]}>{details.join(' · ')}</Text>
+      {deck.isEndorsed ? (
+        <View style={styles.endorsement}>
+          <ShieldCheckIcon color={tone.endorsed} size={16} />
+          <Text style={[styles.endorsementText, { color: tone.endorsed }]}>
+            {author ? `Avalado por el profesor · ${author.replace('Hecho', 'hecho')}` : 'Avalado por el profesor'}
+          </Text>
         </View>
-        <Text style={[styles.details, { color: tone.details }]}>{details.join(' · ')}</Text>
-        {deck.isEndorsed ? (
-          <View style={styles.endorsement}>
-            <ShieldCheckIcon color={tone.endorsed} size={16} />
-            <Text style={[styles.endorsementText, { color: tone.endorsed }]}>
-              {author ? `Avalado por el profesor · ${author.replace('Hecho', 'hecho')}` : 'Avalado por el profesor'}
-            </Text>
-          </View>
-        ) : author ? (
-          <Text style={[styles.details, { color: tone.details }]}>{author}</Text>
-        ) : null}
-        {locked ? <Text style={[styles.details, { color: tone.details }]}>{locked}</Text> : null}
-        {showMastery ? (
-          <View style={[styles.track, { backgroundColor: tone.track }]}>
-            <View testID="mastery-fill" style={[styles.fill, { width: `${deck.mastery ?? 0}%` }]} />
-          </View>
-        ) : null}
-      </Card3D>
-    </View>
+      ) : author ? (
+        <Text style={[styles.details, { color: tone.details }]}>{author}</Text>
+      ) : null}
+      {locked ? <Text style={[styles.details, { color: tone.details }]}>{locked}</Text> : null}
+      {showMastery ? (
+        <View style={[styles.track, { backgroundColor: tone.track }]}>
+          <View testID="mastery-fill" style={[styles.fill, { width: `${deck.mastery ?? 0}%` }]} />
+        </View>
+      ) : null}
+    </Card3D>
   );
 }
 

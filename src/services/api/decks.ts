@@ -22,12 +22,30 @@ export type CatalogPage = {
 };
 export type CatalogQuery = { q: string; before: number | null };
 
+export type DeckDetail = CatalogDeck & {
+  sourceDeckId: number | null;
+  /** Null without an endorsement, or when the teacher chose not to show their name. */
+  endorsedBy: string | null;
+  /** In order; cards without a unit come last, with null unitId, number and name. */
+  units: { unitId: number | null; number: number | null; name: string | null; cardCount: number }[];
+  preview: { cardId: number; type: string; front: string; back: string }[];
+};
+
 export const decksApi = {
   list(accessToken: string, institutionId: number, { q, before }: CatalogQuery) {
     const params = [...(q ? [`q=${encodeURIComponent(q)}`] : []), ...(before === null ? [] : [`before=${before}`])];
     const query = params.length ? `?${params.join('&')}` : '';
     return request<CatalogPage>(`/institutions/${institutionId}/decks${query}`, { token: accessToken });
   },
+  detail: (accessToken: string, institutionId: number, deckId: number) =>
+    request<{ deck: DeckDetail }>(`/institutions/${institutionId}/decks/${deckId}`, { token: accessToken }),
+  /** `clientId` is generated once per copy: repeating it returns the copy already made. */
+  copy: (accessToken: string, institutionId: number, deckId: number, clientId: string) =>
+    request<{ deck: { deckId: number } }>(`/institutions/${institutionId}/decks/${deckId}/copy`, {
+      method: 'POST',
+      body: { clientId },
+      token: accessToken,
+    }),
 };
 
 export type DecksApi = typeof decksApi;

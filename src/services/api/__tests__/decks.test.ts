@@ -14,6 +14,14 @@ it('asks for the catalog of one institution, with the search and the page only w
   ]);
 });
 
+it('detail and copy of one deck; the copy carries its clientId', async () => {
+  await decksApi.detail('tok', 4, 7);
+  await decksApi.copy('tok', 4, 7, 'uuid-1');
+  expect(fetchMock.mock.calls[0][0]).toMatch(/\/institutions\/4\/decks\/7$/);
+  expect(fetchMock.mock.calls[1][0]).toMatch(/\/institutions\/4\/decks\/7\/copy$/);
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ clientId: 'uuid-1' }) });
+});
+
 it('a connection that never answers ends as no connection', async () => {
   await expect(withDeadline(new Promise(() => undefined), 5)).rejects.toMatchObject({ code: 'NETWORK' });
   await expect(withDeadline(Promise.resolve('ok'), 5)).resolves.toBe('ok');

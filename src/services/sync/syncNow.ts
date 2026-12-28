@@ -86,6 +86,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     notices: [],
   };
   let cursor: string | null = null;
+  const notices = new Set<string>();
   try {
     // Rejected changes stay queued with their reason but are not sent again; drafts of online-only tables
     // (deck, card, card_option) wait for the publish flow.
@@ -112,6 +113,12 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
         if (!change) continue;
         if (r.status === 'rejected') {
           outcome.rejected += 1;
+          if (change.table_name === 'deck_subscription') {
+            // Not kept: the pull below brings back what the server has, and the person can try again.
+            await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [r.id]);
+            notices.add(`No se guardó un cambio en tus mazos. ${r.reason ?? ''}`.trim());
+            continue;
+          }
           await db.runAsync('UPDATE pending_change SET rejected_reason = ? WHERE change_id = ?', [
             r.reason ?? 'El servidor rechazó este cambio.',
             r.id,
@@ -135,7 +142,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     const pull = await call((token) => api.pull(token, since));
     const applied = await applyPull(db, pull);
     outcome.received = applied.received;
-    outcome.notices = applied.notices;
+    applied.notices.forEach((notice) => notices.add(notice));
     outcome.result = outcome.rejected > 0 ? 'partial' : 'success';
     cursor = pull.cursor;
   } catch (err) {
@@ -143,6 +150,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     outcome.result = outcome.sent > 0 ? 'partial' : 'failed';
     outcome.error = err instanceof Error ? err.message : String(err);
   }
+  outcome.notices = [...notices];
   await log(db, deps, outcome, cursor);
   return outcome;
 }

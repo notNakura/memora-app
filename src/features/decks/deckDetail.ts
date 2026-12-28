@@ -1,0 +1,111 @@
+// Data and local changes of Detalle del mazo (18). What is on the phone works offline; adding, removing and the
+// personal exam date are rows of deck_subscription, sent by the sync engine (docs/07_sincronizacion.md).
+import type { DeckDetail } from '../../services/api/decks';
+import { runExclusive, type SyncDatabase, withForeignKeysOff } from '../../services/sync/database';
+import { recordChange } from '../../services/sync/recordChange';
+import { type DeckRole, readDeckRow } from './deckList';
+import { type LockedUnit, readLockedUnits } from './lockedUnits';
+
+export type DeckContent = Pick<
+  DeckDetail,
+  'name' | 'visibility' | 'authorName' | 'isOwn' | 'cardCount' | 'isEndorsed' | 'endorsedBy' | 'units'
+> & { subjectName: string; preview: { cardId: number; front: string; back: string }[] };
+
+/** What the person does with the deck, known by the phone even when the deck itself is not downloaded. */
+export type DeckStudy = {
+  isAssigned: boolean;
+  isAdded: boolean;
+  /** Days as YYYY-MM-DD. `mine` may be past; `teacher` and `next`, the one in use, are from today on. */
+  exam: { mine: string | null; teacher: string | null; next: string | null };
+  lockedUnits: LockedUnit[];
+};
+
+export type LocalDeck = {
+  /** Null when the deck is not on the phone. */
+  content: DeckContent | null;
+  /** Still on the phone, but nobody can study it. */
+  removed: 'hidden' | 'deleted' | null;
+  study: DeckStudy;
+};
+
+export type DeckScope = { userId: number; institutionId: number; role: DeckRole; deckId: number };
+
+/** As many as the server shows. */
+const PREVIEW_CARDS = 3;
+const day = (date: string | null | undefined) => date?.slice(0, 10) ?? null;
+
+export async function readLocalDeck(db: SyncDatabase, scope: DeckScope, today = new Date()): Promise<LocalDeck> {
+  const { userId, role, deckId } = scope;
+  const flags = await db.getFirstAsync<{ is_hidden: number; is_deleted: number }>(
+    'SELECT is_hidden, is_deleted FROM deck WHERE deck_id = ?',
+    [deckId],
+  );
+  const subscription = await db.getFirstAsync<{ exam_date: string | null }>(
+    'SELECT exam_date FROM deck_subscription WHERE student_id = ? AND deck_id = ?',
+    [userId, deckId],
+  );
+  const row = await readDeckRow(db, { ...scope, today }, deckId);
+  const locked = role === 'student' && row ? await readLockedUnits(db, userId, today) : null;
+  const study: DeckStudy = {
+    isAssigned: Boolean(row?.is_assigned),
+    isAdded: subscription !== null,
+    exam: { mine: day(subscription?.exam_date), teacher: day(row?.teacher_exam_date), next: day(row?.exam_date) },
+    lockedUnits: locked?.get(deckId) ?? [],
+  };
+  const removed = flags?.is_deleted ? 'deleted' : flags?.is_hidden ? 'hidden' : null;
+  if (!row) return { content: null, removed, study };
+
+  const units = await db.getAllAsync<DeckContent['units'][number]>(
+    `SELECT u.unit_id AS unitId, u.number, u.name, COUNT(*) AS cardCount
+       FROM card c LEFT JOIN unit u ON u.unit_id = c.unit_id
+      WHERE c.deck_id = ? AND c.is_active GROUP BY u.unit_id ORDER BY u.number IS NULL, u.number`,
+    [deckId],
+  );
+  const preview = await db.getAllAsync<DeckContent['preview'][number]>(
+    `SELECT card_id AS cardId, front, back FROM card WHERE deck_id = ? AND is_active ORDER BY card_id LIMIT ${PREVIEW_CARDS}`,
+    [deckId],
+  );
+  return {
+    content: {
+      name: row.name,
+      visibility: row.visibility,
+      subjectName: row.subject_name,
+      authorName: row.author_name,
+      isOwn: Boolean(row.is_own),
+      cardCount: row.total,
+      isEndorsed: Boolean(row.is_endorsed),
+      // The teacher's name is not downloaded.
+      endorsedBy: null,
+      units,
+      preview,
+    },
+    removed,
+    study,
+  };
+}
+
+export const contentOf = ({ subject, ...deck }: DeckDetail): DeckContent => ({ ...deck, subjectName: subject.name });
+
+type Subscription = Pick<DeckScope, 'userId' | 'deckId'>;
+const keyOf = ({ userId, deckId }: Subscription) => ({ student_id: userId, deck_id: deckId });
+const recordId = ({ userId, deckId }: Subscription) => `${userId}:${deckId}`;
+
+/** The deck arrives with the next sync, so its row may not exist yet: that is why foreign keys are off. */
+export const addDeck = (db: SyncDatabase, deck: Subscription) =>
+  withForeignKeysOff(db, () => recordChange(db, 'deck_subscription', recordId(deck), 'insert', keyOf(deck)));
+
+/** Only the subscription goes: card_state and review_log keep the progress. */
+export const removeDeck = (db: SyncDatabase, deck: Subscription) =>
+  runExclusive(db, () => recordChange(db, 'deck_subscription', recordId(deck), 'delete', keyOf(deck)));
+
+/** Personal exam date (RF-30), also of assigned and own decks; null removes it and keeps the deck. */
+export const saveExamDate = (db: SyncDatabase, deck: Subscription, date: string | null) =>
+  runExclusive(db, async () => {
+    const exists = await db.getFirstAsync('SELECT 1 FROM deck_subscription WHERE student_id = ? AND deck_id = ?', [
+      deck.userId,
+      deck.deckId,
+    ]);
+    if (!exists) await recordChange(db, 'deck_subscription', recordId(deck), 'insert', keyOf(deck));
+    // Apart from the insert, which the server ignores when another phone had already added the deck.
+    await recordChange(db, 'deck_subscription', recordId(deck), 'update', { ...keyOf(deck), exam_date: date });
+  });
