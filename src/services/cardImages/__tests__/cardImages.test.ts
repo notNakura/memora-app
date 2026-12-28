@@ -31,6 +31,7 @@ const sync = (userId = LUIS) => syncImages(phone.db, call, userId);
 
 beforeEach(async () => {
   emptyPhone();
+  forgetOtherAccounts(LUIS);
   asked = [];
   answer = () => image();
   jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
@@ -110,12 +111,47 @@ it('a server that never answers does not leave it waiting forever', async () => 
     const failed = expect(fetchImage(call, LUIS, 'a')).rejects.toEqual(offline());
     await jest.advanceTimersByTimeAsync(60_000);
     await failed;
-    // It can be asked again.
+    // It can be asked again, once the first one is taken for dead.
+    await jest.advanceTimersByTimeAsync(120_000);
     answer = () => image();
     await expect(fetchImage(call, LUIS, 'a')).resolves.toMatch(/a\.jpg$/);
   } finally {
     jest.useRealTimers();
   }
+});
+
+describe('an image that takes more than a minute', () => {
+  let arrive: () => Promise<void>;
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    cards('a');
+    let finish: (res: Response) => void;
+    answer = () => new Promise((resolve) => (finish = resolve));
+    arrive = async () => {
+      finish(await image());
+      await jest.advanceTimersByTimeAsync(0);
+    };
+    const first = sync();
+    await jest.advanceTimersByTimeAsync(60_000);
+    // The sync goes on without it.
+    await first;
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('is kept when it arrives, and the next sync does not ask for it again', async () => {
+    const next = sync();
+    await jest.advanceTimersByTimeAsync(5_000);
+    await arrive();
+    await next;
+    expect(asked).toEqual(['a']);
+    expect(imageUri(LUIS, 'a')).not.toBeNull();
+  });
+
+  it('is not kept when another account signed in meanwhile', async () => {
+    forgetOtherAccounts(ANA);
+    await arrive();
+    expect(allFiles()).toEqual([]);
+  });
 });
 
 it('two cards waiting for the same image download it once, and both know when it arrives', async () => {
