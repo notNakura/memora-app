@@ -1,5 +1,6 @@
 // Data of Mazos (17), read only from the local database so it works offline (docs/07_sincronizacion.md).
 import type { SyncDatabase } from '../../services/sync/database';
+import { type LockedUnit, readLockedUnits } from './lockedUnits';
 
 export type DeckRole = 'student' | 'teacher';
 
@@ -7,6 +8,9 @@ export type DeckSummary = {
   deckId: number;
   name: string;
   subjectName: string;
+  /** Null when the author chose not to show it. */
+  authorName: string | null;
+  isOwn: boolean;
   /** Active cards only. */
   cardCount: number;
   /** Days until the nearest exam (section or personal) from today on; 0 = today, null = no exam ahead. */
@@ -15,20 +19,28 @@ export type DeckSummary = {
   isEndorsed: boolean;
   /** 0-100, or null while the person has not reviewed any of its cards. */
   mastery: number | null;
+  /** Locked units with cards of this deck, in order; always empty for a teacher. */
+  lockedUnits: LockedUnit[];
 };
 
 export type DeckLists = { assigned: DeckSummary[]; mine: DeckSummary[] };
 
 type Scope = { userId: number; institutionId: number; role: DeckRole; today?: Date };
 
-type DeckRow = {
+/** A deck of the local database, before it is told apart as assigned or own. */
+export type DeckRow = {
   deck_id: number;
   name: string;
   subject_name: string;
+  author_name: string | null;
+  is_own: number;
+  visibility: 'private' | 'section' | 'institution';
   is_assigned: number;
   is_mine: number;
   is_endorsed: number;
+  /** Nearest exam from today on, whoever set it, and nearest one set by a teacher. */
   exam_date: string | null;
+  teacher_exam_date: string | null;
   total: number;
   reviewed: number;
   mastered: number;
@@ -41,7 +53,7 @@ const MY_SECTIONS: Record<DeckRole, string> = {
   teacher: 'SELECT s.section_id FROM section s JOIN me ON s.teacher_id = me.user_id WHERE NOT s.is_archived',
 };
 
-const decksSql = (role: DeckRole) => `
+const decksSql = (role: DeckRole, where: string) => `
 WITH me (user_id, institution_id, today) AS (VALUES (?, ?, ?)),
 my_section AS (${MY_SECTIONS[role]}),
 assigned AS (
@@ -62,12 +74,15 @@ progress AS (
    GROUP BY c.deck_id
 )
 SELECT * FROM (
-  SELECT d.deck_id, d.name, subj.name AS subject_name,
+  SELECT d.deck_id, d.name, subj.name AS subject_name, d.author_name, d.author_id = me.user_id AS is_own, d.visibility,
          d.deck_id IN (SELECT deck_id FROM assigned) AS is_assigned,
-         (d.author_id = me.user_id OR d.deck_id IN (SELECT deck_id FROM added)) AS is_mine,
+         (d.author_id = me.user_id OR (d.deck_id IN (SELECT deck_id FROM added)
+           AND d.deck_id NOT IN (SELECT deck_id FROM assigned))) AS is_mine,
          EXISTS (SELECT 1 FROM deck_endorsement de WHERE de.deck_id = d.deck_id AND de.status = 'approved'
                     AND de.section_id IN (SELECT section_id FROM my_section)) AS is_endorsed,
-         exam.exam_date, COALESCE(p.total, 0) AS total, COALESCE(p.reviewed, 0) AS reviewed,
+         exam.exam_date,
+         (SELECT MIN(s.exam_date) FROM assigned s WHERE s.deck_id = d.deck_id AND s.exam_date >= me.today) AS teacher_exam_date,
+         COALESCE(p.total, 0) AS total, COALESCE(p.reviewed, 0) AS reviewed,
          COALESCE(p.mastered, 0) AS mastered
     FROM deck d
     JOIN subject subj ON subj.subject_id = d.subject_id
@@ -76,11 +91,11 @@ SELECT * FROM (
     LEFT JOIN exam ON exam.deck_id = d.deck_id
     LEFT JOIN progress p ON p.deck_id = d.deck_id
    WHERE NOT d.is_deleted AND NOT d.is_hidden
-) WHERE is_assigned OR is_mine`;
+) WHERE ${where}`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The phone's calendar day as YYYY-MM-DD: exam dates are days, without a time or a zone. */
-const localDay = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+export const localDay = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from)) / 86_400_000);
 
@@ -103,7 +118,8 @@ export async function readDeckLists(
   { userId, institutionId, role, today = new Date() }: Scope,
 ): Promise<DeckLists> {
   const day = localDay(today);
-  const rows = await db.getAllAsync<DeckRow>(decksSql(role), [userId, institutionId, day]);
+  const rows = await db.getAllAsync<DeckRow>(decksSql(role, 'is_assigned OR is_mine'), [userId, institutionId, day]);
+  const locked = role === 'student' ? await readLockedUnits(db, userId, today) : new Map<number, LockedUnit[]>();
   const pick = (belongs: (row: DeckRow) => number) =>
     rows
       .filter((row) => belongs(row))
@@ -111,13 +127,30 @@ export async function readDeckLists(
         deckId: row.deck_id,
         name: row.name,
         subjectName: row.subject_name,
+        authorName: row.author_name,
+        isOwn: Boolean(row.is_own),
         cardCount: row.total,
         daysToExam: row.exam_date === null ? null : daysBetween(day, row.exam_date),
         isEndorsed: Boolean(row.is_endorsed),
         mastery: masteryOf(row),
+        lockedUnits: locked.get(row.deck_id) ?? [],
       }))
       .sort(byExamThenName);
   return { assigned: pick((row) => row.is_assigned), mine: pick((row) => row.is_mine) };
+}
+
+/** Any deck of the institution that is on the phone, studied or not; null without one or when it is hidden or deleted. */
+export const readDeckRow = (
+  db: SyncDatabase,
+  { userId, institutionId, role, today = new Date() }: Scope,
+  deckId: number,
+): Promise<DeckRow | null> =>
+  db.getFirstAsync<DeckRow>(decksSql(role, 'deck_id = ?'), [userId, institutionId, localDay(today), deckId]);
+
+/** Decks of the person that an administrator hid: the server still lists them to their author. */
+export async function readHiddenDeckIds(db: SyncDatabase): Promise<Set<number>> {
+  const rows = await db.getAllAsync<{ deck_id: number }>('SELECT deck_id FROM deck WHERE is_hidden', []);
+  return new Set(rows.map((row) => row.deck_id));
 }
 
 /**

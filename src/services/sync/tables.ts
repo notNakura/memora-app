@@ -56,11 +56,11 @@ export const PRIMARY_KEYS: Record<string, string[]> = {
 
 /**
  * Tables the server sends in full on every pull (see memora-api src/sync/pull.ts): rows missing from the
- * snapshot no longer belong on the phone and are deleted.
+ * snapshot no longer belong on the phone and are deleted, except those with a change still to send.
  */
 export const SNAPSHOT_TABLES = new Set([
   'app_user', 'institution', 'membership', 'area', 'academic_term', 'subject', 'unit', 'section', 'enrollment',
-  'unit_unlock', 'deck', 'card', 'card_option', 'deck_endorsement', 'deck_assignment', 'assessment', 'question',
+  'unit_unlock', 'deck', 'card', 'card_option', 'deck_endorsement', 'deck_assignment', 'deck_subscription', 'assessment', 'question',
   'assessment_exception', 'reinforcement_plan', 'plan_card', 'badge', 'user_badge',
 ]);
 

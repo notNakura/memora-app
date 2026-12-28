@@ -3,7 +3,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isSyncing, onSyncFinished, requestSync } from '../../services/sync';
+import { isSyncing, lastSyncOutcome, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { Loaded } from '../teacher/parts';
 import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } from './deckList';
@@ -11,6 +11,7 @@ import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } fro
 /** A connection that never answers must not keep the screen loading. */
 export const MAX_WAIT_MS = 20_000;
 export const NOT_DOWNLOADED = 'No pudimos descargar tus mazos. Revisa tu conexión a internet e intenta de nuevo.';
+export const SERVER_FAILED = 'No pudimos descargar tus mazos: el servidor de Memora tuvo un problema. Intenta de nuevo en unos minutos.';
 const NOT_READ = 'No pudimos leer tus mazos. Intenta de nuevo.';
 
 export function useDeckLists(userId: number, institutionId: number, role: DeckRole) {
@@ -27,7 +28,10 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
       // Asked before reading: a sync that ends in between reloads the lists again.
       const download = await institutionDownload(db, { userId, institutionId }, isSyncing(db));
       if (download === 'waiting') return show({ status: 'loading' });
-      if (download === 'failed') return show({ status: 'error', message: NOT_DOWNLOADED });
+      if (download === 'failed') {
+        const serverFailed = lastSyncOutcome(db)?.offline === false;
+        return show({ status: 'error', message: serverFailed ? SERVER_FAILED : NOT_DOWNLOADED });
+      }
       show({ status: 'ready', data: await readDeckLists(db, { userId, institutionId, role }) });
     } catch {
       show({ status: 'error', message: NOT_READ });

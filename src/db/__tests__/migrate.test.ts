@@ -22,6 +22,11 @@ const tableNames = (raw: DatabaseSync) =>
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all() as { name: string }[]).map((r) => r.name);
 
+/** Undoes the upgrades, to test them on a phone that still has the old columns. */
+const TO_VERSION_3 = 'ALTER TABLE deck DROP COLUMN author_name; PRAGMA user_version = 3;';
+const TO_VERSION_2 = `${TO_VERSION_3}
+ALTER TABLE pending_change DROP COLUMN rejected_reason; ALTER TABLE sync_log DROP COLUMN cursor;`;
+
 const insertUser = "INSERT INTO app_user (email) VALUES ('luis.perez@gmail.com')";
 
 describe('migrateDbIfNeeded', () => {
@@ -33,8 +38,8 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(3);
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(DATABASE_VERSION).toBe(4);
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
   });
 
   it('adds the sync columns: pending_change.rejected_reason and sync_log.cursor', async () => {
@@ -50,21 +55,44 @@ describe('migrateDbIfNeeded', () => {
     const { raw, db } = openTestDb();
     await migrateDbIfNeeded(db);
     // Simulate a phone still on version 2: no sync columns yet.
-    raw.exec('ALTER TABLE pending_change DROP COLUMN rejected_reason; ALTER TABLE sync_log DROP COLUMN cursor;');
+    raw.exec(TO_VERSION_2);
     raw.exec('PRAGMA user_version = 2');
     raw.exec(insertUser);
 
     await migrateDbIfNeeded(db);
 
     expect(raw.prepare('SELECT COUNT(*) AS n FROM app_user').get()).toEqual({ n: 1 });
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
     raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('streak', '1', 'update', '{}', 'x')");
+  });
+
+  it('upgrades a version-3 phone to store the author, keeping its decks, progress and pending changes', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(TO_VERSION_3);
+    raw.exec(`PRAGMA foreign_keys = OFF;
+      INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (1, 2, 1, 'Modelo ER');
+      INSERT INTO card_state (student_id, card_id, status, stability, difficulty) VALUES (3, 10, 'mastered', 30, 5);
+      INSERT INTO sync_log (user_id, device, result, cursor) VALUES (3, 'Android', 'success', 'c1');
+      INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason)
+        VALUES ('review_log', 'r1', 'insert', '{"review_id":"r1"}', NULL), ('review_log', 'r2', 'insert', '{}', 'motivo');`);
+
+    await migrateDbIfNeeded(db);
+
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
+    expect(raw.prepare('SELECT name, author_name FROM deck').all()).toEqual([{ name: 'Modelo ER', author_name: null }]);
+    expect(raw.prepare('SELECT status FROM card_state').all()).toEqual([{ status: 'mastered' }]);
+    expect(raw.prepare('SELECT cursor FROM sync_log').all()).toEqual([{ cursor: 'c1' }]);
+    expect(raw.prepare('SELECT record_id, payload_json, rejected_reason FROM pending_change').all()).toEqual([
+      { record_id: 'r1', payload_json: '{"review_id":"r1"}', rejected_reason: null },
+      { record_id: 'r2', payload_json: '{}', rejected_reason: 'motivo' },
+    ]);
   });
 
   it('can resume after the app dies right after the upgrade commits (version saved in the same transaction)', async () => {
     const { raw, db } = openTestDb();
     await migrateDbIfNeeded(db);
-    raw.exec('ALTER TABLE pending_change DROP COLUMN rejected_reason; ALTER TABLE sync_log DROP COLUMN cursor;');
+    raw.exec(TO_VERSION_2);
     raw.exec('PRAGMA user_version = 2');
 
     // The app dies before any statement that runs after the upgrade's COMMIT.
@@ -121,7 +149,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).not.toContain('role');
     expect(raw.prepare('SELECT COUNT(*) AS n FROM app_user').get()).toEqual({ n: 0 });
     raw.exec(insertUser); // new shape: no role_id, personal data optional
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
     expect(raw.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
   });
 });

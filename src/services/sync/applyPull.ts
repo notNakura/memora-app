@@ -74,13 +74,14 @@ async function upsert(db: SyncDatabase, table: string, row: SyncRow) {
   );
 }
 
-/** Deletes local rows of a snapshot table that the server no longer sends. */
-async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[]) {
+/** Deletes local rows of a snapshot table that the server no longer sends, unless it has not heard of them yet. */
+async function dropMissing(db: SyncDatabase, table: string, rows: SyncRow[], stillPending: ReadonlySet<string>) {
   const keys = PRIMARY_KEYS[table];
   const keep = new Set(rows.map((r) => recordIdOf(table, r)));
   const local = await db.getAllAsync<SyncRow>(`SELECT ${keys.join(', ')} FROM ${table}`, []);
   for (const row of local) {
-    if (keep.has(recordIdOf(table, row))) continue;
+    const id = recordIdOf(table, row);
+    if (keep.has(id) || stillPending.has(`${table}|${id}`)) continue;
     await db.runAsync(
       `DELETE FROM ${table} WHERE ${keys.map((k) => `${k} = ?`).join(' AND ')}`,
       keys.map((k) => toBindValue(row[k])),
@@ -171,7 +172,7 @@ export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{
         if (removed.has(row.institution_id as number)) continue;
         await upsert(db, table, row);
       }
-      if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows);
+      if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending);
     }
     return { received, notices: result };
   });

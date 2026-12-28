@@ -11,19 +11,22 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
   deckId: 1,
   name: 'Modelo Entidad-Relación',
   subjectName: 'Sistemas de Información III',
+  authorName: null,
+  isOwn: false,
   cardCount: 42,
   daysToExam: 12,
   isEndorsed: false,
   mastery: 78,
+  lockedUnits: [],
   ...over,
 });
 const ready = (lists: Partial<DeckLists>): Loaded<DeckLists> => ({ status: 'ready', data: { assigned: [], mine: [], ...lists } });
 
 async function show(role: DeckRole, state: Loaded<DeckLists>) {
-  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn() };
+  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
+      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} loadCatalog={jest.fn()} onOpenDeck={handlers.onOpenDeck} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
     </SafeAreaProvider>,
   );
   return handlers;
@@ -42,11 +45,29 @@ describe('Mazos (17)', () => {
     expect(screen.getByLabelText('Nuevo. Sistemas de Información III. 1 tarjeta. Dominio: sin datos todavía')).toBeTruthy();
   });
 
+  it('author and the next locked unit; the own decks are recognised without a name', async () => {
+    const lockedUnits = [{ unitId: 12, number: 2, previous: 1 }, { unitId: 13, number: 3, previous: 2 }];
+    await show('student', ready({
+      assigned: [
+        deck({ authorName: 'Carla Rojas', lockedUnits }),
+        deck({ deckId: 2, name: 'Avalado', authorName: 'Carla Rojas', isEndorsed: true }),
+        deck({ deckId: 3, name: 'Propio', isOwn: true }),
+        deck({ deckId: 4, name: 'Sin nombre' }),
+      ],
+    }));
+    expect(screen.getByText('Hecho por Carla Rojas')).toBeTruthy();
+    expect(screen.getByText('Unidad 2 bloqueada hasta dominar la Unidad 1')).toBeTruthy();
+    expect(screen.queryByText(/Unidad 3 bloqueada/)).toBeNull();
+    expect(screen.getByText('Avalado por el profesor · hecho por Carla Rojas')).toBeTruthy();
+    expect(screen.getByLabelText(/^Propio\..* Hecho por ti\./)).toBeTruthy();
+    expect(screen.getByLabelText(/^Sin nombre\./).props.accessibilityLabel).not.toMatch(/hecho por/i);
+  });
+
   it('teacher: no mastery of their own and no "Unirme a una sección"', async () => {
     await show('teacher', ready({ assigned: [deck({ mastery: null })] }));
     expect(screen.getByLabelText('Modelo Entidad-Relación. Sistemas de Información III. 42 tarjetas. Examen en 12 días')).toBeTruthy();
     expect(screen.queryByTestId('mastery-fill')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unirme a una sección con código' })).toBeNull();
   });
 
   it.each([
@@ -59,13 +80,14 @@ describe('Mazos (17)', () => {
   });
 
   it('Míos shows the own decks; only Asignados offers to join a section', async () => {
-    const { onJoinSection } = await show('student', ready({ mine: [deck({ name: 'Resumen propio' })] }));
+    const { onJoinSection, onOpenDeck } = await show('student', ready({ mine: [deck({ name: 'Resumen propio' })] }));
     expect(screen.getByText('Aún no tienes mazos asignados')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
     expect(onJoinSection).toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
-    expect(screen.getByText('Resumen propio')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unirme a una sección con código' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /^Resumen propio\./ }));
+    expect(onOpenDeck).toHaveBeenCalledWith(1);
   });
 
   it('each empty tab explains itself, for the teacher too', async () => {

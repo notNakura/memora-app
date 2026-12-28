@@ -7,7 +7,8 @@
 --   * No tiene los disparadores (último administrador, cupo de la sección)
 --     ni la validación del alfabeto de los códigos: los aplica el servidor.
 --   * Tipos simplificados (TEXT para fechas y UUID, INTEGER para booleanos).
---   * Agrega pending_change, la cola de cambios por enviar.
+--   * Agrega pending_change, la cola de cambios por enviar, sync_log.cursor
+--     y deck.author_name; deck.client_id se queda en el servidor.
 -- Los UUID se generan en el teléfono (expo-crypto) para que no choquen.
 -- =====================================================================
 PRAGMA foreign_keys = ON;
@@ -149,6 +150,7 @@ CREATE TABLE deck (
                     CHECK (visibility IN ('private','section','institution')),
     is_hidden       INTEGER       NOT NULL DEFAULT 0,   
     is_deleted      INTEGER       NOT NULL DEFAULT 0,   
+    author_name     TEXT,   -- nombre del autor, si aceptó mostrarlo; app_user no se descarga
     created_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -425,7 +427,8 @@ CREATE TABLE sync_log (
     records_sent      INT          NOT NULL DEFAULT 0 CHECK (records_sent >= 0),
     records_received  INT          NOT NULL DEFAULT 0 CHECK (records_received >= 0),
     conflicts         INT          NOT NULL DEFAULT 0 CHECK (conflicts >= 0),
-    result            VARCHAR(10)  NOT NULL CHECK (result IN ('success','partial','failed'))
+    result            VARCHAR(10)  NOT NULL CHECK (result IN ('success','partial','failed')),
+    cursor            TEXT   -- punto de la última descarga completa
 );
 
 -- Cola de cambios pendientes de enviar al servidor
@@ -435,7 +438,8 @@ CREATE TABLE pending_change (
     record_id     TEXT    NOT NULL,
     operation     TEXT    NOT NULL CHECK (operation IN ('insert','update','delete')),
     payload_json  TEXT    NOT NULL,
-    occurred_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    occurred_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    rejected_reason TEXT   -- motivo del servidor si no aceptó el cambio
 );
 
 CREATE INDEX ix_card_state_due ON card_state (student_id, due_at);
