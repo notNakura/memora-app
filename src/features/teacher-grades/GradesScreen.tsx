@@ -1,7 +1,7 @@
 // Pantalla 32 · Notas de la evaluación (RF-39, RF-41, CU-24, CU-25): how many presented it, the grade of each student,
 // the CSV file and the actions of the assessment. Visual reference: design/pantallas_png/32_Notas_de_la_evaluacion.png
 import { useState } from 'react';
-import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -21,9 +21,11 @@ type Props = {
   onRefresh: () => void;
   onBack: () => void;
   onEdit: () => void;
+  /** Desempeño del estudiante (28), where extra time is granted. */
+  onStudent: (studentId: number) => void;
 };
 
-export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onEdit }: Props) {
+export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onEdit, onStudent }: Props) {
   const { assessment, summary, students } = grades;
   const { message, busy } = actions;
   const [asking, setAsking] = useState<'close' | 'reopen' | null>(null);
@@ -62,7 +64,16 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
       <FlatList
         data={students}
         keyExtractor={(s) => String(s.studentId)}
-        renderItem={({ item, index }) => <StudentRow student={item} isStacked={isStacked} isFirst={index === 0} isLast={index === students.length - 1} />}
+        renderItem={({ item, index }) => (
+          <StudentRow
+            student={item}
+            isStacked={isStacked}
+            isFirst={index === 0}
+            isLast={index === students.length - 1}
+            // The rest can no longer be consulted there.
+            onPress={item.isEnrolled && !assessment.isSectionArchived ? () => onStudent(item.studentId) : undefined}
+          />
+        )}
         style={styles.list}
         contentContainerStyle={[styles.column, styles.content]}
         ListHeaderComponent={
@@ -91,6 +102,9 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
                 spoken={summary.averageGrade === null ? 'Promedio: sin notas todavía' : `Promedio: ${decimal(summary.averageGrade)} sobre 20`}
               />
             </View>
+            {assessment.isSectionArchived || students.length === 0 ? null : (
+              <Text style={typography.secondary}>Toca a un estudiante para ver su desempeño o darle tiempo extra.</Text>
+            )}
             {isStacked || students.length === 0 ? null : (
               // Each row already says what its numbers are.
               <View style={[styles.row, styles.tableHead]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
@@ -141,15 +155,29 @@ function Fact({ tone, value, label, spoken }: { tone: 'white' | 'mint' | 'dark';
 
 const MARK_COLORS: Record<Mark['tone'], string> = { plan: colors.amber, granted: colors.mint, plain: colors.textSecondaryOnDark };
 
-type RowProps = { student: StudentGrade; isStacked: boolean; isFirst: boolean; isLast: boolean };
+type RowProps = { student: StudentGrade; isStacked: boolean; isFirst: boolean; isLast: boolean; onPress?: () => void };
 
-function StudentRow({ student, isStacked, isFirst, isLast }: RowProps) {
+function StudentRow({ student, isStacked, isFirst, isLast, onPress }: RowProps) {
   const counting = countingOf(student);
   const mastery = counting ? `${decimal(counting.masteryPct)}\u00a0%` : '—';
   const attempt = counting ? String(counting.attemptNumber) : '—';
   const grade = counting ? decimal(counting.grade) : '—';
   return (
-    <View accessible accessibilityLabel={studentLabel(student)} style={[styles.row, isStacked && styles.stacked, isStacked && isFirst && styles.firstStacked, isLast && styles.lastRow]}>
+    <Pressable
+      accessible
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={studentLabel(student)}
+      accessibilityHint={onPress ? 'Abre su desempeño' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        isStacked && styles.stacked,
+        isStacked && isFirst && styles.firstStacked,
+        isLast && styles.lastRow,
+        pressed && styles.pressed,
+      ]}
+    >
       <View style={!isStacked && styles.name}>
         <Text style={typography.body}>{student.name}</Text>
         {marksOf(student).map(({ tone, text }) => (
@@ -169,7 +197,7 @@ function StudentRow({ student, isStacked, isFirst, isLast }: RowProps) {
           <Text style={[typography.bodyStrong, styles.grade]}>{grade}</Text>
         </>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -187,6 +215,7 @@ const styles = StyleSheet.create({
   factValue: { fontFamily: fonts.display, fontSize: 24 },
   factLabel: { fontFamily: fonts.body, fontSize: 13, lineHeight: 17 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.surface },
+  pressed: { backgroundColor: colors.surfaceEdge },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   // Without the row of titles above it.
   firstStacked: { marginTop: 12, borderTopLeftRadius: radius.field, borderTopRightRadius: radius.field },

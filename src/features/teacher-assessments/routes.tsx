@@ -267,7 +267,7 @@ function GuardedForm({ onSaved, ...form }: GuardedProps) {
   );
 }
 
-function LeaveSheet({ visible, onStay, onLeave }: { visible: boolean; onStay: () => void; onLeave: () => void }) {
+export function LeaveSheet({ visible, onStay, onLeave }: { visible: boolean; onStay: () => void; onLeave: () => void }) {
   return (
     <Sheet visible={visible} title="No has guardado los cambios" onClose={onStay}>
       <Text style={typography.body}>Si sales ahora, se pierde lo que cambiaste y no guardaste.</Text>

@@ -96,6 +96,13 @@ it('sums up the assessment and shows each student with the marks of the design',
   }
 });
 
+it('opens the student with this assessment, but not who left the section', async () => {
+  await show(grades({}, [student(3, 'Carla Rojas'), student(6, 'Ximena Zapata', [], { isEnrolled: false })]));
+  await press(/^Carla Rojas/);
+  expect(mockRouter.push.mock.calls).toEqual([['/section/1/student/3?assessment=40']]);
+  expect(screen.queryByRole('button', { name: /^Ximena Zapata/ })).toBeNull();
+});
+
 it('exports the file once', async () => {
   const csv = jest.spyOn(api, 'gradesCsv').mockResolvedValue('Cédula;Nombre\r\n');
   await show(grades());
