@@ -63,7 +63,8 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
   const full = form.cards.length >= MAX_CARDS;
   const wrong = form.cards.findIndex((c) => cardErrors[c.key]);
 
-  const open = useCallback((card: FormCard) => setEditing({ card }), []);
+  /** Not while it is being saved: see useDeckForm. */
+  const open = useCallback((card: FormCard | null) => (busy ? undefined : setEditing({ card })), [busy]);
   const renderCard = useCallback(
     ({ item, index }: { item: FormCard; index: number }) => <CardRow card={item} number={index + 1} error={cardErrors[item.key]} onOpen={open} />,
     [cardErrors, open],
@@ -88,6 +89,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
               value={form.name}
               onChangeText={(name) => deck.change({ name }, 'name')}
               maxLength={100}
+              editable={!busy}
               error={errors.name}
             />
             {mode === 'new' ? (
@@ -104,7 +106,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, onBack, onSubmit }:
             {full ? (
               <Notice message={`Un mazo puede tener hasta ${MAX_CARDS} tarjetas.`} />
             ) : (
-              <Card3D accessibilityLabel="Escribir tarjetas" contentStyle={styles.write} onPress={() => setEditing({ card: null })}>
+              <Card3D accessibilityLabel="Escribir tarjetas" contentStyle={styles.write} onPress={() => open(null)}>
                 <PencilIcon color={colors.textOnLight} />
                 <Text style={styles.writeText}>Escribir tarjetas</Text>
               </Card3D>

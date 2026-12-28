@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomNav } from '../BottomNav';
 import { Button3D } from '../Button3D';
 import { Card3D } from '../Card3D';
+import { SelectField } from '../form/SelectField';
 import { Memo } from '../Memo';
 import { OptionRow } from '../OptionRow';
 
@@ -52,6 +53,25 @@ describe('OptionRow', () => {
 
     await rerender(<OptionRow title="Soy profesor" selected onPress={onPress} />);
     expect(screen.getByTestId('option-indicator-dot')).toBeTruthy();
+  });
+});
+
+describe('SelectField', () => {
+  it('keeps its options out of any other accessible element, so VoiceOver reaches them, and can be closed', async () => {
+    const onChange = jest.fn();
+    await render(<SelectField label="Materia" value={null} options={[{ value: '1', label: 'SI3' }]} onChange={onChange} />);
+    const open = () => fireEvent.press(screen.getByRole('button', { name: /^Materia/ }));
+    await open();
+    const above = [];
+    for (let el = screen.getByRole('radio', { name: 'SI3' }).parent; el; el = el.parent) above.push(el.props.accessible);
+    expect(above.length).toBeGreaterThan(2);
+    expect(above).not.toContain(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    await open();
+    await fireEvent.press(screen.getByRole('radio', { name: 'SI3' }));
+    expect(onChange).toHaveBeenCalledWith('1');
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });
 

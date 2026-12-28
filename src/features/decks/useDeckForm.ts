@@ -29,16 +29,21 @@ export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: Sa
   const [cardErrors, setCardErrors] = useState<Record<string, string>>(start?.cardErrors ?? {});
   const [message, setMessage] = useState<Message | null>(start?.message ?? null);
   const [busy, setBusy] = useState(false);
-  /** Changes at once, unlike the state: a double tap must not save the deck twice. */
+  /**
+   * Changes at once, unlike the state: a double tap must not save the deck twice. Nothing changes meanwhile either: the
+   * form closes when it is saved, and what was written after sending it would be lost.
+   */
   const saving = useRef(false);
 
   const change = useCallback((patch: Partial<DeckForm>, field?: keyof DeckErrors) => {
+    if (saving.current) return;
     setForm((f) => ({ ...f, ...patch }));
     setMessage(null);
     if (field) setErrors((e) => ({ ...e, [field]: undefined }));
   }, []);
 
   const setSubject = (subjectId: number) => {
+    if (saving.current) return;
     const units = new Set(subjects.find((s) => s.subjectId === subjectId)?.units.map((u) => u.unitId));
     const foreign = form.cards.some((c) => c.unitId !== null && !units.has(c.unitId));
     const cards = foreign ? form.cards.map((c) => (c.unitId === null || units.has(c.unitId) ? c : { ...c, unitId: null })) : form.cards;
@@ -49,11 +54,13 @@ export function useDeckForm(initial: DeckForm, subjects: FormSubject[], save: Sa
   const forgetError = (key: string) => setCardErrors(({ [key]: _, ...rest }) => rest);
   /** Replaces the card with the same key, or adds it at the end. */
   const saveCard = (card: FormCard) => {
+    if (saving.current) return;
     const known = form.cards.some((c) => c.key === card.key);
     change({ cards: known ? form.cards.map((c) => (c.key === card.key ? card : c)) : [...form.cards, card] }, 'cards');
     forgetError(card.key);
   };
   const removeCard = (key: string) => {
+    if (saving.current) return;
     change({ cards: form.cards.filter((c) => c.key !== key) });
     forgetError(key);
   };

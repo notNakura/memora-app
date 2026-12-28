@@ -150,6 +150,28 @@ it('writes the three kinds of cards, corrects one, removes another and publishes
   expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/^\/student\/decks\?saved=published&at=\d+$/));
 });
 
+it('nothing can be changed while it is being published: it would be lost when the form closes', async () => {
+  let answer: (deck: { deck: { deckId: number } }) => void = () => undefined;
+  create.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await show();
+  await write('Nombre del mazo', 'Original');
+  await writeCard('a', 'b');
+  await press('Publicar mazo');
+  expect(button('Publicando…')).toBeTruthy();
+  const name = screen.getByLabelText('Nombre del mazo');
+  expect(name.props.editable).toBe(false);
+  await settle(() => name.props.onChangeText?.('Corregido'));
+  await settle(() => fireEvent.press(screen.getByRole('radio', { name: /^Toda la institución/ })));
+  await press('Escribir tarjetas');
+  expect(screen.queryByLabelText('Pregunta')).toBeNull();
+  await press(/^Tarjeta 1\./);
+  expect(screen.queryByLabelText('Pregunta')).toBeNull();
+  expect(screen.getByLabelText('Nombre del mazo').props.value).toBe('Original');
+  expect(screen.getByRole('radio', { name: /^Solo yo/ }).props.accessibilityState).toMatchObject({ checked: true });
+  await settle(() => answer({ deck: { deckId: 40 } }));
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=published/));
+});
+
 it('says what is missing and does not publish', async () => {
   await show();
   await press('Publicar mazo');
