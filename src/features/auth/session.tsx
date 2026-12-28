@@ -139,9 +139,9 @@ export function SessionProvider({
   const [activeInstitutionId, setActiveInstitutionId] = useState<number | null>(null);
   const [activeRole, setActiveRole] = useState<MembershipRole | null>(null);
   const accessToken = useRef<string | null>(null);
-  /** Whose the access token is. Changes at once, unlike the state: calls in progress check it. */
   /** The last one applied, to know whether an answer is older. */
   const shownUser = useRef<User | null>(null);
+  /** Whose the access token is. Changes at once, unlike the state: calls in progress check it. */
   const signedInId = useRef<number | null>(null);
 
   /** Keeps the newest user; the signup choice is no longer needed once a membership is active. */

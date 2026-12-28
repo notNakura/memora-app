@@ -216,12 +216,14 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
           <Text style={styles.fieldValue}>{overview.areas[0].name}</Text>
         </View>
       ) : (
-        <SelectField
-          label="Área"
-          value={areaId === null ? null : String(areaId)}
-          options={overview.areas.map((a) => ({ value: String(a.areaId), label: a.name }))}
-          onChange={(value) => setAreaId(Number(value))}
-        />
+        <View>
+          <SelectField
+            label="Área"
+            value={areaId === null ? null : String(areaId)}
+            options={overview.areas.map((a) => ({ value: String(a.areaId), label: a.name }))}
+            onChange={(value) => setAreaId(Number(value))}
+          />
+        </View>
       )}
 
       <TabSwitch
@@ -236,18 +238,20 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
       {actionError && !sheet ? <Notice tone="error" message={actionError} /> : null}
 
       {overview.terms.length > 1 ? (
-        <SelectField
-          label="Lapso"
-          value={termId === null ? null : String(termId)}
-          options={overview.terms.map((t) => ({
-            value: String(t.termId),
-            label: t.status === 'closed' ? `${t.name} (cerrado)` : t.name,
-          }))}
-          onChange={(value) => {
-            setTermId(Number(value));
-            setConfirmingClose(false);
-          }}
-        />
+        <View>
+          <SelectField
+            label="Lapso"
+            value={termId === null ? null : String(termId)}
+            options={overview.terms.map((t) => ({
+              value: String(t.termId),
+              label: t.status === 'closed' ? `${t.name} (cerrado)` : t.name,
+            }))}
+            onChange={(value) => {
+              setTermId(Number(value));
+              setConfirmingClose(false);
+            }}
+          />
+        </View>
       ) : null}
       {term ? (
         <TermBar
