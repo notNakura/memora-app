@@ -197,6 +197,35 @@ it('shows the steps of an "ordenar" card out of order and then numbered', async 
   expect(screen.getByLabelText('Paso 3: 3FN')).toBeTruthy();
 });
 
+it('explains why the card is in the queue without losing the session', async () => {
+  db.raw.exec(`INSERT INTO review_log (review_id, student_id, card_id, occurred_at, source, rating, applied_rating, response_time_ms, new_stability, new_difficulty)
+    VALUES ('last', 3, 10, '${daysAgo(12)}', 'review', 3, 2, 13000, 10, 5)`);
+  await open();
+  await press('Ver respuesta');
+  await fireEvent.press(screen.getByRole('link', { name: '¿Por qué veo esta tarjeta?' }));
+  await settle();
+  expect(screen.getByLabelText('Último repaso: Hace 12 días')).toBeTruthy();
+  expect(screen.getByLabelText('La recuerdas al: 88 %')).toBeTruthy();
+  expect(screen.getByText('Tu meta: 90 %')).toBeTruthy();
+  expect(screen.getByText(/bajó de tu meta, por eso aparece hoy.*tardaste 13 s, más del doble de tu promedio/)).toBeTruthy();
+  // A double tap on "Entendido" does not rate the card with the button behind it.
+  await tap('Entendido');
+  expect(screen.queryByText('Tu meta: 90 %')).toBeNull();
+  await wait(250);
+  await tap(/^Fácil/);
+  expect(logs()).toHaveLength(1);
+  await wait(NEW_FACE_MS);
+  await press(/^Bien/);
+  expect(logs()).toHaveLength(2);
+
+  await press('Ver respuesta');
+  await fireEvent.press(screen.getByRole('link', { name: '¿Por qué veo esta tarjeta?' }));
+  await settle();
+  expect(screen.getByLabelText('Último repaso: Todavía no')).toBeTruthy();
+  expect(screen.getByText(/^Es una tarjeta nueva/)).toBeTruthy();
+  expect(screen.queryByText(/Tu meta/)).toBeNull();
+});
+
 it('says when there is nothing to review', async () => {
   db.raw.exec('DELETE FROM deck_subscription');
   await open();

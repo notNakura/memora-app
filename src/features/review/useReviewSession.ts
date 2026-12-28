@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mistakeFeedback, successFeedback } from '../../components/feedback';
-import { getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview } from '../../services/review';
+import { type CardExplanation, explainCard, getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview } from '../../services/review';
 import { onSyncFinished, ReadOnlyInstitutionError } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type SessionCard } from './sessionData';
@@ -46,6 +46,11 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
     if (next.phase !== latest.current.phase) faceShownAt.current = Date.now();
     latest.current = next;
     setState(next);
+  }, []);
+
+  /** Call it when something that covered the card goes away: its last tap may be a double one too. */
+  const ignoreNextTap = useCallback(() => {
+    faceShownAt.current = Date.now();
   }, []);
 
   const tappedTooSoon = useCallback(() => {
@@ -158,6 +163,13 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
     [db, studentId, run, show, advance, skipIfGone, tappedTooSoon],
   );
 
+  /** Data of "¿Por qué veo esta tarjeta?" as of the moment the card was answered. */
+  const explain = useCallback(async (): Promise<CardExplanation> => {
+    const current = latest.current;
+    if (current.phase !== 'answer') throw new Error('There is no answered card on screen');
+    return explainCard(db, { studentId, cardId: current.shown.card.cardId, now: current.answered.at });
+  }, [db, studentId]);
+
   const retry = useCallback(() => run(advance), [run, advance]);
 
   useEffect(() => {
@@ -182,7 +194,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number) {
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, retry };
+  return { state, notice, flip, rate, explain, ignoreNextTap, retry };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;
