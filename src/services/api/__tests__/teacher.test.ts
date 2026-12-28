@@ -53,8 +53,8 @@ describe('teacherApi', () => {
       [`${base}/sections/3/join-code`, 'POST', undefined],
       [`${base}/sections/3/requests/decision`, 'POST', JSON.stringify({ decision: 'approve', studentIds: [4, 5] })],
       [`${base}/sections/3/students/12/unlocks`, 'POST', JSON.stringify({ unitId: 9, reason: 'Reposo' })],
-      [`${base}/sections/3/roster/preview`, 'POST', JSON.stringify({ csv: 'a,b' })],
-      [`${base}/sections/3/roster`, 'POST', JSON.stringify({ csv: 'a,b' })],
+      [`${base}/sections/3/roster/preview`, 'POST', 'a,b'],
+      [`${base}/sections/3/roster`, 'POST', 'a,b'],
     ]);
   });
 

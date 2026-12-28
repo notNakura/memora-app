@@ -1,6 +1,6 @@
 // Teacher panel routes of memora-api (memora-api src/teacher/teacher.routes.ts). The active institution goes in the
 // path (/institutions/:id/teacher/...), so `request` needs no extra header. Birth date and sex never come back.
-import { request } from './client';
+import { postCsv, request } from './client';
 import type { CatalogDeck } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
@@ -144,9 +144,9 @@ export const teacherApi = {
       { method: 'POST', body: { unitId, reason }, token },
     ),
   previewRoster: (token: string, institutionId: number, sectionId: number, csv: string) =>
-    request<RosterPreview>(`${sectionPath(institutionId, sectionId)}/roster/preview`, { method: 'POST', body: { csv }, token }),
+    postCsv<RosterPreview>(`${sectionPath(institutionId, sectionId)}/roster/preview`, token, csv),
   importRoster: (token: string, institutionId: number, sectionId: number, csv: string) =>
-    request<RosterImport>(`${sectionPath(institutionId, sectionId)}/roster`, { method: 'POST', body: { csv }, token }),
+    postCsv<RosterImport>(`${sectionPath(institutionId, sectionId)}/roster`, token, csv),
   endorsements: (token: string, institutionId: number, sectionId: number) =>
     request<{ endorsements: PendingEndorsement[] }>(`${sectionPath(institutionId, sectionId)}/endorsements`, { token }),
   /** A rejection needs a comment (RF-44). */

@@ -139,6 +139,31 @@ export async function request<T>(path: string, init: { method?: string; body?: u
   return data as T;
 }
 
+/** POST of a list of students as text/csv: up to 1 MB, when a JSON can only have 100 KB. With the same error handling as request(). */
+export async function postCsv<T>(path: string, token: string, csv: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'text/csv', Authorization: `Bearer ${token}` },
+      body: csv,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = data?.error;
+    throw new ApiError(
+      res.status,
+      err?.code ?? 'UNKNOWN',
+      err?.message ?? 'Ocurrió un error inesperado. Intenta de nuevo.',
+      err?.fields ?? {},
+    );
+  }
+  return data as T;
+}
+
 export const authApi = {
   register: (input: RegisterInput) =>
     request<Session>('/auth/register', { method: 'POST', body: { email: input.email, password: input.password } }),
