@@ -5,30 +5,31 @@ import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from
 import { institutionOfChange } from './recordChange';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
 
-// Every statement takes the institution id in each `?`; children are deleted before the parents they hang from.
-const AREAS = 'SELECT area_id FROM area WHERE institution_id = ?';
+// ?1 is the institution and ?2 the account that syncs; children are deleted before the parents they hang from. Personal
+// rows go only for that account: another one on this phone may still have to send its own.
+const AREAS = 'SELECT area_id FROM area WHERE institution_id = ?1';
 const SUBJECTS = `SELECT subject_id FROM subject WHERE area_id IN (${AREAS})`;
 const DECKS = `SELECT deck_id FROM deck WHERE subject_id IN (${SUBJECTS})`;
 const CARDS = `SELECT card_id FROM card WHERE deck_id IN (${DECKS})`;
 const SECTIONS = `SELECT section_id FROM section WHERE subject_id IN (${SUBJECTS})`;
 const ASSESSMENTS = `SELECT assessment_id FROM assessment WHERE deck_id IN (${DECKS}) OR section_id IN (${SECTIONS})`;
-const ATTEMPTS = `SELECT attempt_id FROM attempt WHERE assessment_id IN (${ASSESSMENTS})`;
+const ATTEMPTS = `SELECT attempt_id FROM attempt WHERE student_id = ?2 AND assessment_id IN (${ASSESSMENTS})`;
 const PURGE = [
   `DELETE FROM answer WHERE attempt_id IN (${ATTEMPTS})`,
   `DELETE FROM plan_card WHERE plan_id IN (SELECT plan_id FROM reinforcement_plan WHERE attempt_id IN (${ATTEMPTS}))`,
   `DELETE FROM reinforcement_plan WHERE attempt_id IN (${ATTEMPTS})`,
-  `DELETE FROM review_log WHERE attempt_id IN (${ATTEMPTS}) OR card_id IN (${CARDS})`,
-  `DELETE FROM attempt WHERE assessment_id IN (${ASSESSMENTS})`,
+  `DELETE FROM review_log WHERE student_id = ?2 AND (attempt_id IN (${ATTEMPTS}) OR card_id IN (${CARDS}))`,
+  `DELETE FROM attempt WHERE student_id = ?2 AND assessment_id IN (${ASSESSMENTS})`,
   `DELETE FROM question WHERE assessment_id IN (${ASSESSMENTS})`,
   `DELETE FROM assessment_exception WHERE assessment_id IN (${ASSESSMENTS})`,
   `DELETE FROM assessment WHERE assessment_id IN (${ASSESSMENTS})`,
-  `DELETE FROM card_state WHERE card_id IN (${CARDS})`,
-  `DELETE FROM challenge_card WHERE card_id IN (${CARDS})`,
-  `DELETE FROM error_report WHERE card_id IN (${CARDS})`,
+  `DELETE FROM card_state WHERE student_id = ?2 AND card_id IN (${CARDS})`,
+  `DELETE FROM challenge_card WHERE card_id IN (${CARDS}) AND challenge_id IN (SELECT challenge_id FROM challenge WHERE student_id = ?2)`,
+  `DELETE FROM error_report WHERE reporter_id = ?2 AND card_id IN (${CARDS})`,
   `DELETE FROM plan_card WHERE card_id IN (${CARDS})`,
   `DELETE FROM card_option WHERE card_id IN (${CARDS})`,
   `DELETE FROM card WHERE deck_id IN (${DECKS})`,
-  `DELETE FROM deck_subscription WHERE deck_id IN (${DECKS})`,
+  `DELETE FROM deck_subscription WHERE student_id = ?2 AND deck_id IN (${DECKS})`,
   `DELETE FROM deck_endorsement WHERE deck_id IN (${DECKS}) OR section_id IN (${SECTIONS})`,
   `DELETE FROM deck_assignment WHERE deck_id IN (${DECKS}) OR section_id IN (${SECTIONS})`,
   `DELETE FROM deck WHERE subject_id IN (${SUBJECTS})`,
@@ -37,16 +38,15 @@ const PURGE = [
   `DELETE FROM section WHERE subject_id IN (${SUBJECTS})`,
   `DELETE FROM unit WHERE subject_id IN (${SUBJECTS})`,
   `DELETE FROM subject WHERE area_id IN (${AREAS})`,
-  'DELETE FROM academic_term WHERE institution_id = ?',
-  'DELETE FROM membership WHERE institution_id = ?',
-  'DELETE FROM area WHERE institution_id = ?',
-  'DELETE FROM institution WHERE institution_id = ?',
+  'DELETE FROM academic_term WHERE institution_id = ?1',
+  'DELETE FROM membership WHERE institution_id = ?1',
+  'DELETE FROM area WHERE institution_id = ?1',
+  'DELETE FROM institution WHERE institution_id = ?1',
 ];
 
-async function purgeInstitution(db: SyncDatabase, institutionId: number) {
+async function purgeInstitution(db: SyncDatabase, institutionId: number, userId: number) {
   for (const sql of PURGE) {
-    const count = sql.split('?').length - 1;
-    await db.runAsync(sql, Array(count).fill(institutionId));
+    await db.runAsync(sql, sql.includes('?2') ? [institutionId, userId] : [institutionId]);
   }
 }
 
@@ -99,15 +99,20 @@ async function applyStreak(db: SyncDatabase, server: StreakRow) {
   await upsert(db, 'streak', merged);
   await db.runAsync("DELETE FROM pending_change WHERE table_name = 'streak' AND record_id = ?", [String(server.student_id)]);
   if ((Object.keys(merged) as (keyof StreakRow)[]).every((c) => merged[c] === server[c])) return;
-  await db.runAsync("INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES ('streak', ?, 'insert', ?)", [
-    String(server.student_id),
-    JSON.stringify(merged),
-  ]);
+  await db.runAsync(
+    "INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id) VALUES ('streak', ?, 'insert', ?, ?)",
+    [String(server.student_id), JSON.stringify(merged), server.student_id],
+  );
 }
 
-type PendingRow = { change_id: number; table_name: string; record_id: string; payload_json: string };
+type PendingRow = { change_id: number; table_name: string; record_id: string; payload_json: string; institution_id: number | null };
 
-export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{ received: number; notices: string[] }> {
+/** Applies what the server sent to `userId`. What other accounts of this phone have not sent is not touched. */
+export async function applyPull(
+  db: SyncDatabase,
+  pull: PullResponse,
+  userId: number,
+): Promise<{ received: number; notices: string[] }> {
   const tables = pull.tables ?? {};
   const before = new Map(
     (await db.getAllAsync<{ institution_id: number; name: string; status: string }>(
@@ -132,9 +137,11 @@ export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{
     // Pending changes of removed or suspended institutions are discarded (mapped before their data goes).
     const discarded = new Map<number, number>();
     if (affected.size) {
-      const pending = await db.getAllAsync<PendingRow>('SELECT change_id, table_name, record_id, payload_json FROM pending_change', []);
+      const pending = await db.getAllAsync<PendingRow>(
+        'SELECT change_id, table_name, record_id, payload_json, institution_id FROM pending_change WHERE user_id = ?', [userId],
+      );
       for (const p of pending) {
-        const inst = await institutionOfChange(db, p.table_name, p.record_id, JSON.parse(p.payload_json));
+        const inst = p.institution_id ?? await institutionOfChange(db, p.table_name, p.record_id, JSON.parse(p.payload_json));
         if (inst === null || !affected.has(inst)) continue;
         await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [p.change_id]);
         discarded.set(inst, (discarded.get(inst) ?? 0) + 1);
@@ -142,17 +149,19 @@ export async function applyPull(db: SyncDatabase, pull: PullResponse): Promise<{
     }
     const result: string[] = [];
     for (const id of removed) {
-      await purgeInstitution(db, id);
+      await purgeInstitution(db, id, userId);
       const local = before.get(id);
-      if (local) result.push(notices.removed(local.name, discarded.get(id) ?? 0));
+      // Its name is no longer here when another account used the phone since.
+      if (local || discarded.has(id)) result.push(notices.removed(local?.name ?? 'una de tus instituciones', discarded.get(id) ?? 0));
     }
     for (const inst of suspended) {
-      if (before.get(inst.institution_id)?.status !== 'suspended') {
+      // Another account may have downloaded the suspension first: this one still hears what it lost.
+      if (before.get(inst.institution_id)?.status !== 'suspended' || discarded.has(inst.institution_id)) {
         result.push(notices.suspended(inst.name, discarded.get(inst.institution_id) ?? 0));
       }
     }
 
-    // Upload tables the server also returns are merged, except records the phone still has to send.
+    // Upload tables the server also returns are merged, except records the phone still has to send (of any account).
     const stillPending = new Set(
       (await db.getAllAsync<{ table_name: string; record_id: string }>('SELECT table_name, record_id FROM pending_change', [])).map(
         (p) => `${p.table_name}|${p.record_id}`,

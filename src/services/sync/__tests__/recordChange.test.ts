@@ -70,7 +70,7 @@ describe('recordChange', () => {
   it('keeps a deck draft only in pending_change: the server assigns its ids when it is published', async () => {
     const { raw, db, all } = await openNodeDb();
     seedTwoInstitutions(raw);
-    await recordChange(db, 'deck', 'draft-1', 'insert', { subject_id: 1, name: 'Borrador' });
+    await recordChange(db, 'deck', 'draft-1', 'insert', { author_id: 3, subject_id: 1, name: 'Borrador' });
     expect(all('SELECT deck_id FROM deck ORDER BY deck_id')).toEqual([{ deck_id: 1 }, { deck_id: 2 }]);
     expect(all('SELECT table_name, record_id FROM pending_change')).toEqual([{ table_name: 'deck', record_id: 'draft-1' }]);
   });

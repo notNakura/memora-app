@@ -24,7 +24,7 @@ export function useAutoSync({ userId, call }: { userId: number | null; call: Syn
         (afterChange ? syncAfterChange : syncNow)({
           db,
           api: syncApi,
-          call: (fn) => callRef.current(fn),
+          call: (fn, owner) => callRef.current(fn, owner),
           userId,
           device: deviceName(),
         }),
