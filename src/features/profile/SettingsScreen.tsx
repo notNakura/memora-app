@@ -14,15 +14,14 @@ import type { PreferencesPatch } from '../../services/api/profile';
 import type { Streak } from '../../services/review';
 import { colors, depth, fonts, radius, spacing } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { ReminderRow } from '../reminders/ReminderRow';
 import { PersonalDataEdit, type PersonalDataChange } from './PersonalDataEdit';
 import {
   DAILY_LIMIT_MAX,
   DAILY_LIMIT_MIN,
-  formatReminderTime,
   stepDailyLimit,
   streakText,
 } from './preferences';
-import { ReminderTimeField } from './ReminderTimeField';
 import { LinkRow, PillButton, RowGroup, StepperRow, SwitchRow } from './SettingRows';
 import { errorMessage, usePreferenceState } from './usePreferenceState';
 
@@ -78,6 +77,8 @@ export function SettingsScreen(props: Props) {
   const [unsent, setUnsent] = useState<number | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const sections = user.enrollments ?? [];
+  // The reminder is about Hoy and the reinforcement plan, which only students have.
+  const isStudent = user.memberships.some((m) => m.role === 'student' && m.status === 'active');
   const streakTexts = streakText(streak);
   const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 
@@ -133,18 +134,7 @@ export function SettingsScreen(props: Props) {
         {error ? <Notice tone="error" message={error} /> : null}
 
         <RowGroup>
-          <SwitchRow
-            title="Recordatorio diario"
-            detail={formatReminderTime(preferences.reminderTime)}
-            value={preferences.notificationsEnabled}
-            onChange={(v) => save({ notificationsEnabled: v })}
-          >
-            <ReminderTimeField
-              title="Recordatorio diario"
-              value={preferences.reminderTime}
-              onChange={(hhmm) => save({ reminderTime: hhmm })}
-            />
-          </SwitchRow>
+          {isStudent ? <ReminderRow preferences={preferences} save={save} /> : null}
           <SwitchRow
             title="Vibración"
             detail="Al responder y al tocar los botones principales"

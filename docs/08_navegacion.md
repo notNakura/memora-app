@@ -34,13 +34,16 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
+- **Anular un intento:** Notas de la evaluación (32) → Intentos sin terminar muestra quién tiene uno, desde cuándo y si se le
+  acabó el tiempo → Anular pide confirmar y avisa que las respuestas que un teléfono no haya enviado se pierden. Requiere
+  conexión y no se ofrece en una sección archivada. Queda en la bitácora (37).
 - **Avisos (7):** se abre con la campana de la primera pantalla de cada rol (6, 24, 34 y, el administrador de área, 35), que
   muestra cuántos hay sin leer. Cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
   `pantalla`, `pantalla/ID`, `pantalla/seccion/ID`, `pantalla/institucion/ID` o `pantalla?dato=valor`:
 
   | `link` | Abre | Lo usan |
   |---|---|---|
-  | `evaluacion/ID` | Evaluar (12) | `new_assessment`, `assessment_closing` |
+  | `evaluacion/ID` | Evaluar (12) | `new_assessment` (también «Intento anulado»), `assessment_closing` |
   | `resultados/ID` | Resultados (14) de ese intento | `grade_published` |
   | `mazo/ID` | Detalle del mazo (18) | `endorsement_update` |
   | `solicitudes/seccion/ID` | Solicitudes de ingreso (27) | `join_request` al profesor |
@@ -54,6 +57,8 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   sección ni de la institución: se compara el nombre completo que trae el texto y solo se abren si hay una única
   coincidencia. Si hay dudas, el destino ya no existe o la persona perdió el acceso, se explica debajo del aviso y no se
   cambia de institución.
+- **Intento en otro teléfono:** Evaluar (12) no lo abre: dice que se termina allí o, si ese teléfono se perdió, que el profesor
+  puede anularlo. Si lo anulan con Presentar evaluación (13) abierta, la pantalla lo explica y vuelve a Evaluar (12).
 - **Sin conexión:** todo lo del estudiante funciona salvo el registro, unirse a una sección o institución, publicar
   mazos y descargar mazos nuevos.
 

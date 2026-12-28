@@ -35,6 +35,7 @@ export function bindAssessments(withAccess: AccessRunner, institutionId: number)
     grades: (id: number) => run((t) => api.grades(t, i, id)),
     gradesCsv: (id: number) => run((t) => api.gradesCsv(t, i, id)),
     grant: async (id: number, studentId: number, input: ExceptionInput) => (await run((t) => api.grant(t, i, id, studentId, input))).exception,
+    voidAttempt: (id: number, attemptId: string) => run((t) => api.voidAttempt(t, i, id, attemptId)),
   };
 }
 export type AssessmentsClient = ReturnType<typeof bindAssessments>;

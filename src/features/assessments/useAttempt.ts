@@ -17,6 +17,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   const [now, setNow] = useState(() => new Date());
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [wasVoided, setWasVoided] = useState(false);
   const shown = useRef<AttemptView | null>(null);
   const busy = useRef({ step: false, reading: false });
 
@@ -58,7 +59,10 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   const reload = useCallback(() => run(openAttempt), [run]);
   useEffect(() => {
     void reload();
-    const stopSync = onSyncFinished(() => void reload());
+    const stopSync = onSyncFinished((outcome) => {
+      if (outcome.voidedAttempts?.includes(attemptId)) setWasVoided(true);
+      void reload();
+    });
     const subscription = AppState.addEventListener('change', (s) => {
       if (s === 'active') void reload();
     });
@@ -66,7 +70,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
       stopSync();
       subscription.remove();
     };
-  }, [reload]);
+  }, [reload, attemptId]);
 
   const attempt = state.phase === 'ready' && state.attempt.canGoOn ? state.attempt : null;
   const hasLimit = attempt !== null && (attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null);
@@ -87,6 +91,8 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     now,
     notice,
     error,
+    /** Its teacher voided it: it is no longer on the phone. */
+    wasVoided,
     reload,
     answer: (questionId: number, optionId: number | null) =>
       run((database, step) => answerQuestion(database, step, questionId, optionId), 1),

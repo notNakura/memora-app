@@ -8,7 +8,7 @@ import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
-import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
+import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, ELSEWHERE_CLOSED, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 type Props = {
@@ -86,6 +86,7 @@ function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejec
       {assessment.refusal !== null ? <Text style={[styles.phase, text]}>{refusalText(assessment.refusal)}</Text> : null}
       {rejection ? <Text style={[styles.phase, text]}>{rejectionText(rejection)}</Text> : null}
       {isElsewhere ? <Text style={[styles.phase, text]}>{ELSEWHERE}</Text> : null}
+      {isElsewhere && assessment.closesAt && assessment.closesAt <= now ? <Text style={[styles.phase, text]}>{ELSEWHERE_CLOSED}</Text> : null}
       {running ? <Text style={[styles.phase, text]}>{CLOCK_RUNNING}</Text> : null}
       {waiting ? null : (
         <Button3D

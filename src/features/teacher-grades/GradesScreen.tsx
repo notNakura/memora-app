@@ -13,6 +13,7 @@ import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { CloseSheet, ReopenSheet } from '../teacher-assessments/LifecycleSheets';
 import { countingOf, decimal, type Mark, marksOf, statusText, studentLabel } from './texts';
 import { CAN_SHARE } from './saveCsv';
+import { UnfinishedSheet, unfinishedOf } from './UnfinishedSheet';
 import type { GradesActions } from './useGrades';
 
 type Props = {
@@ -30,7 +31,7 @@ type Props = {
 export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onEdit, onStudent }: Props) {
   const { assessment, summary, students } = grades;
   const { message, busy } = actions;
-  const [asking, setAsking] = useState<'close' | 'reopen' | 'export' | null>(null);
+  const [asking, setAsking] = useState<'close' | 'reopen' | 'export' | 'unfinished' | null>(null);
   /** With a large letter the columns do not fit: each student takes several lines and the buttons scroll. */
   const isStacked = useWindowDimensions().fontScale > 1.2;
 
@@ -41,6 +42,7 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
   const confirm = async (work: Promise<boolean>) => {
     if (await work) setAsking(null);
   };
+  const unfinished = assessment.isSectionArchived ? [] : unfinishedOf(students);
   const problem = message?.tone === 'error' ? <Notice tone="error" message={message.text} /> : null;
   const buttons = (
     <View style={styles.footer}>
@@ -107,6 +109,15 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
             {assessment.isSectionArchived || students.length === 0 ? null : (
               <Text style={typography.secondary}>Toca a un estudiante para ver su desempeño o darle tiempo extra.</Text>
             )}
+            {unfinished.length === 0 ? null : (
+              <Button3D
+                label={`Intentos sin terminar (${unfinished.length})`}
+                size="secondary"
+                tone="dark"
+                disabled={busy !== null}
+                onPress={() => ask('unfinished')}
+              />
+            )}
             {isStacked || students.length === 0 ? null : (
               // Each row already says what its numbers are.
               <View style={[styles.row, styles.tableHead]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
@@ -138,6 +149,16 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
         onClose={() => ask(null)}
         onConfirm={(closesAt) => void confirm(actions.reopen(closesAt))}
       />
+      {asking === 'unfinished' ? (
+        <UnfinishedSheet
+          assessment={assessment}
+          unfinished={unfinished}
+          problem={problem}
+          busy={busy !== null}
+          onClose={() => ask(null)}
+          onVoid={(target) => void confirm(actions.voidAttempt(target))}
+        />
+      ) : null}
       {/* It stays until it ends: on the iPhone the options to share open over it. */}
       <Sheet visible={asking === 'export'} title="Exportar notas" onClose={() => ask(null)}>
         <Text style={typography.body}>El archivo tiene cédulas, nombres y notas: envíalo solo a quien deba verlo.</Text>

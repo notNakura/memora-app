@@ -15,13 +15,13 @@ import { READ_ONLY_MESSAGE } from '../../services/sync';
 import { spokenFront } from '../review/cardContent';
 import { clockText, timeLeft } from './attemptClock';
 import type { AttemptQuestion, AttemptView } from './attempts';
-import { ELSEWHERE, refusalText } from './assessmentTexts';
+import { ELSEWHERE, refusalText, VOIDED } from './assessmentTexts';
 import type { AttemptSession } from './useAttempt';
 
 type Props = { session: AttemptSession; onExit: () => void };
 
 export function AttemptScreen({ session, onExit }: Props) {
-  const { state, now, notice, error, reload, answer, pause, resume } = session;
+  const { state, now, notice, error, wasVoided, reload, answer, pause, resume } = session;
   const attempt = state.phase === 'ready' ? state.attempt : null;
   const question = attempt && !attempt.clock.pausedAt ? attempt.question : null;
   const left = attempt ? timeLeft(attempt.clock, now) : null;
@@ -56,7 +56,10 @@ export function AttemptScreen({ session, onExit }: Props) {
           </>
         ) : null}
         {state.phase === 'gone' ? (
-          <Message title="Este intento ya no está en el teléfono" text="Vuelve a Evaluar para ver cómo quedó la evaluación.">
+          <Message
+            title={wasVoided ? 'Se anuló este intento' : 'Este intento ya no está en el teléfono'}
+            text={wasVoided ? VOIDED : 'Vuelve a Evaluar para ver cómo quedó la evaluación.'}
+          >
             <Button3D label="Volver a Evaluar" onPress={onExit} />
           </Message>
         ) : null}
