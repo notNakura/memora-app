@@ -219,6 +219,39 @@ describe('syncNow', () => {
     expect(all('SELECT is_active FROM card')).toEqual([{ is_active: 1 }]);
   });
 
+  it('decks added or removed: the server decides, except for the changes it has not received', async () => {
+    const { raw, db, all } = await openNodeDb();
+    seedTwoInstitutions(raw);
+    const row = (deck_id: number) => ({ student_id: 3, deck_id, subscribed_at: '2026-11-01T00:00:00', exam_date: null });
+    raw.exec('PRAGMA foreign_keys = OFF; INSERT INTO deck_subscription (student_id, deck_id) VALUES (3, 1), (3, 2); PRAGMA foreign_keys = ON;');
+    // Deck 1 was removed on another phone; deck 2 is removed here while the server's answer is on its way.
+    const { api } = fakeApi({});
+    api.pull = async () => {
+      await recordChange(db, 'deck_subscription', '3:2', 'delete', { student_id: 3, deck_id: 2 });
+      return emptyPull('c1', { deck_subscription: [row(2)] });
+    };
+    await syncNow(deps(db, api));
+    expect(all('SELECT deck_id FROM deck_subscription')).toEqual([]);
+    expect(all('SELECT operation FROM pending_change')).toEqual([{ operation: 'delete' }]);
+  });
+
+  it('a rejected subscription is undone and told once, and does not block the next try', async () => {
+    const { raw, db, all } = await openNodeDb();
+    seedTwoInstitutions(raw);
+    const key = { student_id: 3, deck_id: 1 };
+    await recordChange(db, 'deck_subscription', '3:1', 'insert', key);
+    await recordChange(db, 'deck_subscription', '3:1', 'update', { ...key, exam_date: '2026-12-01' });
+    const reason = 'Ese mazo ya no está disponible para ti.';
+    const { api } = fakeApi({
+      push: (body) => ({ results: body.changes.map((c) => ({ id: c.id, status: 'rejected' as const, reason })), conflicts: 0 }),
+      pulls: [emptyPull('c1', { deck_subscription: [] })],
+    });
+    const outcome = await syncNow(deps(db, api));
+    expect(outcome).toMatchObject({ result: 'partial', rejected: 2, notices: [`No se guardó un cambio en tus mazos. ${reason}`] });
+    expect(all('SELECT * FROM deck_subscription')).toEqual([]);
+    expect(all('SELECT * FROM pending_change')).toEqual([]);
+  });
+
   it('a listener that fails does not stop the others nor the sync waiting for its turn', async () => {
     const { raw, db } = await openNodeDb();
     seedTwoInstitutions(raw);

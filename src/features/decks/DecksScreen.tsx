@@ -53,11 +53,13 @@ type Props = {
   state: Loaded<DeckLists>;
   onRetry: () => void;
   loadCatalog: LoadCatalog;
+  /** Opens Detalle del mazo (18). */
+  onOpenDeck: (deckId: number) => void;
   /** Opens Unirse a una sección (5); only students have it. */
   onJoinSection?: () => void;
 };
 
-export function DecksScreen({ role, state, onRetry, loadCatalog, onJoinSection }: Props) {
+export function DecksScreen({ role, state, onRetry, loadCatalog, onOpenDeck, onJoinSection }: Props) {
   const [tab, setTab] = useState<DeckTab>('assigned');
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -66,7 +68,7 @@ export function DecksScreen({ role, state, onRetry, loadCatalog, onJoinSection }
           <ScreenHeader title="Mazos" fontSize={32} />
           <TabSwitch accessibilityLabel="Tipo de mazo" tabs={TABS} value={tab} onChange={setTab} />
           {tab === 'institution' ? (
-            <InstitutionTab load={loadCatalog} />
+            <InstitutionTab load={loadCatalog} onOpenDeck={onOpenDeck} />
           ) : (
             <LoadGate state={state} onRetry={onRetry}>
               {(lists) =>
@@ -75,7 +77,13 @@ export function DecksScreen({ role, state, onRetry, loadCatalog, onJoinSection }
                 ) : (
                   <View style={styles.list}>
                     {lists[tab].map((deck, index) => (
-                      <DeckCard key={deck.deckId} deck={deck} highlighted={index === 0} showMastery={role === 'student'} />
+                      <DeckCard
+                        key={deck.deckId}
+                        deck={deck}
+                        highlighted={index === 0}
+                        showMastery={role === 'student'}
+                        onPress={() => onOpenDeck(deck.deckId)}
+                      />
                     ))}
                   </View>
                 )

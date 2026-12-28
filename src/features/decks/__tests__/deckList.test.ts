@@ -55,6 +55,12 @@ describe('which decks appear', () => {
     expect(names((await read('teacher')).mine)).toEqual(['Modelo ER']);
   });
 
+  it('a personal exam date on an assigned deck does not repeat it in Míos', async () => {
+    const { read } = await open(deck(11, 'Asignado') + assign(11) + subscribe(11, '2026-10-15') + deck(12, 'Propio', STUDENT) + subscribe(12, '2026-10-16'));
+    const { assigned, mine } = await read();
+    expect([names(assigned), names(mine)]).toEqual([['Asignado'], ['Propio']]);
+  });
+
   it('only the active institution, without deleted or hidden decks', async () => {
     const { read, db } = await open(
       subscribe(1) + subscribe(2) + deck(11, 'Oculto', STUDENT, '1, 0') + assign(11) + deck(12, 'Eliminado', STUDENT, '0, 1') + assign(12),

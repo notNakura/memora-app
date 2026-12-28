@@ -24,9 +24,10 @@ const offline = () => new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
+const onOpenDeck = jest.fn();
 const wait = (ms = 0) => act(() => jest.advanceTimersByTimeAsync(ms));
 async function show(load: LoadCatalog) {
-  await render(<InstitutionTab load={load} />);
+  await render(<InstitutionTab load={load} onOpenDeck={onOpenDeck} />);
   await wait();
 }
 const search = (text: string) => fireEvent.changeText(screen.getByLabelText('Buscar mazos'), text);
@@ -40,6 +41,8 @@ it('author, subject, cards and endorsement of each deck, and the next page after
   expect(screen.getByLabelText('Mazo 8. SI III. 24 tarjetas')).toBeTruthy();
   expect(screen.getByLabelText('Mazo 7. SI III. 24 tarjetas. Hecho por ti')).toBeTruthy();
 
+  await fireEvent.press(screen.getByRole('button', { name: /^Mazo 8\./ }));
+  expect(onOpenDeck).toHaveBeenCalledWith(8);
   await fireEvent.press(screen.getByRole('button', { name: 'Cargar más mazos' }));
   await wait();
   expect(load.mock.calls).toEqual([[{ q: '', before: null }], [{ q: '', before: 7 }]]);
