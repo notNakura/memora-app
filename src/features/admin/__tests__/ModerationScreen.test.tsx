@@ -114,6 +114,9 @@ describe('admin texts', () => {
     expect(auditDescription(entry({ action: 'membership_approved', newValue: { name: 'José Ramírez' } }))).toBe(
       'aprobó la solicitud de José Ramírez',
     );
+    expect(auditDescription(entry({ action: 'attempt_voided', oldValue: { assessmentId: 40, studentId: 3, attemptNumber: 1 } }))).toBe(
+      'anuló un intento de evaluación sin terminar',
+    );
     expect(auditDescription(entry({ action: 'password_reset_requested', newValue: { name: 'José Ramírez' } }))).toBe(
       'envió a José Ramírez un código para restablecer la contraseña',
     );
