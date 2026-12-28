@@ -63,8 +63,8 @@ const unread = () => screen.queryAllByRole('button', { name: /^No leído\./ }).l
 
 it('explains under the notice what cannot be opened, marks it as read, and marks all of them', async () => {
   addNotice(raw, 1, { title: 'Ya eres profesor', body: 'Tu ingreso como profesor en UNERG fue confirmado.' });
-  addNotice(raw, 2, { type: 'new_assessment', title: 'Nueva evaluación: Unidad 2', link: 'evaluar?evaluacion=9' });
-  addNotice(raw, 3, { type: 'grade_published', title: 'Nota publicada', link: 'resultados?intento=x' });
+  addNotice(raw, 2, { type: 'new_assessment', title: 'Nueva evaluación: Unidad 2', link: 'evaluacion/9' });
+  addNotice(raw, 3, { type: 'grade_published', title: 'Nota publicada', link: 'resultados/x' });
   addNotice(raw, 4, { user: 4, title: 'De otra cuenta' });
   const app = await renderRouter(pages, { initialUrl: '/notifications' });
   expect(await screen.findByRole('button', { name: /^No leído\. Ya eres profesora\. Tu ingreso como profesora en UNERG/ })).toBeTruthy();
