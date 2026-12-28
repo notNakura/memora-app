@@ -153,6 +153,7 @@ export function fakeClient(over: Partial<TeacherClient> = {}): jest.Mocked<Teach
     importRoster: jest.fn(async () => ({ rows: [], imported: 1, created: 1, invited: 1, activated: 0, errorCount: 1 })),
     pendingEndorsements: jest.fn(async () => [pendingDeck(8)]),
     deckCards: jest.fn(async () => [teacherCard(1), teacherCard(2)]),
+    decideEndorsement: jest.fn(async () => undefined),
     ...over,
   } as jest.Mocked<TeacherClient>;
 }

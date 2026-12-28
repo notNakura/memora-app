@@ -4,6 +4,7 @@ import type { Membership } from '../../services/api/client';
 import { withDeadline } from '../../services/api/decks';
 import {
   teacherApi,
+  type EndorsementDecision,
   type JoinRequest,
   type JoinSettingsPatch,
   type PendingEndorsement,
@@ -33,6 +34,7 @@ export type TeacherClient = {
   pendingEndorsements(sectionId: number): Promise<PendingEndorsement[]>;
   /** Every card of the deck: the server sends them by pages. */
   deckCards(deckId: number): Promise<TeacherCard[]>;
+  decideEndorsement(sectionId: number, deckId: number, decision: EndorsementDecision, comment: string | null): Promise<void>;
 };
 
 export type AccessRunner = <T>(call: (token: string) => Promise<T>) => Promise<T>;
@@ -63,6 +65,9 @@ export function bindTeacherApi(run: AccessRunner, institutionId: number, api: Te
         after = page.nextAfter;
       } while (after !== null);
       return cards;
+    },
+    decideEndorsement: async (sectionId, deckId, decision, comment) => {
+      await withDeadline(run((t) => api.decideEndorsement(t, i, sectionId, deckId, { decision, comment })));
     },
   };
 }

@@ -1,4 +1,4 @@
-// From Panel docente (24) to a deck and back, with the real files of src/app/(app): the list and the counter must
+// From Panel docente (24) to a decision and back, with the real files of src/app/(app): the list and the counter must
 // not keep what they showed before.
 import { Stack } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -19,13 +19,16 @@ const mockSession = {
 };
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
-it('a deck decided meanwhile leaves the list and the counter of the Panel', async () => {
+it('a decided deck leaves the list and the counter of the Panel', async () => {
   let pending = [pendingDeck(8), pendingDeck(9, { name: 'Claves' })];
   jest.spyOn(teacherApi, 'sections').mockImplementation(async () => ({
     sections: [summary({ sectionId: 1, pendingEndorsementCount: 0 }), summary({ sectionId: 2, sectionName: 'Sección 2', pendingEndorsementCount: pending.length })],
   }));
   const endorsements = jest.spyOn(teacherApi, 'endorsements').mockImplementation(async () => ({ endorsements: pending }));
   jest.spyOn(teacherApi, 'deckCards').mockResolvedValue({ cards: [teacherCard(1)], nextAfter: null });
+  jest.spyOn(teacherApi, 'decideEndorsement').mockImplementation(async () => {
+    pending = pending.filter((p) => p.deck.deckId !== 8);
+  });
   const press = async (name: string | RegExp) => {
     await fireEvent.press(await screen.findByRole('button', { name }));
     await act(async () => undefined);
@@ -46,9 +49,8 @@ it('a deck decided meanwhile leaves the list and the counter of the Panel', asyn
   expect(router.getPathname()).toBe('/section/2/endorsements');
   expect(endorsements).toHaveBeenCalledWith('tok', 7, 2);
   await press(/^Normalización/);
-  expect(await screen.findByText('Respuesta 1')).toBeTruthy();
-  pending = pending.filter((p) => p.deck.deckId !== 8);
-  await press('Volver');
+  await press('Avalar');
+  await press('Volver a la lista');
   expect(await screen.findByRole('button', { name: /^Claves/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Normalización/ })).toBeNull();
   await press('Volver');

@@ -33,7 +33,7 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Registrar una institución:** 1 → 2 → 3 → 33. La institución exige una cuenta verificada (`created_by`).
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
-  abre todas sus tarjetas. Estas dos pantallas no tienen maqueta y requieren conexión.
+  abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
 - **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link` (por ejemplo, una solicitud de ingreso
   abre Solicitudes de ingreso (27)).
 - **Sin conexión:** todo lo del estudiante funciona salvo el registro, unirse a una sección o institución, publicar
