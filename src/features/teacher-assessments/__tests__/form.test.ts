@@ -40,9 +40,10 @@ it('says what is wrong before sending it', () => {
   expect(Object.keys(checkForm(wrong, sections, now)).sort()).toEqual(['minMastery', 'questionCount', 'timePerQuestionSec', 'title', 'totalTimeMin']);
   const dates = { opensAt: '2026-11-17T12:00:00.000Z', closesAt: '2026-11-17T12:00:00.000Z' };
   expect(checkForm(form(dates), sections, now)).toEqual({ closesAt: 'El cierre debe ser posterior a la apertura.' });
-  expect(checkForm(form({ closesAt: '2026-11-14T11:59:00.000Z' }), sections, now)).toEqual({
-    closesAt: 'La fecha de cierre ya pasó: elige una posterior.',
-  });
+  // It is only asked for once the students have it.
+  const past = form({ opensAt: '2026-11-13T12:00:00.000Z', closesAt: '2026-11-14T11:59:00.000Z' });
+  expect(checkForm(past, null, now)).toEqual({});
+  expect(checkForm(past, null, now, true)).toEqual({ closesAt: 'La fecha de cierre ya pasó: elige una posterior.' });
 });
 
 it('sends dates with their zone and only what changed', () => {

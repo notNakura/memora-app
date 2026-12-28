@@ -114,6 +114,7 @@ describe('Evaluaciones', () => {
     await press('Eliminar borrador');
     expect(screen.getByText(OFFLINE)).toBeTruthy();
     const confirm = button('Eliminar borrador');
+    list.mockResolvedValue({ assessments: [] });
     await settle(() => {
       fireEvent.press(confirm);
       fireEvent.press(confirm);
@@ -186,6 +187,20 @@ describe('Crear evaluación (30)', () => {
     expect(mockRouter.replace.mock.calls).toEqual([['/teacher-assessment/40?created=2&requested=2']]);
   });
 
+  it('looks for no draft when the server refused the first try', async () => {
+    create.mockRejectedValueOnce(new ApiError(409, 'DECK_NOT_ASSIGNED', 'El mazo ya no está asignado.'));
+    await show(<NewAssessmentRoute />, { section: '1' });
+    await press('Mazo: sin indicar');
+    await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
+    await press('Revisar preguntas');
+    expect(screen.getByText('El mazo ya no está asignado.')).toBeTruthy();
+    // Another tab made one alike meanwhile.
+    list.mockResolvedValue({ assessments: [summary({ assessmentId: 39 })] });
+    await press('Revisar preguntas');
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(mockRouter.replace.mock.calls).toEqual([['/teacher-assessment/40?created=2&requested=2']]);
+  });
+
   it('sends nothing until it knows which drafts were there', async () => {
     list.mockRejectedValueOnce(offline()).mockResolvedValue({ assessments: [summary({ assessmentId: 7 })] });
     await show(<NewAssessmentRoute />, { section: '1' });
@@ -220,6 +235,16 @@ describe('Crear evaluación (30)', () => {
     await press('Guardar cambios');
     expect(update.mock.calls).toEqual([['tok', 1, 40, { minMastery: 90 }]]);
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('a draft whose closing date went by still saves the rest', async () => {
+    jest.spyOn(api, 'detail').mockResolvedValue({ assessment: assessment({ closesAt: '2026-01-10T12:00:00' }) });
+    const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: assessment() });
+    await show(<EditAssessmentRoute />, { assessmentId: '40' });
+    expect(screen.getByText('La fecha de cierre ya pasó: para publicarla hará falta una posterior.')).toBeTruthy();
+    await write('Título', 'Parcial 1');
+    await press('Guardar cambios');
+    expect(update.mock.calls).toEqual([['tok', 1, 40, { title: 'Parcial 1' }]]);
   });
 
   it('once it opened, leaves out what the server no longer lets change', async () => {

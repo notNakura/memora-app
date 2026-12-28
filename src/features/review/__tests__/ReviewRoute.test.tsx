@@ -246,3 +246,25 @@ it('keeps the card when saving fails and goes on when a sync suspends its instit
   expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
   expect(logs()).toEqual([]);
 });
+
+it('reports the card from its answer, and the session goes on where it was', async () => {
+  await open();
+  expect(screen.queryByRole('link', { name: 'Reportar error' })).toBeNull();
+  await press('Ver respuesta');
+  await fireEvent.press(screen.getByRole('link', { name: 'Reportar error' }));
+  expect(screen.getByText('Respuesta: Un objeto del que se guarda información')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'La pregunta es confusa' }));
+  await tap('Enviar reporte');
+  // The rating buttons were under Enviar reporte: the second tap of a double one does not grade the card.
+  await tap(/^Bien/);
+  expect(logs()).toEqual([]);
+  expect(db.all('SELECT card_id, reporter_id, reason, description FROM error_report')).toEqual([
+    { card_id: 10, reporter_id: 3, reason: 'confusing', description: null },
+  ]);
+  await wait(NEW_FACE_MS);
+  await press(/^Bien/);
+  expect(logs()).toHaveLength(1);
+  // The notice of the report belonged to the previous card.
+  await press('Ver respuesta');
+  expect(screen.getByRole('link', { name: 'Reportar error' })).toBeTruthy();
+});

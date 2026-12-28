@@ -38,7 +38,8 @@ deben romper; el detalle está en `docs/`, `design/` y `database/`.
   - Navegación: Expo Router (pestañas Hoy, Mazos, Evaluar, Perfil para el estudiante).
   - Datos locales: `expo-sqlite` con el esquema `database/memora_sqlite.sql`.
   - Otros: `expo-notifications`, `expo-document-picker` (importar CSV), `expo-crypto` (UUID),
-    `react-native-svg` (mascota y gráficos), `expo-haptics` (vibración leve), `expo-secure-store` (elección del registro y sesión).
+    `react-native-svg` (mascota y gráficos), `expo-haptics` (vibración leve), `expo-secure-store` (elección del registro y sesión),
+    `expo-file-system` y `expo-sharing` (guardar o compartir el CSV de notas).
   - Algoritmo: `ts-fsrs` con parámetros por defecto y retención deseada por usuario.
 - **Servidor:** PostgreSQL con el esquema `database/memora_postgresql.sql` (API a elección del equipo,
   por ejemplo Supabase o Node con Express).

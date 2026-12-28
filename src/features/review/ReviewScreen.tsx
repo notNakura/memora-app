@@ -11,6 +11,7 @@ import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { ProgressBar } from '../../components/ProgressBar';
 import { colors, fonts, spacing } from '../../theme';
+import { ReportReviewedCard } from '../reports/routes';
 import { spokenFront } from './cardContent';
 import { CardFace } from './CardFace';
 import { RatingButtons } from './RatingButtons';
@@ -79,6 +80,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
             <>
               <CardFace card={state.shown.card} answered={state.answered} />
               <WhyCard card={state.shown.card} answered={state.answered} explain={explain} onClose={ignoreNextTap} />
+              <ReportReviewedCard card={state.shown.card} onClose={ignoreNextTap} />
               {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
               <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
             </>

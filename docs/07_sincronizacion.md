@@ -36,6 +36,9 @@
 - **Agregar o quitar un mazo y fecha personal:** son filas de `deck_subscription`. La descarga trae todas las del
   usuario, así que lo quitado en otro teléfono también se quita aquí. Si el servidor rechaza un cambio (el mazo dejó de
   ser visible), se descarta, queda lo que diga el servidor y se avisa a la persona.
+- **Reportar un error:** el reporte se guarda en el teléfono y se envía con lo demás. Si el servidor lo rechaza (la tarjeta
+  ya no está o dejó de ser visible), se descarta y se avisa a la persona con el motivo. El aviso cita la tarjeta solo si
+  sigue en el teléfono después de la descarga: antes puede estar el texto que bajó otra cuenta.
 - **Autor de un mazo:** cada `deck` llega con `author_name`, vacío si la persona oculta su nombre; las filas de
   `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
@@ -67,7 +70,8 @@
 `review_log`, `challenge` y `attempt` usan UUID generados en el teléfono (`expo-crypto`) para que dos
 dispositivos no generen la misma clave. `answer` y `challenge_card` tienen clave compuesta formada por esos UUID
 y el id de la pregunta o tarjeta, así que tampoco chocan. Las demás tablas usan enteros asignados por el
-servidor; un `error_report` sin enviar lleva un número negativo hasta recibir el suyo.
+servidor; un `error_report` sin enviar lleva un número negativo hasta recibir el suyo. El servidor reconoce un reporte
+repetido por su contenido y su fecha, que se escribe una sola vez en el teléfono.
 
 ## Reglas de conflicto (RNF-11)
 

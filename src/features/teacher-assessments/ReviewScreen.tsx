@@ -74,6 +74,11 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
   const remove = (question: Question, number: number) =>
     question.isPromptEdited ? ask({ remove: question, number }) : void review.removeQuestion(question.questionId, number);
 
+  const closeAdding = () => {
+    review.stopAdding();
+    setAsking(null);
+  };
+
   const missingClose = closesAt === null || isPast(closesAt);
   const problem = message?.tone === 'error' ? <Notice tone="error" message={message.text} /> : null;
   const removing = asking !== null && typeof asking === 'object' ? asking : null;
@@ -143,7 +148,7 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
         {asking === null && message ? <Notice tone={message.tone} message={message.text} /> : null}
         {pending?.kind === 'order' ? (
           <>
-            <Button3D label="Cancelar" size="secondary" tone="dark" disabled={busy} onPress={review.cancelMoving} />
+            <Button3D label="Cancelar" size="secondary" tone="dark" disabled={busy} onPress={review.discard} />
             <Button3D label={busy ? 'Guardando…' : 'Guardar orden'} tone="amber" disabled={busy} onPress={() => void review.flush()} />
           </>
         ) : phase === 'draft' ? (
@@ -158,7 +163,9 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
         )}
       </View>
 
-      {asking === 'add' ? <AddQuestions load={loadCards} count={questions.length} review={review} onClose={() => setAsking(null)} /> : null}
+      {asking === 'add' ? (
+        <AddQuestions load={loadCards} inUse={questions.map((q) => q.cardId)} review={review} onAdded={() => setAsking(null)} onClose={closeAdding} />
+      ) : null}
       <Sheet visible={asking === 'publish'} title={missingClose ? 'Falta la fecha de cierre' : '¿Publicar la evaluación?'} onClose={() => ask(null)}>
         <Text style={typography.body}>
           {missingClose
@@ -184,7 +191,7 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
       </Sheet>
       <CloseSheet
         visible={asking === 'close'}
-        assessment={assessment}
+        counts={assessment}
         problem={problem}
         busy={busy}
         onClose={() => ask(null)}

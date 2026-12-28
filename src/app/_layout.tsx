@@ -8,10 +8,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/migrate';
 import { SessionProvider, useSession } from '../features/auth/session';
 import { startRoute } from '../features/auth/startRoute';
+import { deleteSharedCsv } from '../features/teacher-grades/saveCsv';
 import { colors } from '../theme';
 import { fontAssets } from '../theme/fonts';
 
 SplashScreen.preventAutoHideAsync();
+// Here and not in the component: it can mount again while the file is being shared.
+deleteSharedCsv();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
