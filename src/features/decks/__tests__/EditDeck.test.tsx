@@ -17,6 +17,7 @@ const mockSync = jest.fn(async () => undefined);
 let mockOutcome: { offline: boolean; error?: string };
 let mockUnsaved: boolean;
 let mockParams: { deckId: string; card?: string };
+const mockPickCsv = jest.fn();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({}));
@@ -34,6 +35,7 @@ jest.mock('../../../services/sync', () => ({
   ...jest.requireActual('../../../services/sync/deckDrafts'),
   requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id', ReadOnlyInstitutionError: class {},
 }));
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
@@ -256,4 +258,24 @@ it('opens on the card to correct; one that is no longer there leaves the deck', 
   await show();
   expect(screen.queryByLabelText('Pregunta')).toBeNull();
   expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeTruthy();
+});
+
+it('imports cards up to the 500 a deck can have, and sends only the new ones', async () => {
+  sql(`WITH RECURSIVE n (i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 594)
+    INSERT INTO card (card_id, deck_id, type, front, back) SELECT i, 6, 'basic', 'Tarjeta ' || i, 'x' FROM n`);
+  await show();
+  mockPickCsv.mockResolvedValue({ name: 'mas.csv', text: 'A;1\nB;\nC;3\nD;4\n' });
+  await press('Importar archivo');
+  await press('Elegir archivo');
+  expect(screen.getByText('3 tarjetas válidas')).toBeTruthy();
+  expect(screen.getByLabelText('Un mazo puede tener hasta 500 tarjetas: solo caben 2, hasta la fila 3. Importa las demás en otro mazo.')).toBeTruthy();
+  await press('Agregar 2 tarjetas');
+  expect(screen.getByText('500 tarjetas')).toBeTruthy();
+  await press('Guardar cambios');
+  expect(update.mock.calls[0][3]).toEqual({
+    cards: [
+      { type: 'basic', unitId: null, front: 'A', back: '1', options: [] },
+      { type: 'basic', unitId: null, front: 'C', back: '3', options: [] },
+    ],
+  });
 });

@@ -1,5 +1,5 @@
-// Pantalla 19 · Nuevo mazo and Editar mazo (RF-05, RF-07, RF-31, CU-05, CU-06, CU-22), for the student and the teacher. "Importar archivo" arrives with
-// its own Issue. Visual reference: design/pantallas_png/19_Subir_mazo.png
+// Pantalla 19 · Nuevo mazo and Editar mazo (RF-05, RF-07, RF-31, CU-05, CU-06, CU-22), for the student and the teacher.
+// Visual reference: design/pantallas_png/19_Subir_mazo.png
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { tapFeedback } from '../../components/feedback';
 import { FieldError } from '../../components/form/FieldError';
 import { SelectField } from '../../components/form/SelectField';
 import { TextField } from '../../components/form/TextField';
-import { PencilIcon } from '../../components/icons';
+import { ImportIcon, PencilIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
@@ -19,6 +19,7 @@ import { plural } from '../teacher/texts';
 import { CardEditor } from './CardEditor';
 import { type DeckForm, type FormCard, type FormSubject, MAX_CARDS } from './deckForm';
 import type { DeckRole } from './deckList';
+import { ImportCards } from './ImportCards';
 import type { useDeckForm } from './useDeckForm';
 
 const TYPE_NAMES: Record<CardType, string> = {
@@ -53,6 +54,8 @@ type Props = {
   onSubmit: () => void;
   /** The card editor closed, and the form already has the card if it was saved. */
   onCardClosed: () => void;
+  /** Before the phone shows its files. */
+  onPickFile: () => Promise<void>;
 };
 
 const MODES = {
@@ -60,12 +63,13 @@ const MODES = {
   edit: { title: 'Editar mazo', submit: 'Guardar cambios', busy: 'Guardando…' },
 };
 
-export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, onSubmit, onCardClosed }: Props) {
+export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, onSubmit, onCardClosed, onPickFile }: Props) {
   const { form, errors, cardErrors, message, busy } = deck;
   const [editing, setEditing] = useState<{ card: FormCard | null } | null>(() => {
     const card = form.cards.find((c) => c.cardId !== undefined && c.cardId === openCard);
     return card ? { card } : null;
   });
+  const [importing, setImporting] = useState(false);
   const subject = subjects.find((s) => s.subjectId === form.subjectId);
   const full = form.cards.length >= MAX_CARDS;
   const wrong = form.cards.findIndex((c) => cardErrors[c.key]);
@@ -121,10 +125,16 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
             {full ? (
               <Notice message={`Un mazo puede tener hasta ${MAX_CARDS} tarjetas.`} />
             ) : (
-              <Card3D accessibilityLabel="Escribir tarjetas" contentStyle={styles.write} disabled={busy} onPress={() => open(null)}>
-                <PencilIcon color={colors.textOnLight} />
-                <Text style={styles.writeText}>Escribir tarjetas</Text>
-              </Card3D>
+              <View style={styles.ways}>
+                <Card3D accessibilityLabel="Escribir tarjetas" style={styles.way} contentStyle={styles.write} disabled={busy} onPress={() => open(null)}>
+                  <PencilIcon color={colors.textOnLight} />
+                  <Text style={styles.writeText}>Escribir tarjetas</Text>
+                </Card3D>
+                <Card3D tone="dark" accessibilityLabel="Importar archivo" style={styles.way} contentStyle={styles.write} disabled={busy} onPress={() => setImporting(true)}>
+                  <ImportIcon color={colors.textOnDark} />
+                  <Text style={[styles.writeText, styles.importText]}>Importar archivo</Text>
+                </Card3D>
+              </View>
             )}
             <FieldError message={errors.cards} />
             <View accessibilityRole="radiogroup" accessibilityLabel="¿Quién puede verlo?" style={styles.options}>
@@ -169,6 +179,15 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
           onClose={() => setEditing(null)}
         />
       ) : null}
+      {importing ? (
+        <ImportCards
+          units={subject?.units ?? null}
+          countThatFit={deck.countThatFit}
+          onPickFile={onPickFile}
+          onAdd={deck.addCards}
+          onClose={() => setImporting(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -206,7 +225,11 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 560 + 2 * spacing.screenX, alignSelf: 'center', paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: 20, gap: 10 },
   header: { gap: 20 },
   write: { minHeight: 92, padding: 12, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  writeText: { fontFamily: fonts.displaySemi, fontSize: 15, color: colors.textOnLight },
+  // One under the other when the letter is large.
+  ways: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  way: { flexGrow: 1, flexBasis: 150 },
+  writeText: { fontFamily: fonts.displaySemi, fontSize: 15, color: colors.textOnLight, textAlign: 'center' },
+  importText: { color: colors.textOnDark },
   options: { gap: 10 },
   heading: { ...typography.heading, fontSize: 22 },
   footer: { width: '100%', maxWidth: 560 + 2 * spacing.screenX, alignSelf: 'center', paddingTop: 12, paddingHorizontal: spacing.screenX, paddingBottom: 16, gap: 12 },
