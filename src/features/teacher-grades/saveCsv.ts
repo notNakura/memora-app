@@ -1,20 +1,16 @@
-// Leaves the grades file where the teacher chooses. It has personal data, so the app keeps no copy: it goes from memory
-// to the chosen folder of the phone, or to the browser's downloads.
-import { requireOptionalNativeModule } from 'expo';
+// Takes the grades file out of the app: to the folder the teacher chooses, to another app, or to the browser's downloads.
+// It has personal data, so the app keeps no copy. Only sharing needs a file, and it is deleted afterwards.
+import { Directory, File, Paths } from 'expo-file-system';
+import { shareAsync } from 'expo-sharing';
 import { Platform } from 'react-native';
-
-type NativeFile = { uri: string; write(content: string): Promise<void>; delete(): void };
-type NativeDirectory = { uri: string; createFile(name: string, mimeType: string): { uri: string } };
-/** The part used here of the native module of expo-file-system, which the `expo` package already brings to the app. */
-type FileSystem = {
-  pickDirectoryAsync(): Promise<{ uri: string }>;
-  FileSystemDirectory: new (uri: string) => NativeDirectory;
-  FileSystemFile: new (uri: string) => NativeFile;
-};
 
 const MIME = 'text/csv';
 /** Excel needs it to read the accents, and reading the answer as text removes it. */
 const BOM = '\uFEFF';
+const withMark = (csv: string) => (csv.startsWith(BOM) ? csv : BOM + csv);
+
+/** The browser only downloads it. */
+export const CAN_SHARE = Platform.OS !== 'web';
 
 const isCancelled = (err: unknown) => /CANCELL?ED/.test(String((err as { code?: unknown } | null)?.code ?? ''));
 
@@ -37,21 +33,19 @@ function download(name: string, content: string) {
 
 /** False when the person chose no folder. */
 export async function saveCsv(name: string, csv: string): Promise<boolean> {
-  const content = csv.startsWith(BOM) ? csv : BOM + csv;
+  const content = withMark(csv);
   if (Platform.OS === 'web') {
     download(name, content);
     return true;
   }
-  const fs = requireOptionalNativeModule<FileSystem>('FileSystem');
-  if (!fs) throw new Error('FileSystem is not in this build');
-  let folder: string;
+  let folder: Directory;
   try {
-    folder = (await fs.pickDirectoryAsync()).uri;
+    folder = await Directory.pickDirectoryAsync();
   } catch (err) {
     if (isCancelled(err)) return false;
     throw err;
   }
-  const file = new fs.FileSystemFile(new fs.FileSystemDirectory(folder).createFile(name, MIME).uri);
+  const file = folder.createFile(name, MIME);
   try {
     await file.write(content);
   } catch (err) {
@@ -64,4 +58,34 @@ export async function saveCsv(name: string, csv: string): Promise<boolean> {
     throw err;
   }
   return true;
+}
+
+const sharedFolder = () => new Directory(Paths.cache, 'shared-grades');
+
+/**
+ * Deletes what was written to share. Also called when the app opens: it may have been closed, or run out of memory, while
+ * the other app was in front.
+ */
+export function deleteSharedCsv() {
+  if (Platform.OS === 'web') return;
+  try {
+    const folder = sharedFolder();
+    if (folder.exists) folder.delete();
+  } catch (err) {
+    // The next time the app opens tries again.
+    console.warn('The shared grades file could not be deleted', err);
+  }
+}
+
+/** Resolves when the person is back, whether they sent it or not: the phone does not tell. */
+export async function shareCsv(name: string, csv: string): Promise<void> {
+  try {
+    const folder = sharedFolder();
+    folder.create({ intermediates: true, idempotent: true });
+    const file = new File(folder, name);
+    await file.write(withMark(csv));
+    await shareAsync(file.uri, { mimeType: MIME, dialogTitle: 'Compartir las notas' });
+  } finally {
+    deleteSharedCsv();
+  }
 }

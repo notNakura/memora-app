@@ -39,12 +39,22 @@ jest.mock('expo-router', () => ({
   },
 }));
 jest.mock('@react-native-community/datetimepicker', () => () => null);
-jest.mock('../../../services/sync', () => ({ requestSync: async () => undefined }));
+const mockRequestSync = jest.fn(async () => undefined);
+/** What waits for a sync to finish. */
+const mockSynced = new Set<(outcome: { offline: boolean }) => void>();
+jest.mock('../../../services/sync', () => ({
+  requestSync: () => mockRequestSync(),
+  onSyncFinished: (listener: (outcome: { offline: boolean }) => void) => {
+    mockSynced.add(listener);
+    return () => mockSynced.delete(listener);
+  },
+}));
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
 import { teacherAssessmentsApi as api } from '../../../services/api/teacherAssessments';
 import { OFFLINE } from '../client';
 import { publishText } from '../ReviewScreen';
+import { NOT_SAVED } from '../QuestionRow';
 import { ReviewRoute } from '../routes';
 import { canEditQuestions, moveTo } from '../useReview';
 
@@ -123,6 +133,46 @@ it('keeps what is being written when «Actualizar» fails, and after it works', 
   expect(screen.getByLabelText('Enunciado de la pregunta 1').props.value).toBe('A medias');
 });
 
+it('a slow «Actualizar» does not bring back the old wording, and saving takes its warning away', async () => {
+  await show(assessment());
+  await press('Pregunta 1. Uno');
+  await settle(() => fireEvent.changeText(screen.getByLabelText('Enunciado de la pregunta 1'), 'Primera'));
+  detail.mockRejectedValue(offline());
+  await settle(() => mockComeBack.forEach((visit) => visit()));
+  expect(screen.getByText(/^No pudimos actualizar la evaluación/)).toBeTruthy();
+  let answer: (old: { assessment: Assessment }) => void = () => undefined;
+  detail.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await press('Actualizar');
+  jest.spyOn(api, 'rewrite').mockResolvedValue({ assessment: assessment({ questions: [question(1, 'Primera'), question(2, 'Dos')] }) });
+  await press('Guardar enunciado');
+  expect(screen.queryByText(/^No pudimos actualizar/)).toBeNull();
+  await settle(() => answer({ assessment: assessment() }));
+  expect(button('Pregunta 1. Primera')).toBeTruthy();
+});
+
+it('when it opens while a question is being written, tells why it is not saved and lets go of it', async () => {
+  const rewrite = jest.spyOn(api, 'rewrite').mockRejectedValue(new ApiError(409, 'ASSESSMENT_OPENED', 'Esta evaluación ya abrió.'));
+  const close = jest.spyOn(api, 'close').mockResolvedValue({ assessment: published({ status: 'closed', phase: 'closed' }) });
+  await show(published());
+  await press('Pregunta 1. Uno');
+  await settle(() => fireEvent.changeText(screen.getByLabelText('Enunciado de la pregunta 1'), 'A medias'));
+  detail.mockResolvedValue({ assessment: published({ phase: 'open' }) });
+  await press('Guardar enunciado');
+  expect(screen.getByText(NOT_SAVED)).toBeTruthy();
+  expect(screen.getByText('A medias')).toBeTruthy();
+  expect(screen.getByText('Se queda así: Uno')).toBeTruthy();
+  // It does not stop closing the assessment, which would send it again.
+  await press('Cerrar evaluación');
+  expect(screen.getByRole('header', { name: '¿Cerrar la evaluación?' })).toBeTruthy();
+  await press('Dejarla como está');
+  expect(rewrite).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  await press('Cerrar edición');
+  expect(screen.queryByText('A medias')).toBeNull();
+  expect(screen.getByLabelText('Pregunta 1. Uno')).toBeTruthy();
+  expect(mockUnsaved).toBe(false);
+});
+
 it('changes the order without dragging: to a place, up or down, and saves it once', async () => {
   const reorder = jest.spyOn(api, 'reorder').mockResolvedValue({
     assessment: assessment({ questions: [question(2, 'Dos'), question(3, 'Tres'), question(1, 'Uno')] }),
@@ -194,6 +244,56 @@ it('shows the questions that were added although the answer was lost', async () 
   expect(add).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Agregaste una pregunta al final.')).toBeTruthy();
   expect(button('Pregunta 2. Cinco')).toBeTruthy();
+});
+
+describe('a question whose answer was lost, as well as the one that would have told', () => {
+  const added = () => ({ assessment: assessment({ questions: [question(1, 'Uno'), question(5, 'Cinco')] }) });
+  const lose = async () => {
+    const cards = jest.spyOn(api, 'availableCards').mockResolvedValueOnce({ cards: [{ cardId: 50, front: 'Cinco', back: '5' }] });
+    jest.spyOn(api, 'addQuestions').mockRejectedValue(offline());
+    await show(assessment({ questions: [question(1, 'Uno')] }));
+    cards.mockRejectedValue(offline());
+    detail.mockRejectedValue(offline());
+    await press('Agregar preguntas');
+    await settle(() => fireEvent.press(screen.getByRole('checkbox', { name: 'Cinco. 5' })));
+    await press('Agregar 1 pregunta');
+    expect(screen.getAllByText(OFFLINE)[0]).toBeTruthy();
+    return cards;
+  };
+  /** The screen behind has its own «Volver». */
+  const leaveSheet = () => settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+
+  it('shows up by itself when the connection is back', async () => {
+    await lose();
+    expect(mockRequestSync).toHaveBeenCalledTimes(1);
+    const asked = detail.mock.calls.length;
+    await settle(() => mockSynced.forEach((listener) => listener({ offline: true })));
+    expect(detail).toHaveBeenCalledTimes(asked);
+    detail.mockResolvedValue(added());
+    await settle(() => mockSynced.forEach((listener) => listener({ offline: false })));
+    await leaveSheet();
+    expect(button('Pregunta 2. Cinco')).toBeTruthy();
+    expect(screen.getByText('Agregaste una pregunta al final.')).toBeTruthy();
+    expect(mockSynced.size).toBe(0);
+  });
+
+  it('shows up when the cards are loaded again', async () => {
+    const cards = await lose();
+    cards.mockResolvedValue({ cards: [] });
+    detail.mockResolvedValue(added());
+    await press('Reintentar');
+    await leaveSheet();
+    expect(button('Pregunta 2. Cinco')).toBeTruthy();
+  });
+
+  it('leaving the sheet without connection says that something may be missing', async () => {
+    await lose();
+    await leaveSheet();
+    expect(screen.getByText(/^No pudimos actualizar la evaluación: puede que falten tus últimos cambios/)).toBeTruthy();
+    detail.mockResolvedValue(added());
+    await press('Actualizar');
+    expect(button('Pregunta 2. Cinco')).toBeTruthy();
+  });
 });
 
 it('publishes once after telling who gets it; a lost answer is not an error', async () => {

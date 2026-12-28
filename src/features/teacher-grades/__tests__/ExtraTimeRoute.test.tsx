@@ -35,6 +35,7 @@ jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
 import { teacherAssessmentsApi as api } from '../../../services/api/teacherAssessments';
 import { OFFLINE } from '../../teacher-assessments/client';
+import { MINUTES_NOT_ENOUGH, NOT_CHECKED } from '../ExtraTimeScreen';
 import { ExtraTimeRoute } from '../routes';
 
 const settle = (work: () => unknown = () => undefined) =>
@@ -78,6 +79,7 @@ it('grants the minutes with their reason, once, and shows what the student has n
   expect(grant).not.toHaveBeenCalled();
   await write('Tiempo extra (minutos)', '10');
   await write('Motivo', ' Reposo ');
+  load.mockResolvedValue(grades(OPEN, [{ ...CARLA, extraTimeSec: 600 }]));
   expect(mockUnsaved).toBe(true);
   const confirm = screen.getByRole('button', { name: 'Conceder' });
   await settle(() => {
@@ -101,6 +103,34 @@ it('gives a closing date of their own when it closed for everybody', async () =>
   await press('Usar esta fecha');
   await press('Conceder');
   expect(grant).toHaveBeenCalledWith('tok', 1, 40, 3, { newClosesAt: expect.stringMatching(/Z$/), reason: 'Reposo' });
+});
+
+it('does not say that it is done when it was closed meanwhile: it asks for a date', async () => {
+  await show([UNIT_2]);
+  await write('Tiempo extra (minutos)', '10');
+  await write('Motivo', 'Reposo');
+  const closed = { ...OPEN, status: 'closed', phase: 'closed', closesAt: '2026-01-18T03:59:00' } as const;
+  load.mockResolvedValue(grades(closed, [{ ...CARLA, extraTimeSec: 600 }]));
+  await press('Conceder');
+  expect(screen.getByText(MINUTES_NOT_ENOUGH)).toBeTruthy();
+  expect(screen.getByText(/^Cerró el/)).toBeTruthy();
+  expect(screen.queryByText(/^Listo/)).toBeNull();
+  expect(screen.getByLabelText('Motivo').props.value).toBe('Reposo');
+  await press(/^Cierre solo para este estudiante/);
+  await press('Usar esta fecha');
+  await press('Conceder');
+  expect(grant).toHaveBeenLastCalledWith('tok', 1, 40, 3, { newClosesAt: expect.stringMatching(/Z$/), reason: 'Reposo' });
+  expect(screen.getByText(/^Listo/)).toBeTruthy();
+});
+
+it('says when it could not check whether it is still open', async () => {
+  await show([UNIT_2]);
+  await write('Tiempo extra (minutos)', '10');
+  await write('Motivo', 'Reposo');
+  load.mockRejectedValue(offline());
+  await press('Conceder');
+  expect(screen.getByText(NOT_CHECKED)).toBeTruthy();
+  expect(screen.getByText('Ya tiene +10 min. Lo que dejes vacío queda igual.')).toBeTruthy();
 });
 
 it('without connection it says why and keeps what was written, also on another assessment', async () => {

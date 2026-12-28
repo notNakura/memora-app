@@ -1,7 +1,7 @@
 import { checkGrant, EMPTY_GRANT, grantedText, grantOf } from '../grant';
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
-const RULES = { closesAt: '2027-01-15T12:00:00', totalTimeMin: 30, timePerQuestionSec: null };
+const RULES = { phase: 'open' as const, closesAt: '2027-01-15T12:00:00', totalTimeMin: 30, timePerQuestionSec: null };
 const NONE = { extraTimeSec: 0, newClosesAt: null };
 const form = (over: object) => ({ ...EMPTY_GRANT, reason: 'Reposo', ...over });
 const fieldsOf = (...args: [object, object?, object?]) =>
@@ -25,6 +25,7 @@ it('the date is after now and after the closing of everybody', () => {
 it('minutes are of no use once it closed for the student', () => {
   const closed = { closesAt: '2027-01-08T12:00:00' };
   expect(fieldsOf({ minutes: '10' }, closed)).toEqual(['closesAt']);
+  expect(fieldsOf({ minutes: '10' }, { phase: 'closed' })).toEqual(['closesAt']);
   expect(fieldsOf({ minutes: '10' }, closed, { newClosesAt: '2027-01-12T12:00:00' })).toEqual([]);
   expect(fieldsOf({ minutes: '10', closesAt: '2027-01-11T12:00:00.000Z' }, closed)).toEqual([]);
 });

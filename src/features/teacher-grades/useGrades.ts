@@ -1,17 +1,18 @@
-// What the teacher does from the grades of an assessment (32): export them, close it and reopen it.
+// What the teacher does from the grades of an assessment (32): export or share them, close it and reopen it.
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
 import type { AssessmentSummary, Grades } from '../../services/api/teacherAssessments';
 import { requestSync } from '../../services/sync';
 import type { AssessmentsClient } from '../teacher-assessments/client';
 import { errorReason } from '../teacher/texts';
-import { csvName, saveCsv } from './saveCsv';
+import { csvName, saveCsv, shareCsv } from './saveCsv';
 
 type Message = { tone: 'info' | 'error'; text: string };
-export type Work = 'export' | 'close' | 'reopen';
+export type Work = 'export' | 'share' | 'close' | 'reopen';
 
 export const EXPORTED = 'Exportaste las notas. El archivo tiene cédulas y nombres: guárdalo en un lugar privado.';
 export const NOT_SAVED = 'No pudimos guardar el archivo. Elige otra carpeta e intenta de nuevo.';
+export const NOT_SHARED = 'No pudimos abrir las opciones para compartir. Intenta de nuevo o guarda el archivo en una carpeta.';
 
 type Options = {
   client: Pick<AssessmentsClient, 'grades' | 'gradesCsv' | 'close' | 'reopen'>;
@@ -69,19 +70,25 @@ export function useGrades({ client, grades, onChange, onRefresh }: Options) {
     void requestSync();
   };
 
+  /** Gets the file and hands it over to `leave`; null when the person is no longer here to answer the phone's questions. */
+  const withCsv = async <T>(leave: (name: string, csv: string) => Promise<T>, problem: string): Promise<T | null> => {
+    const csv = await client.gradesCsv(id);
+    if (!here.current) return null;
+    return leave(csvName(id), csv).catch(() => {
+      throw new ApiError(0, 'NOT_SAVED', problem);
+    });
+  };
+
   return {
     message,
     busy,
     clearMessage: () => setMessage(null),
-    exportCsv: () =>
-      run('export', async () => {
-        const csv = await client.gradesCsv(id);
-        // The phone would ask for a folder on another screen.
-        if (!here.current) return null;
-        const saved = await saveCsv(csvName(id), csv).catch(() => {
-          throw new ApiError(0, 'NOT_SAVED', NOT_SAVED);
-        });
-        return saved ? EXPORTED : null;
+    exportCsv: () => run('export', async () => ((await withCsv(saveCsv, NOT_SAVED)) ? EXPORTED : null)),
+    /** Nothing to tell afterwards: the phone does not say whether it was sent. */
+    shareCsv: () =>
+      run('share', async () => {
+        await withCsv(shareCsv, NOT_SHARED);
+        return null;
       }),
     close: () =>
       run('close', async () => {

@@ -6,6 +6,7 @@ import { tapFeedback } from '../../components/feedback';
 import { FieldError } from '../../components/form/FieldError';
 import { TextField } from '../../components/form/TextField';
 import { CloseIcon } from '../../components/icons';
+import { Notice } from '../../components/Notice';
 import { TextLink } from '../../components/TextLink';
 import type { Question } from '../../services/api/teacherAssessments';
 import { colors, fonts, radius, sizes, typography } from '../../theme';
@@ -14,6 +15,9 @@ import { teacherStyles as t } from '../teacher/parts';
 import type { Review } from './useReview';
 
 const MAX_PROMPT = 2000;
+
+export const NOT_SAVED =
+  'No se guardó: cuando la evaluación abre, sus preguntas ya no se pueden cambiar. Si necesitas este texto, cópialo antes de cerrar la edición.';
 
 type Props = { question: Question; index: number; total: number; canEdit: boolean; review: Review; onRemove: () => void };
 
@@ -50,7 +54,22 @@ export function QuestionRow({ question, index, total, canEdit, review, onRemove 
     );
   }
 
-  if (isMine && pending.kind === 'prompt') {
+  // It opened while it was being written.
+  if (isMine && !canEdit && review.dirty) {
+    return (
+      <Card3D tone="dark" contentStyle={styles.card}>
+        <Text style={typography.secondary}>{`Lo que escribiste para la pregunta ${number}`}</Text>
+        <Text selectable style={typography.body}>
+          {pending.text}
+        </Text>
+        <Notice message={NOT_SAVED} />
+        <Text style={typography.secondary}>{`Se queda así: ${prompt}`}</Text>
+        <Button3D label="Cerrar edición" size="secondary" disabled={busy} onPress={review.discard} />
+      </Card3D>
+    );
+  }
+
+  if (isMine && canEdit) {
     const correct = question.options.find((o) => o.isCorrect)?.text;
     return (
       <Card3D tone="dark" contentStyle={styles.card}>
