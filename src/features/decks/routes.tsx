@@ -6,6 +6,7 @@ import { decksApi, withDeadline } from '../../services/api/decks';
 import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
+import { ReportCard } from '../reports/routes';
 import { bindTeacherApi } from '../teacher/teacherClient';
 import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
@@ -114,6 +115,7 @@ function Deck(scope: DeckScope) {
       onOpenDeck={(id) => open(deckHref(id))}
       onEdit={() => open(`/deck/${scope.deckId}/edit` as Href)}
       onDeleted={() => router.dismissTo(savedDeckHref(role, 'deleted'))}
+      report={(card, { name }) => <ReportCard card={{ ...card, topic: name, institutionId }} />}
       assignments={
         role === 'teacher' && view.status === 'ready' ? (
           <DeckAssignments
