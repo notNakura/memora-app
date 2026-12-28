@@ -98,9 +98,25 @@ export const addDeck = (db: SyncDatabase, deck: Subscription) =>
 export const removeDeck = (db: SyncDatabase, deck: Subscription) =>
   runExclusive(db, () => recordChange(db, 'deck_subscription', recordId(deck), 'delete', keyOf(deck)));
 
-/** Personal exam date (RF-30), also of assigned and own decks; null removes it and keeps the deck. */
+/** Own deck, or assigned before being added: the person never added it, only gave it a date. */
+const ONLY_FOR_THE_DATE = `
+SELECT 1 FROM deck_subscription ds JOIN deck d ON d.deck_id = ds.deck_id
+ WHERE ds.student_id = ? AND ds.deck_id = ? AND (d.author_id = ds.student_id OR EXISTS (
+   SELECT 1 FROM deck_assignment da
+     JOIN section s ON s.section_id = da.section_id AND NOT s.is_archived
+     JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ds.student_id AND e.status = 'active'
+    WHERE da.deck_id = ds.deck_id AND datetime(da.assigned_at) <= datetime(ds.subscribed_at)))`;
+
+/**
+ * Personal exam date (RF-30), also of assigned and own decks. Null removes it: a deck the person added stays, and one
+ * that only had the date is left as before, so it does not show up in Míos if the teacher unassigns it.
+ */
 export const saveExamDate = (db: SyncDatabase, deck: Subscription, date: string | null) =>
   runExclusive(db, async () => {
+    if (date === null && (await db.getFirstAsync(ONLY_FOR_THE_DATE, [deck.userId, deck.deckId]))) {
+      await recordChange(db, 'deck_subscription', recordId(deck), 'delete', keyOf(deck));
+      return;
+    }
     const exists = await db.getFirstAsync('SELECT 1 FROM deck_subscription WHERE student_id = ? AND deck_id = ?', [
       deck.userId,
       deck.deckId,
@@ -109,3 +125,22 @@ export const saveExamDate = (db: SyncDatabase, deck: Subscription, date: string 
     // Apart from the insert, which the server ignores when another phone had already added the deck.
     await recordChange(db, 'deck_subscription', recordId(deck), 'update', { ...keyOf(deck), exam_date: date });
   });
+
+/**
+ * clientId of a copy the server has not confirmed. It is kept in the database, so a retry after closing the app does not
+ * create another copy. The sync does not send it: the person decides whether to try again.
+ */
+export const copyClientId = (db: SyncDatabase, { userId, institutionId, deckId }: DeckScope, newId: () => string) =>
+  runExclusive(db, async () => {
+    const saved = await db.getFirstAsync<{ record_id: string }>(
+      `SELECT record_id FROM pending_change WHERE table_name = 'deck'
+          AND json_extract(payload_json, '$.author_id') = ? AND json_extract(payload_json, '$.source_deck_id') = ?`,
+      [userId, deckId],
+    );
+    if (saved) return saved.record_id;
+    return recordChange(db, 'deck', newId(), 'insert', { author_id: userId, institution_id: institutionId, source_deck_id: deckId });
+  });
+
+/** The copy is confirmed, or that clientId can no longer be used. */
+export const forgetCopy = (db: SyncDatabase, clientId: string) =>
+  runExclusive(db, () => db.runAsync("DELETE FROM pending_change WHERE table_name = 'deck' AND record_id = ?", [clientId]));

@@ -15,7 +15,7 @@
 |---|---|
 | Solo se descargan (las escribe el servidor o un administrador) | `institution`, `area`, `membership`, `academic_term`, `subject`, `unit`, `section`, `enrollment`, `unit_unlock`, `deck_endorsement`, `deck_assignment`, `assessment`, `question`, `assessment_exception`, `reinforcement_plan`, `plan_card`, `badge`, `user_badge`, `notification` |
 | Se crean en el teléfono y se suben | `review_log`, `challenge`, `challenge_card`, `attempt`, `answer`, `card_state`, `streak`, `error_report`, `deck_subscription` |
-| Se suben solo con conexión (no se crean sin ella) | `deck`, `card`, `card_option` (sin conexión queda un borrador en `pending_change` y el servidor asigna los identificadores al publicar) |
+| Se suben solo con conexión (no se crean sin ella) | `deck`, `card`, `card_option` (sin conexión queda un borrador en `pending_change` y el servidor asigna los identificadores al publicar; el `clientId` de una copia sin confirmar también se guarda ahí) |
 | Nunca están en el teléfono | `email_code`, `audit_log` y el campo `app_user.password_hash` |
 
 - **Varias instituciones:** se descargan todas las instituciones y membresías activas del usuario; el selector

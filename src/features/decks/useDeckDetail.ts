@@ -5,7 +5,10 @@ import type { DeckDetail } from '../../services/api/decks';
 import { isSyncing, newRecordId, onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { errorMessage } from '../teacher/texts';
-import { addDeck, contentOf, type DeckContent, type DeckScope, type DeckStudy, readLocalDeck, removeDeck, saveExamDate } from './deckDetail';
+import {
+  addDeck, contentOf, copyClientId, type DeckContent, type DeckScope, type DeckStudy, forgetCopy, readLocalDeck, removeDeck,
+  saveExamDate,
+} from './deckDetail';
 
 export type DeckClient = {
   detail(deckId: number): Promise<DeckDetail>;
@@ -38,12 +41,6 @@ export type DeckView =
       warning: string | null;
     };
 
-/**
- * clientId of each copy not confirmed yet. It outlives the screen: a retry after leaving and coming back must not
- * create another copy either.
- */
-const unconfirmedCopies = new Map<string, string>();
-
 const isNetwork = (err: unknown) => err instanceof ApiError && err.code === 'NETWORK';
 const goneMessage = (err: unknown) => {
   if (!(err instanceof ApiError)) return null;
@@ -65,15 +62,15 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   /** Settled: asking again would sync, which asks again. */
   const gone = useRef(false);
 
-  const refresh = useCallback(async () => {
+  /** Returns whether the phone already knows that nobody can study it. */
+  const refresh = useCallback(async (): Promise<boolean> => {
     const local = await readLocalDeck(db, { userId, institutionId, role, deckId });
     if (local.removed) {
       setView({ status: 'gone', message: local.removed === 'hidden' ? DETAIL_TEXTS.hidden : DETAIL_TEXTS.gone });
-      return;
+      return true;
     }
     if (local.content && !content.current?.fromServer) content.current = { value: local.content, fromServer: false };
-    if (!content.current) return;
-    if (gone.current) return;
+    if (!content.current || gone.current) return false;
     setView({
       status: 'ready',
       content: content.current.value,
@@ -81,6 +78,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
       download: local.content ? 'done' : isSyncing(db) ? 'running' : 'waiting',
       warning: warning.current,
     });
+    return false;
   }, [db, userId, institutionId, role, deckId]);
 
   const showGone = (text: string) => {
@@ -93,13 +91,15 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   const load = useCallback(async () => {
     setView((shown) => (shown.status === 'ready' ? shown : { status: 'loading' }));
     try {
-      await refresh();
+      const removed = await refresh();
       try {
         content.current = { value: contentOf(await clientRef.current.detail(deckId)), fromServer: true };
         warning.current = null;
       } catch (err) {
         const goneText = goneMessage(err);
         if (goneText) return showGone(goneText);
+        // Without connection, what the phone knows stands.
+        if (removed && isNetwork(err)) return;
         warning.current = isNetwork(err) ? DETAIL_TEXTS.offline : errorMessage(err);
         if (!content.current) {
           return setView({ status: 'error', message: isNetwork(err) ? DETAIL_TEXTS.notDownloaded : errorMessage(err) });
@@ -123,16 +123,19 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
     [load, refresh],
   );
 
-  const run = async (work: () => Promise<string | null>) => {
+  /** Resolves to whether it worked; the message says why it did not. */
+  const run = async (work: () => Promise<string | null>): Promise<boolean> => {
     setBusy(true);
     setMessage(null);
     try {
       const text = await work();
       if (text) setMessage({ tone: 'info', text });
+      return true;
     } catch (err) {
       const goneText = goneMessage(err);
       if (goneText) showGone(goneText);
       else setMessage({ tone: 'error', text: err instanceof ReadOnlyInstitutionError ? err.message : errorMessage(err) });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -148,12 +151,10 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
 
   const copy = () =>
     run(async () => {
-      const key = `${userId}:${deckId}`;
-      const clientId = unconfirmedCopies.get(key) ?? newRecordId();
-      unconfirmedCopies.set(key, clientId);
+      const clientId = await copyClientId(db, scope, newRecordId);
       try {
         const id = await clientRef.current.copy(deckId, clientId);
-        unconfirmedCopies.delete(key);
+        await forgetCopy(db, clientId);
         setCopyId(id);
         void requestSync();
         return null;
@@ -161,7 +162,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
         if (isNetwork(err)) throw new ApiError(0, 'NETWORK', DETAIL_TEXTS.copyOffline);
         if (err instanceof ApiError && err.code === 'CLIENT_ID_USED') {
           // That copy was made and deleted since: the next try is a new one.
-          unconfirmedCopies.delete(key);
+          await forgetCopy(db, clientId);
           throw new ApiError(err.status, err.code, DETAIL_TEXTS.copyInterrupted);
         }
         throw err;

@@ -8,12 +8,21 @@ import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { DeckDetail } from '../../../services/api/decks';
 import type { OutgoingChange, SyncApi } from '../../../services/api/sync';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { READ_ONLY_MESSAGE } from '../../../services/sync/recordChange';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { syncAfterChange } from '../../../services/sync/syncNow';
 
 jest.mock('expo-sqlite', () => ({}));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID() }));
+let mockPickDate: (event: { type: 'set' }, date: Date) => void;
+jest.mock('@react-native-community/datetimepicker', () => ({
+  __esModule: true,
+  default: ({ onChange }: { onChange: typeof mockPickDate }) => {
+    mockPickDate = onChange;
+    return null;
+  },
+}));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 import { saveExamDate } from '../deckDetail';
@@ -188,15 +197,21 @@ it.each([
   expect(client.detail).toHaveBeenCalledTimes(1);
 });
 
-it('Copiar: a retry after a lost answer, even after leaving the screen, repeats the same clientId', async () => {
+it('Copiar: a retry after a lost answer, even after closing the app, repeats the same clientId', async () => {
   client.copy.mockRejectedValueOnce(offline());
   const view = await show(5);
   await press('Copiar');
   expect(screen.getByText(DETAIL_TEXTS.copyOffline)).toBeTruthy();
   await view.unmount();
+  // It is in the database, not in memory, and it is not another change to send.
+  expect(fixture.all("SELECT table_name, record_id FROM pending_change")).toEqual([
+    { table_name: 'deck', record_id: client.copy.mock.calls[0][1] },
+  ]);
 
   await show(5);
   await press('Copiar');
+  expect(sent).toEqual([]);
+  expect(fixture.all('SELECT * FROM pending_change')).toEqual([]);
   const [first, second] = client.copy.mock.calls.map(([, clientId]) => clientId);
   expect(first).toMatch(/^[0-9a-f-]{36}$/);
   expect(second).toBe(first);
@@ -227,8 +242,37 @@ it('the personal exam date is saved, changed and removed without connection, and
     ['insert', undefined],
     ['update', inDays(5)],
     ['update', inDays(9)],
-    ['update', null],
+    // Nothing is left: if the teacher unassigns the deck, it does not stay in Míos.
+    ['delete', undefined],
   ]);
+  expect(fixture.all('SELECT * FROM deck_subscription')).toEqual([]);
+});
+
+it('removing the date of a deck added before it was assigned keeps it added', async () => {
+  fixture.raw.exec(`PRAGMA foreign_keys = OFF;
+    INSERT INTO deck_subscription (student_id, deck_id, subscribed_at, exam_date) VALUES (3, 1, '2026-10-01T08:00:00', '${inDays(5)}');
+    PRAGMA foreign_keys = ON;`);
+  await saveExamDate(fixture.db, { userId: STUDENT, deckId: 1 }, null);
+  expect(fixture.all('SELECT deck_id, exam_date FROM deck_subscription')).toEqual([{ deck_id: 1, exam_date: null }]);
+});
+
+it('a date that could not be saved goes back to the saved one, with the reason', async () => {
+  await saveExamDate(fixture.db, { userId: STUDENT, deckId: 1 }, inDays(5));
+  await show(1);
+  fixture.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  const field = () => screen.getByLabelText(/^Mi fecha de examen/);
+  const saved = field().props.accessibilityLabel;
+  await settle(() => fireEvent.press(field()));
+  await settle(() => mockPickDate({ type: 'set' }, new Date(Date.now() + 9 * 86_400_000)));
+  expect(screen.getByText(READ_ONLY_MESSAGE)).toBeTruthy();
+  expect(field().props.accessibilityLabel).toBe(saved);
+});
+
+it('an own deck hidden by an administrator, opened without connection, says so', async () => {
+  fixture.raw.exec('UPDATE deck SET is_hidden = 1 WHERE deck_id = 6');
+  client.detail.mockRejectedValue(offline());
+  await show(6);
+  expect(screen.getByLabelText(`Este mazo ya no está disponible. ${DETAIL_TEXTS.hidden}`)).toBeTruthy();
 });
 
 it.each([

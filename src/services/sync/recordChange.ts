@@ -34,6 +34,8 @@ const INSTITUTION_PATHS: [column: string, sql: string][] = [
  * an institution (streak, challenge) or whose parents are not on the phone.
  */
 export async function institutionOfRecord(db: SyncDatabase, row: Row): Promise<number | null> {
+  // Decks not published yet say it themselves: their subject may not be on the phone while another account uses it.
+  if (typeof row.institution_id === 'number') return row.institution_id;
   for (const [column, sql] of INSTITUTION_PATHS) {
     if (row[column] === undefined || row[column] === null) continue;
     const found = await db.getFirstAsync<{ id: number }>(sql, [toBindValue(row[column])]);

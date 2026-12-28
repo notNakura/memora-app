@@ -62,7 +62,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck }: Props) {
               <Units units={view.content.units} study={view.study} />
               <Preview cards={view.content.preview} />
               {role === 'student' && view.download === 'done' && isStudied(view.content, view.study) ? (
-                <ExamDateCard exam={view.study.exam} onSave={(date) => void deck.setExamDate(date)} />
+                <ExamDateCard exam={view.study.exam} onSave={deck.setExamDate} />
               ) : null}
               <Actions deck={deck} content={view.content} study={view.study} download={view.download} onOpenDeck={onOpenDeck} />
             </>
