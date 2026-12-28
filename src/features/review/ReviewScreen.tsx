@@ -17,6 +17,7 @@ import { RatingButtons } from './RatingButtons';
 import type { SessionCard } from './sessionData';
 import { SummaryView } from './SummaryView';
 import type { ReviewSession } from './useReviewSession';
+import { WhyCard } from './WhyCard';
 
 const LOAD_FAILED = 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.';
 const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
@@ -24,7 +25,7 @@ const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 type Props = { session: ReviewSession; onExit: () => void };
 
 export function ReviewScreen({ session, onExit }: Props) {
-  const { state, notice, flip, rate, retry } = session;
+  const { state, notice, flip, rate, explain, retry } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
 
@@ -72,6 +73,7 @@ export function ReviewScreen({ session, onExit }: Props) {
           {state.phase === 'answer' ? (
             <>
               <CardFace card={state.shown.card} answered={state.answered} />
+              <WhyCard card={state.shown.card} answered={state.answered} explain={explain} />
               {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
               <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
             </>
