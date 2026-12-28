@@ -127,7 +127,8 @@ Lo propone el Planificador, no el estudiante, y se puede dejar para después sin
   o una evaluación sin presentar, bastan 3 días, y el reto lleva solo tarjetas de esos mazos (si reúnen 8).
 - **«Ahora no»:** no se vuelve a proponer en 3 días.
 - **Tiempo:** 8 s por pregunta × `app_user.time_factor`; el total es la suma, unos 2 minutos con 15 tarjetas. Con el lector de
-  pantalla activo se multiplica además por 5, para poder oír la pregunta y las opciones. Se guarda el tiempo que de verdad se dio.
+  pantalla activo se multiplica además por 5, para poder oír la pregunta y las opciones; con letra grande en el teléfono (más de
+  1,3 veces la normal), por 2, porque la pregunta y las opciones ya no caben juntas. Se guarda el tiempo que de verdad se dio.
 - **Acierto a tiempo:** `challenge_card.confirmed = true`, se registra como Bien y el próximo repaso se aleja. Pasa por la misma
   corrección por tiempo que un repaso.
 - **Fallo o tiempo agotado:** se registra como Otra vez. La tarjeta pasa a `learning`, como con cualquier fallo, y vuelve al repaso

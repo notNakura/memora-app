@@ -38,3 +38,6 @@ export const successFeedback = () => vibrate(() => Haptics.notificationAsync(Hap
 
 /** A wrong answer or Otra vez: soft, never an alert. */
 export const mistakeFeedback = () => vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+
+/** The last question of a Reto de dominio starts: once, together with its text on screen. */
+export const lastQuestionFeedback = () => vibrate(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
