@@ -3,7 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { PendingEndorsement } from '../../services/api/teacher';
 import { DeckCard } from '../decks/DeckCard';
-import { EmptyState, LoadGate, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 
 type Props = {
@@ -27,7 +27,7 @@ const toCard = ({ deck: { subject, authorName, ...deck } }: PendingEndorsement) 
 });
 
 export function EndorsementsScreen({ client, sectionId, visits, onBack, onOpenDeck }: Props) {
-  const { state, reload } = useLoad(async () => {
+  const { state, outdated, reload } = useLoad(async () => {
     const [sections, pending] = await Promise.all([client.sections(), client.pendingEndorsements(sectionId)]);
     return { section: sections.find((s) => s.sectionId === sectionId), pending };
   }, visits);
@@ -35,26 +35,29 @@ export function EndorsementsScreen({ client, sectionId, visits, onBack, onOpenDe
   return (
     <TeacherFrame title="Mazos por avalar" subtitle={section && `${section.subjectCode} · ${section.sectionName}`} onBack={onBack}>
       <LoadGate state={state} onRetry={reload}>
-        {({ pending }) =>
-          pending.length === 0 ? (
-            <EmptyState title="No hay mazos por avalar" message="Cuando un estudiante comparta un mazo con esta sección, aparecerá aquí." />
-          ) : (
-            <>
-              <Text style={t.onDarkSecondary}>Abre un mazo para leer sus tarjetas y decidir. Necesitas conexión a internet.</Text>
-              <View style={styles.list}>
-                {pending.map((endorsement, index) => (
-                  <DeckCard
-                    key={endorsement.deck.deckId}
-                    deck={toCard(endorsement)}
-                    highlighted={index === 0}
-                    showMastery={false}
-                    onPress={() => onOpenDeck(endorsement.deck.deckId)}
-                  />
-                ))}
-              </View>
-            </>
-          )
-        }
+        {({ pending }) => (
+          <>
+            <OutdatedNotice reason={outdated} onRetry={reload} />
+            {pending.length === 0 ? (
+              <EmptyState title="No hay mazos por avalar" message="Cuando un estudiante comparta un mazo con esta sección, aparecerá aquí." />
+            ) : (
+              <>
+                <Text style={t.onDarkSecondary}>Abre un mazo para leer sus tarjetas y decidir. Necesitas conexión a internet.</Text>
+                <View style={styles.list}>
+                  {pending.map((endorsement, index) => (
+                    <DeckCard
+                      key={endorsement.deck.deckId}
+                      deck={toCard(endorsement)}
+                      highlighted={index === 0}
+                      showMastery={false}
+                      onPress={() => onOpenDeck(endorsement.deck.deckId)}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+          </>
+        )}
       </LoadGate>
     </TeacherFrame>
   );

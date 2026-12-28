@@ -31,6 +31,7 @@ type Scope = { userId: number; institutionId: number; role: DeckRole; today?: Da
 export type DeckRow = {
   deck_id: number;
   name: string;
+  subject_id: number;
   subject_name: string;
   author_name: string | null;
   is_own: number;
@@ -74,7 +75,7 @@ progress AS (
    GROUP BY c.deck_id
 )
 SELECT * FROM (
-  SELECT d.deck_id, d.name, subj.name AS subject_name, d.author_name, d.author_id = me.user_id AS is_own, d.visibility,
+  SELECT d.deck_id, d.name, d.subject_id, subj.name AS subject_name, d.author_name, d.author_id = me.user_id AS is_own, d.visibility,
          d.deck_id IN (SELECT deck_id FROM assigned) AS is_assigned,
          (d.author_id = me.user_id OR (d.deck_id IN (SELECT deck_id FROM added)
            AND d.deck_id NOT IN (SELECT deck_id FROM assigned))) AS is_mine,
