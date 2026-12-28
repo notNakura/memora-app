@@ -21,6 +21,9 @@ intervalo = S / (19/81) · (retencion ^ -2 − 1)
 
 **Implementación:** usar `ts-fsrs` con parámetros por defecto (FSRS-5, 19 parámetros w0…w18 que trae la
 librería) y `request_retention = app_user.desired_retention`. **No** usar el optimizador.
+La versión queda fijada en `ts-fsrs` 4.7.1: desde la 5.0 los valores por defecto son FSRS-6, con otra curva.
+La estabilidad y la dificultad se redondean a 2 decimales (la precisión de `card_state`) en cada repaso, para que
+recalcular desde `review_log` dé el mismo resultado en el teléfono y en el servidor.
 
 ## Calificaciones
 
@@ -29,12 +32,14 @@ librería) y `request_retention = app_user.desired_retention`. **No** usar el op
 - `applied_rating`: lo que usó FSRS después de la corrección por tiempo.
 
 **Corrección por tiempo:** si `rating = 3` y `response_time_ms > 2 × card_state.avg_response_ms`,
-entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la misma transacción.
+entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la misma transacción:
+`promedio + 0.25 × (tiempo − promedio)`; el primer repaso fija el promedio.
 
 ## Estados de la tarjeta (`card_state.status`)
 
 `new → learning → review → mastered`
-- `mastered`: estabilidad > 21 días y tiempo de respuesta por debajo del promedio.
+- `mastered`: estabilidad > 21 días y tiempo de respuesta por debajo del promedio. Una tarjeta ya dominada lo sigue
+  siendo mientras se recuerde y su estabilidad supere 21 días.
 - Fallo (`applied_rating = 1`): vuelve a `learning`, `lapses + 1`. Con `lapses ≥ 8` → `is_leech = true`,
   notificación `leech_alert` al autor del mazo.
 - Formato (`format`): `choice` (4 opciones) mientras la estabilidad sea baja; `typing` cuando la
@@ -51,8 +56,8 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
 
 ## Modo examen
 
-Si el mazo tiene `deck_assignment.exam_date` o `deck_subscription.exam_date` en los próximos días, usar una
-retención mayor (por ejemplo 0.95) para ese mazo: el intervalo baja a ≈ 0.46 · S.
+Si el mazo tiene `deck_assignment.exam_date` o `deck_subscription.exam_date` en los próximos 14 días, usar una
+retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el intervalo baja a ≈ 0.46 · S.
 
 ## Práctica libre
 

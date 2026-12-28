@@ -104,6 +104,9 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
           continue;
         }
         await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [r.id]);
+        if (change.table_name === 'review_log') {
+          await db.runAsync('UPDATE review_log SET is_synced = 1 WHERE review_id = ?', [change.record_id]);
+        }
         // error_report ids are assigned by the server; adopt it locally.
         if (change.table_name === 'error_report' && r.serverId !== undefined && r.serverId !== Number(change.record_id)) {
           await withForeignKeysOff(db, () =>
