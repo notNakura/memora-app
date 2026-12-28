@@ -47,8 +47,16 @@
         "expo-image-picker",
         {
           "photosPermission": "Memora usa la foto que elijas para crear tu tarjeta de imagen.",
-          "cameraPermission": "Memora usa la cámara para tomar la foto de tu tarjeta de imagen.",
+          "cameraPermission": "Memora usa la cámara para tomar la foto de tu tarjeta de imagen y para leer el código QR de tu sección.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Memora usa la cámara para tomar la foto de tu tarjeta de imagen y para leer el código QR de tu sección.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ]
     ],

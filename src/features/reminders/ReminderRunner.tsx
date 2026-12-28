@@ -1,17 +1,15 @@
 // Mounted once inside the session: keeps the daily reminders up to date and opens what the person touches (RF-51, CU-30).
 import { type Href, usePathname, useRouter, useSegments } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Text } from 'react-native';
-import { Button3D } from '../../components/Button3D';
+import { useEffect, useMemo, useRef } from 'react';
+import { AppState } from 'react-native';
 import { onSyncFinished } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
-import { typography } from '../../theme';
-import { Sheet } from '../academic/parts';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { preferencesOf } from '../profile/preferences';
 import { inProgress, useCurrentInProgress } from '../shell/inProgress';
+import { useLeaveFirst } from '../shell/useLeaveFirst';
 import { forgetTouched, onArrival, onPermissionAsked, useTouched } from './device';
 import { updateReminders } from './schedule';
 import { hasSomethingDue, type Person, TODAY_PATH } from './upcoming';
@@ -87,9 +85,7 @@ function OpenTouched({ path }: { path: string }) {
   const router = useRouter();
   const isInside = (useSegments() as string[])[0] === '(app)' && path !== '/';
   const { user, activeInstitutionId, activeRole, setActiveInstitution } = useSession();
-  const current = useCurrentInProgress();
-  /** Opens what was touched, once the person agrees to leave what is in progress. */
-  const [asked, setAsked] = useState<(() => void) | null>(null);
+  const [leaveFirst, question] = useLeaveFirst('Ir a mi repaso');
   useEffect(() => {
     if (!touched || !user || !isInside) return;
     forgetTouched();
@@ -101,27 +97,7 @@ function OpenTouched({ path }: { path: string }) {
       if (touched.path.startsWith(TODAY_PATH)) router.dismissTo(touched.path as Href);
       else if (touched.path !== path) router.push(touched.path as Href);
     };
-    const what = inProgress();
-    if (!what) return void open();
-    what.onAsk?.();
-    setAsked(() => () => void open());
-  }, [touched, user, isInside, path, router, activeInstitutionId, activeRole, setActiveInstitution]);
-  // It ended while it was asking, for example because the time ran out: there is nothing left to ask.
-  useEffect(() => {
-    if (!current) setAsked(null);
-  }, [current]);
-
-  if (!current || !asked) return null;
-  const stay = () => setAsked(null);
-  const leave = () => {
-    stay();
-    asked();
-  };
-  return (
-    <Sheet visible title={current.title} onClose={stay}>
-      <Text style={typography.body}>{current.text}</Text>
-      <Button3D label={current.stay} onPress={stay} />
-      <Button3D label="Ir a mi repaso" size="secondary" tone="dark" onPress={leave} />
-    </Sheet>
-  );
+    leaveFirst(() => void open());
+  }, [touched, user, isInside, path, router, activeInstitutionId, activeRole, setActiveInstitution, leaveFirst]);
+  return question;
 }
