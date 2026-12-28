@@ -6,6 +6,8 @@ import { decksApi, withDeadline } from '../../services/api/decks';
 import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
+import { bindTeacherApi } from '../teacher/teacherClient';
+import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
 import type { DeckScope } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
@@ -93,9 +95,10 @@ function Deck(scope: DeckScope) {
       (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
     delete: (id) => withDeadline(withAccess((token) => decksApi.delete(token, institutionId, id))),
   };
-  const deck = useDeckDetail(useSQLiteContext(), scope, client);
+  const db = useSQLiteContext();
+  const deck = useDeckDetail(db, scope, client);
   // Coming back from Editar mazo, the server's version shown is the previous one.
-  const { retry } = deck;
+  const { retry, view } = deck;
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -111,6 +114,17 @@ function Deck(scope: DeckScope) {
       onOpenDeck={(id) => open(deckHref(id))}
       onEdit={() => open(`/deck/${scope.deckId}/edit` as Href)}
       onDeleted={() => router.dismissTo(savedDeckHref(role, 'deleted'))}
+      assignments={
+        role === 'teacher' && view.status === 'ready' ? (
+          <DeckAssignments
+            db={db}
+            scope={scope}
+            deck={view.content}
+            client={bindTeacherApi(withAccess, institutionId)}
+            onDeckChanged={() => void retry()}
+          />
+        ) : null
+      }
     />
   );
 }
