@@ -25,22 +25,24 @@ it('opens an assessment, its results and a deck in the institution they belong t
   addAssessment(node.raw, 1);
   addAssessment(node.raw, 2, { section: 8, deck: 2 });
   addAssessment(node.raw, 3, { status: 'draft' });
+  addAssessment(node.raw, 4, { opensAt: '2099-01-01T12:00:00', closesAt: '2099-01-02T12:00:00' }); // Announced before it opens.
   node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at, finished_at) VALUES ('u-1', 2, 3, '2026-12-02T10:00:00', '2026-12-02T10:09:00')");
   const student = (institutionId: number) => ({ institutionId, role: 'student' });
-  expect(await to('evaluar?evaluacion=1')).toEqual({ href: '/student/assess', view: student(1), isTab: true });
-  expect(await to('evaluar?evaluacion=2')).toEqual({ href: '/student/assess', view: student(2), isTab: true });
-  expect(await to('resultados?intento=u-1')).toEqual({ href: '/attempt/u-1', view: student(2), isTab: false });
-  expect(await to('mazos?mazo=2')).toEqual({ href: '/deck/2', view: student(2), isTab: false });
+  expect(await to('evaluacion/1')).toEqual({ href: '/student/assess', view: student(1), isTab: true });
+  expect(await to('evaluacion/4')).toEqual({ href: '/student/assess', view: student(1), isTab: true });
+  expect(await to('evaluacion/2')).toEqual({ href: '/student/assess', view: student(2), isTab: true });
+  expect(await to('resultados/u-1')).toEqual({ href: '/attempt/u-1', view: student(2), isTab: false });
+  expect(await to('mazo/2')).toEqual({ href: '/deck/2', view: student(2), isTab: false });
   role(2, 'teacher');
-  expect(await to('mazos?mazo=2', '', { institutionId: 1, role: 'teacher' })).toMatchObject({ view: { institutionId: 2, role: 'teacher' } });
+  expect(await to('mazo/2', '', { institutionId: 1, role: 'teacher' })).toMatchObject({ view: { institutionId: 2, role: 'teacher' } });
 
   // A draft, one that does not exist, and the results of somebody else.
-  for (const link of ['evaluar?evaluacion=3', 'evaluar?evaluacion=99', 'evaluar?evaluacion=x']) expect(await to(link)).toEqual({ refused: REFUSED.assessment });
-  expect(await to('resultados?intento=u-1', '', null, 4)).toEqual({ refused: REFUSED.results });
+  for (const link of ['evaluacion/3', 'evaluacion/99', 'evaluacion/x']) expect(await to(link)).toEqual({ refused: REFUSED.assessment });
+  expect(await to('resultados/u-1', '', null, 4)).toEqual({ refused: REFUSED.results });
   node.raw.exec("UPDATE enrollment SET status = 'left', ended_at = '2026-12-05'; UPDATE membership SET status = 'removed'; UPDATE deck SET is_deleted = 1 WHERE deck_id = 1");
-  expect(await to('evaluar?evaluacion=1')).toEqual({ refused: REFUSED.assessment });
-  expect(await to('mazos?mazo=1')).toEqual({ refused: REFUSED.deck });
-  expect(await to('mazos?mazo=2')).toEqual({ refused: REFUSED.deck });
+  expect(await to('evaluacion/1')).toEqual({ refused: REFUSED.assessment });
+  expect(await to('mazo/1')).toEqual({ refused: REFUSED.deck });
+  expect(await to('mazo/2')).toEqual({ refused: REFUSED.deck });
 });
 
 it('finds the section of a request by its id or by what the notice says', async () => {

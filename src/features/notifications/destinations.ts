@@ -1,5 +1,6 @@
-// Screen each notice opens. `notification.link` is "pantalla?dato=valor" (docs/08_navegacion.md, Avisos). It is resolved
-// with what is on the phone, so it also works offline: a destination that is gone is explained instead of opened.
+// Screen each notice opens. `notification.link` is "pantalla", "pantalla/id" or "pantalla?dato=valor"
+// (docs/08_navegacion.md, Avisos). It is resolved with what is on the phone, so it also works offline: a destination that
+// is gone is explained instead of opened.
 import type { Href } from 'expo-router';
 import type { MembershipRole } from '../../services/api/client';
 import type { SyncDatabase } from '../../services/sync/database';
@@ -115,7 +116,8 @@ async function results(db: SyncDatabase, userId: number, attemptId: string | und
 export async function destinationOf(db: SyncDatabase, input: Input): Promise<Destination | null> {
   const { userId, notice: { link } } = input;
   if (link === null) return null;
-  const [screen, query = ''] = link.split('?');
+  const [path, query = ''] = link.split('?');
+  const [screen, id] = path.split('/');
   const params: Record<string, string | undefined> = Object.fromEntries(query.split('&').map((part) => part.split('=')));
   const institutionId = idOf(params.institucion);
   switch (screen) {
@@ -130,15 +132,16 @@ export async function destinationOf(db: SyncDatabase, input: Input): Promise<Des
       return administration(db, input, { href: '/admin/users' as Href, name: 'Usuarios' }, institutionId);
     case 'moderacion':
       return administration(db, input, { href: '/admin/moderation' as Href, name: 'Moderación' }, institutionId);
-    case 'evaluar': {
-      if (params.evaluacion === undefined) return studentTab(db, input, '/student/assess', institutionId);
-      const view = await assessmentView(db, userId, idOf(params.evaluacion));
+    case 'evaluar':
+      return studentTab(db, input, '/student/assess', institutionId);
+    case 'evaluacion': {
+      const view = await assessmentView(db, userId, idOf(id));
       return view ? { href: '/student/assess' as Href, view, isTab: true } : { refused: REFUSED.assessment };
     }
     case 'resultados':
-      return results(db, userId, params.intento);
-    case 'mazos':
-      return deck(db, input, idOf(params.mazo));
+      return results(db, userId, id);
+    case 'mazo':
+      return deck(db, input, idOf(id));
     case 'reportes':
       return { refused: REFUSED.reports };
     default:
