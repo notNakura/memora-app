@@ -1,5 +1,5 @@
-// Pantalla 18 · Detalle del mazo (RF-14, RF-29, RF-30, RF-31, CU-21, CU-22), for the student and the teacher. Practicar
-// arrives with its own screen; asignar (CU-08) is DeckAssignments. Visual reference:
+// Pantalla 18 · Detalle del mazo (RF-14, RF-28 a RF-31, CU-20 a CU-22), for the student and the teacher. Asignar
+// (CU-08) is DeckAssignments and practicar, PracticeButton. Visual reference:
 // design/pantallas_png/18_Detalle_del_mazo.png
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,6 +17,7 @@ import { lockedText } from './DeckCard';
 import type { DeckContent, DeckStudy } from './deckDetail';
 import type { DeckRole } from './deckList';
 import { ExamDateCard } from './ExamDateCard';
+import { PracticeButton, type PracticeUnit } from './PracticeButton';
 import type { useDeckDetail } from './useDeckDetail';
 
 const VISIBILITY: Record<DeckContent['visibility'], string> = {
@@ -34,13 +35,15 @@ type Props = {
   /** Opens Editar mazo (19); only the author has it. */
   onEdit: () => void;
   onDeleted: () => void;
+  /** Opens the free practice of the deck or of one unit; only for the student. */
+  onPractice?: (unit: PracticeUnit) => void;
   /** Sections of the teacher with this deck (CU-08); the student has none. */
   assignments?: ReactNode;
   /** Reportar error (20) under each card of someone else's deck; the author corrects it in Editar. */
   report?: (card: DeckContent['preview'][number], deck: DeckContent) => ReactNode;
 };
 
-export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, assignments, report }: Props) {
+export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, onPractice, assignments, report }: Props) {
   const { view } = deck;
   return (
     <SafeAreaView style={styles.safe}>
@@ -75,7 +78,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
               ) : null}
               {assignments}
               {view.content.isOwn ? <AuthorActions deck={deck} offline={view.warning !== null} onEdit={onEdit} onDeleted={onDeleted} /> : null}
-              <Actions deck={deck} content={view.content} study={view.study} download={view.download} onOpenDeck={onOpenDeck} />
+              <Actions deck={deck} content={view.content} study={view.study} download={view.download} onOpenDeck={onOpenDeck} onPractice={onPractice} />
             </>
           ) : null}
         </View>
@@ -188,16 +191,18 @@ function AuthorActions({ deck, offline, onEdit, onDeleted }: AuthorProps) {
   );
 }
 
-type ActionsProps = Pick<Props, 'deck' | 'onOpenDeck'> & {
+type ActionsProps = Pick<Props, 'deck' | 'onOpenDeck' | 'onPractice'> & {
   content: DeckContent;
   study: DeckStudy;
   download: 'done' | 'running' | 'waiting';
 };
 
-function Actions({ deck, content, study, download, onOpenDeck }: ActionsProps) {
+function Actions({ deck, content, study, download, onOpenDeck, onPractice }: ActionsProps) {
   const { busy, message, copyId } = deck;
   // The person's own and assigned decks are already in their lists.
   const canSubscribe = !content.isOwn && !study.isAssigned;
+  // The cards of a deck that is not studied are not on the phone.
+  const canPractice = isStudied(content, study) && download === 'done' && content.cardCount > 0;
   return (
     <View style={styles.actions}>
       {study.isAdded && download !== 'done' ? (
@@ -215,16 +220,26 @@ function Actions({ deck, content, study, download, onOpenDeck }: ActionsProps) {
           <Notice message="Creamos tu copia. Es privada: solo tú la ves." />
           <Button3D label="Abrir mi copia" size="secondary" tone="dark" onPress={() => onOpenDeck(copyId)} />
         </>
-      ) : (
-        <Button3D
-          label="Copiar"
-          size="secondary"
-          tone="dark"
-          disabled={busy}
-          accessibilityHint="Crea un mazo tuyo y privado con estas tarjetas"
-          onPress={() => void deck.copy()}
-        />
-      )}
+      ) : null}
+      <View style={styles.pair}>
+        {onPractice && canPractice ? (
+          <PracticeButton units={content.units} lockedUnits={study.lockedUnits} onPractice={onPractice} style={styles.half} />
+        ) : null}
+        {copyId === null ? (
+          <Button3D
+            label="Copiar"
+            size="secondary"
+            tone="dark"
+            disabled={busy}
+            accessibilityHint="Crea un mazo tuyo y privado con estas tarjetas"
+            onPress={() => void deck.copy()}
+            style={styles.half}
+          />
+        ) : null}
+      </View>
+      {onPractice && canSubscribe && !study.isAdded ? (
+        <Text style={typography.secondary}>Para practicarlo, agrégalo a tus mazos.</Text>
+      ) : null}
       {canSubscribe && study.isAdded ? (
         <Button3D
           label="Quitar de mis mazos"
