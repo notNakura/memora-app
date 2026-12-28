@@ -17,7 +17,7 @@ import { teacherHrefs, toId, useVisits } from '../teacher/routes';
 import { teacherInstitutionFor } from '../teacher/teacherClient';
 import { AssessmentFormScreen } from './AssessmentFormScreen';
 import { AssessmentsScreen } from './AssessmentsScreen';
-import { type AssessmentsClient, bindAssessments, isUncertain } from './client';
+import { type AssessmentsClient, bindAssessments } from './client';
 import { type AssessmentForm, changesOf, formOf, type FormSection, inputOf, isDraftOf, lockedFields, newForm, readSections } from './form';
 import { ReviewScreen } from './ReviewScreen';
 import { adjustedText } from './texts';
@@ -102,18 +102,16 @@ function NewAssessmentScreen({ scope, wanted }: { scope: Scope; wanted: number |
   );
 }
 
-/** The server cannot tell a repeated creation: after a lost answer, a retry first looks for the draft it may have left. */
+/**
+ * The server cannot tell a repeated creation, so a retry first looks for the draft that a lost answer may have left. Only
+ * one newer than all that were there before the first try can be it: nothing is sent until those are known.
+ */
 function useCreate(client: AssessmentsClient) {
-  const uncertain = useRef(false);
+  const newestBefore = useRef<number | null>(null);
   return async (input: NewAssessment): Promise<AssessmentSummary> => {
-    const left = uncertain.current ? (await client.list()).find((a) => isDraftOf(a, input)) : undefined;
-    if (left) return left;
-    try {
-      return await client.create(input);
-    } catch (err) {
-      uncertain.current = isUncertain(err);
-      throw err;
-    }
+    const all = await client.list();
+    const newest = (newestBefore.current ??= Math.max(0, ...all.map((a) => a.assessmentId)));
+    return all.find((a) => a.assessmentId > newest && isDraftOf(a, input)) ?? client.create(input);
   };
 }
 

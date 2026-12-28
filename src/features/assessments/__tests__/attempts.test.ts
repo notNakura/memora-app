@@ -1,0 +1,282 @@
+/**
+ * @jest-environment node
+ */
+// Presenting an assessment over the real SQLite schema and the real sync engine; only the server is a double.
+import { ApiError } from '../../../services/api/client';
+import type { PullResponse, PushRequest, SyncApi } from '../../../services/api/sync';
+import { syncNow } from '../../../services/sync';
+import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+import { registerSyncRunner } from '../../../services/sync/requestSync';
+import { addAssessment, seedSection } from '../__fixtures__/assessments';
+import { readAssessments } from '../assessmentList';
+import { clockText, timeLeft } from '../attemptClock';
+import { answerQuestion, openAttempt, pauseAttempt, resumeAttempt, settleAttempts, startAttempt } from '../attempts';
+import { sendSectionAttempts } from '../leaveSection';
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
+jest.mock('expo-sqlite', () => ({}));
+
+const T0 = new Date('2026-12-20T15:00:00.000Z');
+const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
+let node: Awaited<ReturnType<typeof openNodeDb>>;
+beforeEach(async () => {
+  node = await openNodeDb();
+  seedTwoInstitutions(node.raw);
+  seedSection(node.raw);
+});
+
+async function start(seconds = 0, assessmentId = 1) {
+  const result = await startAttempt(node.db, { studentId: 3, assessmentId, now: at(seconds) });
+  if (!('attemptId' in result)) throw new Error(result.refused);
+  const step = (s: number) => ({ studentId: 3, attemptId: result.attemptId, now: at(s) });
+  return {
+    id: result.attemptId,
+    open: (s: number) => openAttempt(node.db, step(s)),
+    answer: (s: number, question: number, option: number | null) => answerQuestion(node.db, step(s), question, option),
+    pause: (s: number) => pauseAttempt(node.db, step(s)),
+    resume: (s: number) => resumeAttempt(node.db, step(s)),
+  };
+}
+const answers = () => node.all('SELECT question_id AS q, selected_option_id AS o, response_time_ms AS ms FROM answer ORDER BY question_id');
+const attemptRow = () => node.all('SELECT finished_at, extra_time_sec, paused_at FROM attempt')[0];
+
+const refuse = (reason: string) => (body: PushRequest) => body.changes.map((c) => ({ id: c.id, status: 'rejected' as const, reason }));
+const accept = (body: PushRequest) => body.changes.map((c) => ({ id: c.id, status: 'applied' as const }));
+function sync(answer: (body: PushRequest) => Awaited<ReturnType<SyncApi['push']>>['results'] = accept, tables: PullResponse['tables'] = {}) {
+  const sent: PushRequest['changes'] = [];
+  const api: SyncApi = {
+    push: async (_token, body) => {
+      sent.push(...body.changes);
+      return { results: answer(body), conflicts: 0 };
+    },
+    pull: async () => ({ cursor: 'c', tables }),
+  };
+  return syncNow({ db: node.db, api, call: (fn) => fn('t'), userId: 3, device: 'Android' }).then((outcome) => ({ sent, outcome }));
+}
+
+it('asks the questions in order with the text of the teacher and the card kept for it, without telling the right one', async () => {
+  addAssessment(node.raw, 1);
+  node.raw.exec("UPDATE question SET prompt_override = 'Texto del profesor' WHERE question_id = 101");
+  const attempt = await start();
+  const first = await attempt.open(1);
+  expect(first).toMatchObject({ answered: 0, total: 3, question: { questionId: 101, prompt: 'Texto del profesor' } });
+  expect(first!.question!.options.map((o) => o.id).sort()).toEqual([101, 102, 103, 104]);
+  expect(JSON.stringify(first)).not.toMatch(/correct/i);
+  // The same order when it is opened again.
+  expect((await attempt.open(2))!.question).toEqual(first!.question);
+  // Card 11 is inactive.
+  expect((await attempt.answer(5, 101, 102))!.question).toMatchObject({ questionId: 102, prompt: 'Pregunta 11' });
+});
+
+it('sends the start, the answers and the end in that order, once, and a retry does not repeat them', async () => {
+  addAssessment(node.raw, 1);
+  const attempt = await start();
+  expect(await start(1)).toMatchObject({ id: attempt.id });
+  await attempt.answer(4, 101, 101);
+  // Double tap: the same question again saves nothing.
+  expect(await attempt.answer(4.2, 101, 102)).toMatchObject({ answered: 1, question: { questionId: 102 } });
+  await attempt.answer(9, 102, 112);
+  expect(await attempt.answer(15, 103, 121)).toMatchObject({ isFinished: true, question: null });
+  await attempt.answer(16, 103, 122);
+
+  const offline = await sync(() => {
+    throw new ApiError(0, 'NETWORK', 'x');
+  });
+  const { sent } = await sync();
+  expect(sent).toEqual(offline.sent);
+  expect(sent.map((c) => [c.table, c.op])).toEqual([['attempt', 'insert'], ['answer', 'insert'], ['answer', 'insert'], ['answer', 'insert'], ['attempt', 'update']]);
+  expect(sent[0].payload).toEqual({ attempt_id: attempt.id, assessment_id: 1, student_id: 3, attempt_number: 1, started_at: T0.toISOString() });
+  expect(sent[2].payload).toMatchObject({ attempt_id: attempt.id, question_id: 102, selected_option_id: 112, response_time_ms: 5000 });
+  expect(sent[4].payload).toEqual({ attempt_id: attempt.id, finished_at: at(15).toISOString() });
+  expect((await sync()).sent).toEqual([]);
+  // The reviews and the plan are made by the server.
+  expect(node.all('SELECT * FROM review_log')).toEqual([]);
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(20) }))[0].phase).toBe('presented');
+});
+
+it('keeps its place and its clock with the application closed; each question whose time ran out is not answered', async () => {
+  addAssessment(node.raw, 1, { questionSec: 60 });
+  const attempt = await start();
+  await attempt.answer(20, 101, 101);
+  expect(timeLeft((await attempt.open(50))!.clock, at(50))).toEqual({ totalMs: 1_150_000, questionMs: 30_000 });
+  // Opened again 80 seconds after the second one started: the third has been running for 20.
+  const back = await attempt.open(100);
+  expect(back!.question!.questionId).toBe(103);
+  expect(timeLeft(back!.clock, at(100)).questionMs).toBe(40_000);
+  expect(answers()).toEqual([{ q: 101, o: 101, ms: 20_000 }, { q: 102, o: null, ms: 60_000 }]);
+  // An answer that arrives late does not count.
+  expect(await attempt.answer(141, 103, 121)).toMatchObject({ isFinished: true });
+  expect(answers()[2]).toEqual({ q: 103, o: null, ms: 60_000 });
+  expect(attemptRow().finished_at).toBe(at(140).toISOString());
+});
+
+it('ends at the moment the total time ran out, even after the closing date and without opening it', async () => {
+  addAssessment(node.raw, 1, { totalMin: 10, closesAt: '2026-12-20T15:05:00' });
+  const attempt = await start(299);
+  await attempt.answer(320, 101, 101);
+  expect(await settleAttempts(node.db, 3, at(890))).toBe(false);
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(true);
+  expect(attemptRow().finished_at).toBe(at(899).toISOString());
+  expect(answers()).toHaveLength(1);
+});
+
+it('only a pause stops the clock, also with the application closed, and it is recorded as extra time', async () => {
+  addAssessment(node.raw, 1, { totalMin: 1, questionSec: 30 });
+  const attempt = await start();
+  await attempt.answer(10, 101, 101);
+  await attempt.pause(20);
+  expect(await settleAttempts(node.db, 3, at(9000))).toBe(false);
+  // Neither the pause nor an answer made in it reach the server or the question.
+  expect(await attempt.answer(9000, 102, 111)).toMatchObject({ answered: 1 });
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(9000) }))[0]).toMatchObject({ phase: 'in_progress', isPaused: true });
+  const back = await attempt.resume(9020.4);
+  expect(attemptRow()).toMatchObject({ extra_time_sec: 9001, paused_at: null });
+  expect(timeLeft(back!.clock, at(9021))).toEqual({ totalMs: 40_000, questionMs: 20_000 });
+  await attempt.pause(9022);
+  await attempt.resume(9032);
+  expect(attemptRow().extra_time_sec).toBe(9011);
+  const { sent } = await sync();
+  expect(sent.filter((c) => c.op === 'update').map((c) => c.payload)).toEqual([
+    { attempt_id: attempt.id, extra_time_sec: 9001 }, { attempt_id: attempt.id, extra_time_sec: 9011 },
+  ]);
+});
+
+it('does not start before the opening, from the closing on, without questions or in a suspended institution', async () => {
+  addAssessment(node.raw, 1, { opensAt: '2026-12-20T15:00:10', closesAt: '2026-12-20T15:00:20' });
+  addAssessment(node.raw, 2, {}, []);
+  await expect(start(9)).rejects.toThrow('upcoming');
+  await expect(start(20)).rejects.toThrow('closed');
+  await expect(start(9, 2)).rejects.toThrow('unavailable');
+  node.raw.exec("INSERT INTO assessment_exception (assessment_id, student_id, granted_by, new_closes_at, reason) VALUES (1, 3, 2, '2026-12-20T15:01:00', 'x')");
+  node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await expect(start(30)).rejects.toThrow(/suspendida/);
+  expect(node.all('SELECT * FROM attempt')).toEqual([]);
+  node.raw.exec("UPDATE institution SET status = 'active'");
+  expect((await start(30)).id).toBeTruthy();
+});
+
+it('an attempt the server refused does not count: it says why and can start again', async () => {
+  addAssessment(node.raw, 1);
+  const refused = await start();
+  await refused.answer(5, 101, 101);
+  await sync(refuse('La evaluación todavía no había abierto cuando empezaste el intento.'));
+  expect(await refused.open(6)).toMatchObject({ refusal: expect.stringMatching(/no había abierto/) });
+  const [shown] = await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(6) });
+  expect(shown).toMatchObject({ phase: 'open', refusal: expect.stringMatching(/no había abierto/) });
+  const again = await start(10);
+  expect(again.id).not.toBe(refused.id);
+  expect(answers()).toEqual([]);
+  expect((await sync()).sent.map((c) => c.recordId)).toEqual([again.id]);
+});
+
+it('the attempt another phone presented first replaces the one of this phone, and the sync goes on', async () => {
+  addAssessment(node.raw, 1);
+  const mine = await start();
+  await mine.answer(5, 101, 101);
+  const other = { attempt_id: 'other', assessment_id: 1, student_id: 3, attempt_number: 1, started_at: '2026-12-20T14:00:00', finished_at: null, extra_time_sec: 0 };
+  // Only the tables that arrive are touched here, so the rest of the phone stays.
+  const { outcome } = await sync(refuse('Ese intento ya se había registrado.'), { attempt: [other] });
+  expect(outcome.error).toBeUndefined();
+  expect(outcome.notices).toEqual([expect.stringMatching(/Evaluación 1 en otro teléfono.* Termínala allí\.$/)]);
+  expect(node.all('SELECT attempt_id FROM attempt')).toEqual([{ attempt_id: 'other' }]);
+  expect(node.all("SELECT 1 FROM pending_change WHERE table_name IN ('attempt', 'answer')")).toEqual([]);
+  expect(await mine.open(6)).toBeNull();
+  // The one in progress on the other phone is not ended from here: its answers may not have arrived.
+  expect(await settleAttempts(node.db, 3, at(90_000))).toBe(false);
+});
+
+it.each([
+  ['its total time ran out', { totalMin: 10 }],
+  ['the time of its questions ran out', { totalMin: null, questionSec: 60 }],
+])('an attempt of another phone is neither answered nor ended from this one, although %s', async (_case, limits) => {
+  addAssessment(node.raw, 1, limits);
+  node.raw.exec("INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 1, 3, '2026-12-20T15:00:00')");
+  const step = { studentId: 3, attemptId: 'other', now: at(9000) };
+  for (const now of [at(5), at(9000)]) {
+    expect(await start(5)).toMatchObject({ id: 'other' });
+    await openAttempt(node.db, { ...step, now });
+    await answerQuestion(node.db, { ...step, now }, 101, 101);
+    await pauseAttempt(node.db, { ...step, now });
+    await resumeAttempt(node.db, { ...step, now });
+  }
+  expect(await settleAttempts(node.db, 3, at(9000))).toBe(false);
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  expect(answers()).toEqual([]);
+  expect(attemptRow()).toEqual({ finished_at: null, extra_time_sec: 0, paused_at: null });
+  expect(await openAttempt(node.db, step)).toMatchObject({ isFinished: false, startedHere: false, question: null });
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(9000) }))[0]).toMatchObject({ phase: 'in_progress', isElsewhere: true });
+});
+
+it('an attempt of a suspended institution is not written, and goes on when the institution comes back', async () => {
+  addAssessment(node.raw, 1, { totalMin: 10 });
+  const attempt = await start();
+  await attempt.answer(5, 101, 101);
+  await sync();
+  node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(false);
+  expect(await attempt.open(5000)).toMatchObject({ isFinished: false, isSuspended: true, question: null });
+  expect(await attempt.answer(10, 102, 111)).toMatchObject({ answered: 1 });
+  expect(await attempt.pause(10)).toMatchObject({ clock: { pausedAt: null } });
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  node.raw.exec("UPDATE institution SET status = 'active'");
+  expect(await attempt.open(20)).toMatchObject({ isFinished: false, question: { questionId: 102 } });
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(true);
+  expect(attemptRow().finished_at).toBe(at(600).toISOString());
+});
+
+it('a start that never reached the server because of a suspension is not presented: it can start again', async () => {
+  addAssessment(node.raw, 1, { totalMin: 10 });
+  const lost = await start();
+  await lost.answer(5, 101, 101);
+  const institutions = (status: string) => ({
+    institution: [
+      { institution_id: 1, name: 'UNERG', type: 'university', join_code: 'UNERGK26', status, created_by: 1 },
+      { institution_id: 2, name: 'Academia Llanos', type: 'course', join_code: 'LLANS7K9', status: 'active', created_by: 2 },
+    ],
+  });
+  const { outcome } = await sync(refuse('La institución está suspendida: no acepta cambios.'), institutions('suspended'));
+  expect(outcome.error).toBeUndefined();
+  expect(outcome.notices).toEqual([expect.stringMatching(/UNERG está suspendida.*Descartamos 2 cambios/)]);
+  await sync(accept, institutions('active'));
+  expect(await settleAttempts(node.db, 3, at(5000))).toBe(false);
+  expect((await readAssessments(node.db, { userId: 3, institutionId: 1, now: at(5000) }))[0]).toMatchObject({ phase: 'open', refusal: null });
+  expect(answers()).toEqual([]);
+  const again = await start(5000);
+  expect(again.id).not.toBe(lost.id);
+  expect((await sync()).sent.map((c) => [c.op, c.recordId])).toEqual([['insert', again.id]]);
+});
+
+it('before leaving a section it ends what must end and sends it, or does not let the person leave', async () => {
+  const leave = (section = 7) => sendSectionAttempts(node.db, 3, section);
+  addAssessment(node.raw, 1, { closesAt: '2099-01-01T00:00:00' });
+  jest.useFakeTimers({ now: at(5), doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'setTimeout'] });
+  const attempt = await start();
+  await expect(leave()).rejects.toThrow(/en curso/);
+  await expect(leave(8)).resolves.toBeUndefined();
+
+  for (const question of [101, 102, 103]) await attempt.answer(4, question, null);
+  await expect(leave()).rejects.toThrow(/No pudimos enviar/);
+  const unregister = registerSyncRunner(sync);
+  await expect(leave()).resolves.toBeUndefined();
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+  unregister();
+  jest.useRealTimers();
+});
+
+it('an attempt that cannot be ended does not keep the person in the section', async () => {
+  addAssessment(node.raw, 1, { closesAt: '2026-12-20T15:00:10', totalMin: null });
+  await start();
+  await sync(refuse('La evaluación ya había cerrado cuando empezaste el intento.'));
+  await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
+
+  addAssessment(node.raw, 2, { totalMin: null });
+  await start(0, 2);
+  await sync();
+  await expect(sendSectionAttempts(node.db, 3, 7)).rejects.toThrow(/en curso/);
+  node.raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await expect(sendSectionAttempts(node.db, 3, 7)).resolves.toBeUndefined();
+});
+
+it('writes the clock', () => {
+  expect([872_000, 59_001, 0, 3_900_000].map(clockText)).toEqual(['14:32', '1:00', '0:00', '1:05:00']);
+});

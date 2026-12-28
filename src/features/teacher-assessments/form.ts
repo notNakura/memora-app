@@ -156,7 +156,7 @@ export function changesOf(base: AssessmentForm, form: AssessmentForm): Partial<A
   return changed.length > 0 ? Object.fromEntries(changed.map((field) => [field, after[field]])) : null;
 }
 
-/** The draft that a creation left when its answer was lost. */
+/** Whether it is what this creation would leave. An older draft can be alike: the caller tells them apart. */
 export const isDraftOf = (draft: AssessmentSummary, input: NewAssessment) =>
   draft.status === 'draft' &&
   draft.sectionId === input.sectionId &&

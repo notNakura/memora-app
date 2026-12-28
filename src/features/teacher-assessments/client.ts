@@ -33,6 +33,3 @@ export function bindAssessments(withAccess: AccessRunner, institutionId: number)
   };
 }
 export type AssessmentsClient = ReturnType<typeof bindAssessments>;
-
-/** The answer was lost: the server may have done it. */
-export const isUncertain = (err: unknown) => !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
