@@ -1,0 +1,130 @@
+// Pantalla 09 · Sesión de repaso (CU-10, RF-11 a RF-15).
+// Visual reference: design/pantallas_png/09_Sesion_de_repaso.png
+import { useEffect, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button3D } from '../../components/Button3D';
+import { TextField } from '../../components/form/TextField';
+import { IconButton3D } from '../../components/IconButton3D';
+import { CloseIcon } from '../../components/icons';
+import { Notice } from '../../components/Notice';
+import { OptionRow } from '../../components/OptionRow';
+import { ProgressBar } from '../../components/ProgressBar';
+import { colors, fonts, spacing } from '../../theme';
+import { spokenFront } from './cardContent';
+import { CardFace } from './CardFace';
+import { RatingButtons } from './RatingButtons';
+import type { SessionCard } from './sessionData';
+import { SummaryView } from './SummaryView';
+import type { ReviewSession } from './useReviewSession';
+
+const LOAD_FAILED = 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.';
+const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
+
+type Props = { session: ReviewSession; onExit: () => void };
+
+export function ReviewScreen({ session, onExit }: Props) {
+  const { state, notice, flip, rate, retry } = session;
+  const shown = 'shown' in state ? state.shown : null;
+  const turned = state.phase === 'answer';
+
+  useEffect(() => {
+    if (!shown) return;
+    const { card, position, total } = shown;
+    AccessibilityInfo.announceForAccessibility(
+      turned ? `Respuesta: ${card.back.replaceAll('|', ', ')}` : `Tarjeta ${position} de ${total}. ${spokenFront(card.front)}`,
+    );
+  }, [shown, turned]);
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.header}>
+          <IconButton3D accessibilityLabel="Cerrar repaso" onPress={onExit}>
+            <CloseIcon color={colors.textOnDark} />
+          </IconButton3D>
+          {shown ? (
+            <>
+              <ProgressBar value={shown.position / shown.total} />
+              <Text accessibilityLabel={`Tarjeta ${shown.position} de ${shown.total}`} style={styles.count}>
+                {`${shown.position} / ${shown.total}`}
+              </Text>
+            </>
+          ) : null}
+        </View>
+        {/* A new key per face: each one starts at the top and with nothing chosen or written. */}
+        <ScrollView
+          key={shown ? `${shown.position}-${shown.card.cardId}-${turned}` : state.phase}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          {notice ? <Notice message={notice} /> : null}
+          {state.phase === 'loading' ? (
+            <ActivityIndicator accessibilityLabel="Preparando tu repaso" color={colors.amber} size="large" style={styles.fill} />
+          ) : null}
+          {state.phase === 'error' ? (
+            <>
+              <Notice tone="error" message={LOAD_FAILED} />
+              <Button3D label="Intentar de nuevo" onPress={retry} />
+            </>
+          ) : null}
+          {state.phase === 'question' ? <Question card={state.shown.card} onFlip={flip} /> : null}
+          {state.phase === 'answer' ? (
+            <>
+              <CardFace card={state.shown.card} answered={state.answered} />
+              {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
+              <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
+            </>
+          ) : null}
+          {state.phase === 'done' || state.phase === 'empty' ? (
+            <SummaryView summary={state.summary} finished={state.phase === 'done'} onExit={onExit} />
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function Question({ card, onFlip }: { card: SessionCard; onFlip: (answer: string | null) => void }) {
+  const [answer, setAnswer] = useState('');
+  const given = answer.trim();
+  const steps = card.type === 'ordering';
+  return (
+    <>
+      <CardFace card={card} />
+      {card.mode === 'choice' ? (
+        <View style={styles.options}>
+          {card.options.map((option) => (
+            <OptionRow key={option.id} title={option.text} selected={answer === option.text} onPress={() => setAnswer(option.text)} />
+          ))}
+        </View>
+      ) : null}
+      {card.mode === 'typing' ? (
+        <TextField
+          label={steps ? 'Escribe los pasos en orden, uno por línea' : 'Escribe la respuesta'}
+          value={answer}
+          onChangeText={setAnswer}
+          multiline={steps}
+          autoCorrect={false}
+          autoCapitalize="sentences"
+          returnKeyType={steps ? undefined : 'done'}
+          onSubmitEditing={steps ? undefined : () => onFlip(given || null)}
+        />
+      ) : null}
+      <Button3D
+        label={given ? 'Comprobar' : 'Ver respuesta'}
+        accessibilityHint={given ? undefined : 'Puedes verla sin responder'}
+        onPress={() => onFlip(given || null)}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.appBackground },
+  fill: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: spacing.screenX, paddingVertical: 14 },
+  count: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnDark },
+  content: { flexGrow: 1, gap: 20, paddingHorizontal: spacing.screenX, paddingTop: 6, paddingBottom: 28 },
+  options: { gap: 10 },
+});

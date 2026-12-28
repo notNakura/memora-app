@@ -1,0 +1,172 @@
+// One review session (CU-10): goes through the daily queue, measures each answer and saves it at once.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { mistakeFeedback, successFeedback } from '../../components/feedback';
+import { getDailyQueue, previewRatings, type Rating, type RatingPreview, recordReview } from '../../services/review';
+import { onSyncFinished, ReadOnlyInstitutionError } from '../../services/sync';
+import type { SyncDatabase } from '../../services/sync/database';
+import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type SessionCard } from './sessionData';
+import { afterAnswer, EMPTY_QUEUE, nextCard, totalCards, withoutCard } from './sessionQueue';
+import { useActiveTimer } from './useActiveTimer';
+
+export type ShownCard = { card: SessionCard; position: number; total: number };
+export type AnsweredCard = {
+  /** The review is saved with this moment, so the interval of each button is the one that gets scheduled. */
+  at: Date;
+  responseTimeMs: number;
+  /** Text of the chosen option or the written answer; null when the card was turned without answering. */
+  answer: string | null;
+  previews: RatingPreview[];
+};
+export type ReviewState =
+  | { phase: 'loading' | 'error' }
+  | { phase: 'question'; shown: ShownCard }
+  | { phase: 'answer'; shown: ShownCard; answered: AnsweredCard; saving: boolean; saveFailed: boolean }
+  /** done: there were cards in this session; empty: there was nothing to review. */
+  | { phase: 'done' | 'empty'; summary: DaySummary };
+
+export function useReviewSession(db: SyncDatabase, studentId: number) {
+  const [state, setState] = useState<ReviewState>({ phase: 'loading' });
+  const [notice, setNotice] = useState<string | null>(null);
+  const latest = useRef(state);
+  const queue = useRef(EMPTY_QUEUE);
+  /** Cards that cannot be reviewed now (a sync removed them or suspended their institution). */
+  const skipped = useRef(new Set<number>());
+  const busy = useRef(false);
+  const { restart, read } = useActiveTimer();
+
+  const show = useCallback((next: ReviewState) => {
+    latest.current = next;
+    setState(next);
+  }, []);
+
+  /** One action at a time: a second tap while the first one is being saved does nothing. */
+  const run = useCallback(
+    async (work: () => Promise<void>) => {
+      if (busy.current) return;
+      busy.current = true;
+      try {
+        await work();
+      } catch {
+        show({ phase: 'error' });
+      } finally {
+        busy.current = false;
+      }
+    },
+    [show],
+  );
+
+  /** Shows the next card. When the session runs out, asks for the queue again: a unit may have been unlocked. */
+  const advance = useCallback(async () => {
+    for (;;) {
+      const now = new Date();
+      const cardId = nextCard(queue.current, now);
+      if (cardId === null) {
+        const { cards } = await getDailyQueue(db, { studentId, now });
+        const pending = cards.map((c) => c.cardId).filter((id) => !skipped.current.has(id));
+        if (pending.length) {
+          queue.current = { ...queue.current, pending };
+          continue;
+        }
+        show({ phase: queue.current.done ? 'done' : 'empty', summary: await loadDaySummary(db, studentId, now) });
+        return;
+      }
+      const card = await loadSessionCard(db, studentId, cardId);
+      if (card) {
+        show({ phase: 'question', shown: { card, position: queue.current.done + 1, total: totalCards(queue.current) } });
+        restart();
+        return;
+      }
+      skipped.current.add(cardId);
+      queue.current = withoutCard(queue.current, cardId);
+    }
+  }, [db, studentId, show, restart]);
+
+  /** True when the card can no longer be reviewed, so the session has to go on without it. */
+  const skipIfGone = useCallback(
+    async (cardId: number, err: unknown) => {
+      const readOnly = err instanceof ReadOnlyInstitutionError;
+      if (!readOnly && (await loadSessionCard(db, studentId, cardId))) return false;
+      if (readOnly) setNotice(err.message);
+      skipped.current.add(cardId);
+      queue.current = withoutCard(queue.current, cardId);
+      return true;
+    },
+    [db, studentId],
+  );
+
+  const flip = useCallback(
+    (answer: string | null) => {
+      const responseTimeMs = read();
+      const at = new Date();
+      return run(async () => {
+        const current = latest.current;
+        if (current.phase !== 'question') return;
+        setNotice(null);
+        const { card } = current.shown;
+        const { cardId } = card;
+        try {
+          const previews = await previewRatings(db, { studentId, cardId, now: at, responseTimeMs });
+          show({ ...current, phase: 'answer', answered: { at, responseTimeMs, answer, previews }, saving: false, saveFailed: false });
+          if (answer === null) return;
+          if (isRightAnswer(card, answer)) successFeedback();
+          else if (card.mode === 'choice') mistakeFeedback();
+        } catch (err) {
+          if (!(await skipIfGone(cardId, err))) throw err;
+          await advance();
+        }
+      });
+    },
+    [db, studentId, run, read, show, advance, skipIfGone],
+  );
+
+  const rate = useCallback(
+    (rating: Rating) =>
+      run(async () => {
+        const current = latest.current;
+        if (current.phase !== 'answer') return;
+        const { cardId } = current.shown.card;
+        const { at, responseTimeMs } = current.answered;
+        show({ ...current, saving: true, saveFailed: false });
+        try {
+          const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs });
+          queue.current = afterAnswer(queue.current, cardId, saved.intervalDays === 0 ? saved.memory.dueAt : null);
+        } catch (err) {
+          if (!(await skipIfGone(cardId, err))) return show({ ...current, saveFailed: true });
+          return advance();
+        }
+        await advance();
+        if (latest.current.phase === 'done' || rating >= 3) successFeedback();
+        else if (rating === 1) mistakeFeedback();
+      }),
+    [db, studentId, run, show, advance, skipIfGone],
+  );
+
+  const retry = useCallback(() => run(advance), [run, advance]);
+
+  useEffect(() => {
+    retry();
+    // Back from the background or after a sync, the card may have other data and "now" may be another day.
+    const refresh = async () => {
+      const current = latest.current;
+      if (current.phase === 'empty') return retry();
+      if (current.phase !== 'answer' || current.saving) return;
+      const { cardId } = current.shown.card;
+      const at = new Date();
+      const previews = await previewRatings(db, { studentId, cardId, now: at, responseTimeMs: current.answered.responseTimeMs }).catch(() => null);
+      if (previews && latest.current === current) show({ ...current, answered: { ...current.answered, at, previews } });
+    };
+    const stopSync = onSyncFinished(() => void refresh());
+    const subscription = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void refresh();
+    });
+    return () => {
+      stopSync();
+      subscription.remove();
+    };
+  }, [db, studentId, retry, show]);
+
+  return { state, notice, flip, rate, retry };
+}
+
+export type ReviewSession = ReturnType<typeof useReviewSession>;
