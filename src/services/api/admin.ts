@@ -182,6 +182,9 @@ export const adminApi = {
     request<{ member: Member }>(`${base(institutionId)}/members/${membershipId}/remove`, { method: 'POST', token }),
   reinstateMember: (token: string, institutionId: number, membershipId: number) =>
     request<{ member: Member }>(`${base(institutionId)}/members/${membershipId}/reinstate`, { method: 'POST', token }),
+  /** Emails a code to the member; the admin never sees it. */
+  resetMemberPassword: (token: string, institutionId: number, membershipId: number) =>
+    request<void>(`${base(institutionId)}/members/${membershipId}/password-reset`, { method: 'POST', token }),
   correctEmail: (token: string, institutionId: number, userId: number, email: string) =>
     request<{ user: { userId: number; email: string } }>(`${base(institutionId)}/users/${userId}/email`, {
       method: 'PATCH',

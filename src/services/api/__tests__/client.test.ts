@@ -57,6 +57,22 @@ describe('authApi', () => {
     });
   });
 
+  it('forgotPassword and resetPassword post without a token and accept 204', async () => {
+    fetchMock.mockResolvedValue(noContent());
+    await expect(authApi.forgotPassword('ana@unerg.edu.ve')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(`${API_URL}/auth/password/forgot`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ email: 'ana@unerg.edu.ve' }),
+    });
+    await expect(authApi.resetPassword('ana@unerg.edu.ve', '482015', 'clave-nueva')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(`${API_URL}/auth/password/reset`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ email: 'ana@unerg.edu.ve', code: '482015', password: 'clave-nueva' }),
+    });
+  });
+
   it('updateProfile puts the personal data with the access token', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, session));
     const data = { nationalId: 'V-20000001', firstNames: 'Luis', lastNames: 'Pérez', birthDate: null, sex: null };

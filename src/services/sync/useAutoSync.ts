@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { syncApi } from '../api/sync';
 import type { SyncDatabase } from './database';
+import { registerSyncRunner } from './requestSync';
 import { startAutoSync } from './scheduler';
-import { syncNow, type SyncDeps, type SyncOutcome } from './syncNow';
+import { syncAfterChange, syncNow, type SyncDeps, type SyncOutcome } from './syncNow';
 
 export const deviceName = () => `${Platform.OS === 'ios' ? 'iOS' : Platform.OS === 'android' ? 'Android' : 'Web'} – Memora`;
 
@@ -19,10 +20,19 @@ export function useAutoSync({ userId, call }: { userId: number | null; call: Syn
   useEffect(() => {
     if (userId === null) return;
     const s = startAutoSync({
-      run: () => syncNow({ db, api: syncApi, call: (fn) => callRef.current(fn), userId, device: deviceName() }),
+      run: (afterChange) =>
+        (afterChange ? syncAfterChange : syncNow)({
+          db,
+          api: syncApi,
+          call: (fn) => callRef.current(fn),
+          userId,
+          device: deviceName(),
+        }),
     });
     auto.current = s;
+    const unregister = registerSyncRunner(s.syncAfterChange);
     return () => {
+      unregister();
       s.stop();
       auto.current = null;
     };

@@ -123,6 +123,7 @@ export const AUDIT_ACTIONS: { value: string; label: string }[] = [
   { value: 'membership_reinstated', label: 'Miembros reincorporados' },
   { value: 'roster_imported', label: 'Importaciones de inscritos' },
   { value: 'email_corrected', label: 'Correos corregidos' },
+  { value: 'password_reset_requested', label: 'Contraseñas restablecidas' },
   { value: 'admin_assigned', label: 'Administradores nombrados' },
   { value: 'admin_removed', label: 'Roles de administrador quitados' },
   { value: 'area_created', label: 'Áreas creadas' },
@@ -167,6 +168,8 @@ export function auditDescription(entry: AuditEntry): string {
       return `reincorporó a ${name}`;
     case 'email_corrected':
       return `corrigió un correo de la lista de inscritos (${field(n, 'email')})`;
+    case 'password_reset_requested':
+      return `envió a ${name} un código para restablecer la contraseña`;
     case 'roster_imported':
       return `importó ${plural(Number(field(n, 'created') || 0), 'usuario', 'usuarios')}`;
     case 'deck_hidden':

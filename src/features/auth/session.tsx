@@ -33,6 +33,7 @@ import {
   type SignupChoice,
   type SignupChoiceStore,
 } from '../../services/signupChoiceStore';
+import { requestSync } from '../../services/sync/requestSync';
 import { tokenStore as defaultTokenStore, type TokenStore } from '../../services/tokenStore';
 import { hasActiveMembership } from './startRoute';
 
@@ -55,6 +56,9 @@ type SessionContextValue = SessionState & {
   resendCode(): Promise<void>;
   completeProfile(data: ProfileInput): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
+  /** Password recovery (RF-36). Neither the code nor the password is kept by the session. */
+  requestPasswordReset(email: string): Promise<void>;
+  resetPassword(email: string, code: string, password: string): Promise<void>;
   signOut(options?: { keepEmail?: boolean }): Promise<void>;
   /** Institution chosen on screen 22, or null (the widest role decides). */
   activeInstitutionId: number | null;
@@ -77,6 +81,11 @@ const quietly = <T,>(call: () => Promise<T>, fallback: T): Promise<T> =>
   Promise.resolve()
     .then(call)
     .catch(() => fallback);
+
+/** Downloads the decks and sections just joined (CU-04). Not awaited: the person is already in, whatever happens to it. */
+const syncIfInside = (outcome: JoinOutcome) => {
+  if (outcome !== 'pending') void requestSync();
+};
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
@@ -213,6 +222,8 @@ export function SessionProvider({
       resendCode: async () => withAccess((token) => api.resendCode(token)),
       completeProfile: async (data) => start(await withAccess((token) => api.updateProfile(token, data))),
       signIn: async (email, password) => start(await api.login(email.trim(), password)),
+      requestPasswordReset: (email) => api.forgotPassword(email.trim()),
+      resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;
         await endSession();
@@ -232,6 +243,7 @@ export function SessionProvider({
       joinSection: async (code) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinSection(token, code));
         await applyUser(user);
+        syncIfInside(result);
         return result;
       },
       previewInstitution: async (code, role) =>
@@ -239,12 +251,14 @@ export function SessionProvider({
       joinInstitution: async (code, role) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinInstitution(token, code, role));
         await applyUser(user);
+        syncIfInside(result);
         return result;
       },
       registerInstitution: async (input) => {
         const { institution, user } = await withAccess((token) => onboardingApi.registerInstitution(token, input));
         await chooseActiveInstitution(institution.id);
         await applyUser(user);
+        void requestSync();
         return institution;
       },
     }),

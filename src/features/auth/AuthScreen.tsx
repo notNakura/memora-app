@@ -23,14 +23,24 @@ const INSTITUTION_NEXT = 'Después de crear tu cuenta registrarás tu instituci�
 
 type Props = {
   initialMode?: AuthMode;
-  /** Prefilled after "Cambiar correo" on screen 02. */
+  /** Prefilled after "Cambiar correo" on screen 02 and after recovering the password. */
   initialEmail?: string | null;
+  /** Shown above the button, e.g. the password was just changed. */
+  notice?: string | null;
   onSignIn: (email: string, password: string) => Promise<void>;
   onRegister: (email: string, password: string, choice: SignupChoice) => Promise<void>;
-  onForgotPassword: () => void;
+  /** Receives the email already written, so the recovery starts with it. */
+  onForgotPassword: (email: string) => void;
 };
 
-export function AuthScreen({ initialMode = 'register', initialEmail, onSignIn, onRegister, onForgotPassword }: Props) {
+export function AuthScreen({
+  initialMode = 'register',
+  initialEmail,
+  notice,
+  onSignIn,
+  onRegister,
+  onForgotPassword,
+}: Props) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
@@ -138,7 +148,7 @@ export function AuthScreen({ initialMode = 'register', initialEmail, onSignIn, o
               textContentType={isRegister ? 'newPassword' : 'password'}
               onSubmitEditing={submit}
             />
-            <TextLink label="¿Olvidaste tu contraseña?" onPress={onForgotPassword} style={styles.alignEnd} />
+            <TextLink label="¿Olvidaste tu contraseña?" onPress={() => onForgotPassword(email.trim())} style={styles.alignEnd} />
           </View>
         </View>
 
@@ -172,6 +182,7 @@ export function AuthScreen({ initialMode = 'register', initialEmail, onSignIn, o
             />
           ) : null}
           {isRegister && choice === 'institution' ? <Notice message={INSTITUTION_NEXT} /> : null}
+          {notice && !formError ? <Notice message={notice} /> : null}
           {formError ? <Notice tone="error" message={formError} /> : null}
           <Button3D
             label={submitLabel}
