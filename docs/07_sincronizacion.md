@@ -109,6 +109,13 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
      y las 05:00), «mañana» en el teléfono es pasado mañana en Venezuela. Por eso el servidor puede devolver lo gastado en
      «Congelar mañana», y ese día queda sin congelar.
 
+## Reto de dominio
+
+- **Orden de envío:** el reto, luego cada repaso con su `challenge_card` y al final `finished_at`, del que depende la insignia.
+- Los retos no se descargan: cada teléfono sabe cuándo propuso el suyo, y uno a medias solo se sigue donde empezó. La lista de
+  sus tarjetas y el tiempo usado en la pregunta pausada se guardan solo en ese teléfono, por cuenta.
+- Lo respondido se envía aunque el reto quede a medias.
+
 ## Evaluaciones
 
 - **Orden de envío:** inicio del intento, una respuesta por pregunta y cierre. Los repasos del plan van después y el
