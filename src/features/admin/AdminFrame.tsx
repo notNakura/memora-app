@@ -7,17 +7,28 @@ import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, sizes, spacing } from '../../theme';
 import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
 
-type Props = { overline: string; title: string; children: ReactNode };
+type Props = {
+  overline: string;
+  title: string;
+  /** At the right of the title. */
+  action?: ReactNode;
+  children: ReactNode;
+};
 
-export function AdminFrame({ overline, title, children }: Props) {
+export function AdminFrame({ overline, title, action, children }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
-          <Text style={styles.overline}>{overline}</Text>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
+          <View style={styles.header}>
+            <View style={styles.headerTexts}>
+              <Text style={styles.overline}>{overline}</Text>
+              <Text accessibilityRole="header" style={styles.title}>
+                {title}
+              </Text>
+            </View>
+            {action}
+          </View>
           {children}
         </View>
       </ScrollView>
@@ -110,7 +121,9 @@ const styles = StyleSheet.create({
   scroll: { paddingHorizontal: spacing.screenX, paddingTop: 16, paddingBottom: TAB_BAR_SPACE },
   column: { width: '100%', maxWidth: 720, alignSelf: 'center', gap: 16 },
   overline: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textSecondaryOnDark },
-  title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark, marginTop: -8 },
+  title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  headerTexts: { flex: 1, gap: 8 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
   section: { flexShrink: 1, fontFamily: fonts.displaySemi, fontSize: 20, color: colors.textOnDark },
   pill: {

@@ -2,7 +2,7 @@
 // its join mode, the areas with their admins and the admins of the institution. The last institution admin
 // cannot drop the role (tr_keep_one_institution_admin); the server answers LAST_ADMIN.
 // Visual reference: design/pantallas_png/34_Areas_y_administradores.png
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -32,12 +32,17 @@ type Service = Pick<
   | 'regenerateCode'
 >;
 
-type Props = { institutionName: string; service: Service };
+type Props = {
+  institutionName: string;
+  service: Service;
+  /** At the right of the title. */
+  action?: ReactNode;
+};
 
 /** Who is being named admin: an area (areaId) or the whole institution (null). */
 type Picking = { areaId: number | null } | null;
 
-export function AreasScreen({ institutionName, service }: Props) {
+export function AreasScreen({ institutionName, service, action }: Props) {
   const [data, setData] = useState<Overview | null>(null);
   const { busy, error, run } = useAction();
   const [joinOpen, setJoinOpen] = useState(false);
@@ -109,7 +114,7 @@ export function AreasScreen({ institutionName, service }: Props) {
   ) : null;
 
   return (
-    <AdminFrame overline="Administrador de la institución" title={institutionName}>
+    <AdminFrame overline="Administrador de la institución" title={institutionName} action={action}>
       <ErrorNotice message={error} />
 
       {data ? (

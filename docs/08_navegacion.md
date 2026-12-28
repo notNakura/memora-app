@@ -34,7 +34,8 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
-- **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
+- **Avisos (7):** se abre con la campana de la primera pantalla de cada rol (6, 24, 34 y, el administrador de área, 35), que
+  muestra cuántos hay sin leer. Cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
   `pantalla`, `pantalla/ID`, `pantalla/seccion/ID`, `pantalla/institucion/ID` o `pantalla?dato=valor`:
 
   | `link` | Abre | Lo usan |
