@@ -10,13 +10,20 @@ import type { AuditEntry, ReportedCard, ReportedDeck } from '../../services/api/
 import { colors, fonts } from '../../theme';
 import { CardImage, ZoneList } from '../cardImages/CardImage';
 import { type CardPicture, pictureOf } from '../cardImages/zones';
+import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { AUDIT_ACTIONS, auditDescription, auditDetail } from './adminText';
 import { useAction } from './useAction';
 
 type Service = Pick<AdminService, 'reported' | 'deckAction' | 'cardAction' | 'audit'>;
-type Props = { institutionName: string; service: Service; now?: () => Date };
+type Props = {
+  institutionName: string;
+  service: Service;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
+  now?: () => Date;
+};
 
 const PAGE = 30;
 const times = (n: number) => (n === 1 ? '1 vez' : `${n} veces`);
@@ -25,7 +32,7 @@ const deckLine = (d: ReportedDeck) =>
   `${d.cardCount} ${d.cardCount === 1 ? 'tarjeta' : 'tarjetas'} · ` +
   `${d.studentCount} ${d.studentCount === 1 ? 'estudiante lo usa' : 'estudiantes lo usan'}`;
 
-export function ModerationScreen({ institutionName, service, now = () => new Date() }: Props) {
+export function ModerationScreen({ institutionName, service, visits = 0, now = () => new Date() }: Props) {
   const { busy, error, run } = useAction();
   const [decks, setDecks] = useState<ReportedDeck[]>([]);
   const [cards, setCards] = useState<ReportedCard[]>([]);
@@ -57,6 +64,12 @@ export function ModerationScreen({ institutionName, service, now = () => new Dat
     void loadReported();
     void loadLog(undefined);
   }, [loadReported, loadLog]);
+
+  // What was done in the other tabs is in the log.
+  useOnReturn(visits, () => {
+    void loadReported();
+    void loadLog(action);
+  });
 
   const act = async (work: () => Promise<unknown>) => {
     const done = await run(async () => {

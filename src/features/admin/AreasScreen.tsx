@@ -11,6 +11,7 @@ import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
 import type { Candidate, JoinMode, Overview } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
+import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { areaLine, JOIN_MODES, joinLine } from './adminText';
@@ -35,6 +36,8 @@ type Service = Pick<
 type Props = {
   institutionName: string;
   service: Service;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
   /** At the right of the title. */
   action?: ReactNode;
 };
@@ -42,7 +45,7 @@ type Props = {
 /** Who is being named admin: an area (areaId) or the whole institution (null). */
 type Picking = { areaId: number | null } | null;
 
-export function AreasScreen({ institutionName, service, action }: Props) {
+export function AreasScreen({ institutionName, service, visits = 0, action }: Props) {
   const [data, setData] = useState<Overview | null>(null);
   const { busy, error, run } = useAction();
   const [joinOpen, setJoinOpen] = useState(false);
@@ -65,6 +68,13 @@ export function AreasScreen({ institutionName, service, action }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+  // The subjects of each area and who can be an admin change in other tabs. A date being chosen stays.
+  useOnReturn(visits, async () => {
+    const result = await run(() => service.overview());
+    if (!result) return;
+    setData(result);
+    if (!joinOpen) setExpiry(result.join.codeExpiresOn ?? '');
+  });
 
   /** Runs a change and reloads the screen when it worked. */
   const change = async (work: () => Promise<unknown>) => {

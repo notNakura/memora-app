@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../services/api/client';
 import type { AcademicOverview, Section, Subject } from '../../../services/api/academic';
 import { AcademicScreen } from '../AcademicScreen';
+import { TAB_BAR_SPACE } from '../../shell/ShellPlaceholder';
 import type { AcademicClient } from '../academicClient';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -248,4 +250,20 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     });
     expect(await screen.findByText('SI3 · Sección 2')).toBeTruthy();
   });
+});
+
+it('shows an area created in another tab when the person is back, and its last button is above the tab bar', async () => {
+  const client = fakeClient({ overview: jest.fn().mockResolvedValueOnce({ ...overview, areas: [] }).mockResolvedValue(overview) });
+  const view = (visits: number) => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <AcademicScreen client={client} roleLabel="Administrador" visits={visits} />
+    </SafeAreaProvider>
+  );
+  const { rerender, container } = await render(view(0));
+  expect(await screen.findByText('Todavía no hay áreas. Créalas en Áreas y administradores.')).toBeTruthy();
+  await rerender(view(1));
+  expect(await screen.findByRole('button', { name: 'Nueva sección' })).toBeTruthy();
+  expect(screen.queryByText('Todavía no hay áreas. Créalas en Áreas y administradores.')).toBeNull();
+  const [scroll] = container.queryAll((node) => node.props.contentContainerStyle !== undefined);
+  expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(TAB_BAR_SPACE);
 });

@@ -4,6 +4,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { useSession } from '../auth/session';
 import { NoticesButton } from '../notifications/NoticesButton';
+import { useVisits } from '../shell/useVisits';
 import { AcademicScreen } from './AcademicScreen';
 import { academicInstitutionFor, bindAcademicApi, createAccessRunner } from './academicClient';
 
@@ -15,6 +16,7 @@ const ROLE_LABELS = { institution_admin: 'Administrador', area_admin: 'Administr
 export function AcademicRoute({ role }: { role: 'institution_admin' | 'area_admin' }) {
   const { user, activeInstitutionId } = useSession();
   const router = useRouter();
+  const visits = useVisits();
   const run = useMemo(() => createAccessRunner(), []);
   const institutionId = user ? academicInstitutionFor(user.memberships, activeInstitutionId, role) : null;
   const client = useMemo(
@@ -26,6 +28,7 @@ export function AcademicRoute({ role }: { role: 'institution_admin' | 'area_admi
     <AcademicScreen
       key={institutionId}
       client={client}
+      visits={visits}
       roleLabel={ROLE_LABELS[role]}
       onOpenUsers={role === 'institution_admin' ? () => router.push(ADMIN_USERS) : undefined}
       // The institution admin has it in Áreas (34), their first screen.

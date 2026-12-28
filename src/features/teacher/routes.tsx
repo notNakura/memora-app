@@ -1,11 +1,12 @@
 // Teacher screens 24-28 connected to the session (withAccess, active institution) and to Expo Router.
 // Screen 24 is the teacher shell's Resumen tab; 25-28 are stack screens under src/app/(app)/section/.
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Share } from 'react-native';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { NoticesButton } from '../notifications/NoticesButton';
+import { useVisits } from '../shell/useVisits';
 import { EndorsementsScreen } from './EndorsementsScreen';
 import { InviteScreen } from './InviteScreen';
 import { RequestsScreen } from './RequestsScreen';
@@ -50,21 +51,6 @@ export const toId = (raw: string | string[] | undefined) => {
 function useBack() {
   const router = useRouter();
   return () => (router.canGoBack() ? router.back() : router.replace(teacherHrefs.dashboard));
-}
-
-/** Grows each time the person is back on this screen, where what others changed may be old. */
-export function useVisits() {
-  const [visits, setVisits] = useState(0);
-  const left = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (left.current) setVisits((n) => n + 1);
-      return () => {
-        left.current = true;
-      };
-    }, []),
-  );
-  return visits;
 }
 
 /** Panel docente (24). */
