@@ -2,6 +2,7 @@
 // application only knows this file; the web build uses device.web.ts, which does nothing.
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { reminderInviteStore } from '../../services/reminderInviteStore';
 import type { Reminder } from './upcoming';
 
 /** askable: the phone still shows its own question. blocked: only its settings can change it. unavailable: there are no reminders here. */
@@ -29,8 +30,8 @@ async function read(answer: Promise<Notifications.NotificationPermissionsStatus>
 }
 
 export const readPermission = () => read(Notifications.getPermissionsAsync());
-/** Nobody has answered the question of the phone yet; after a no, Android would still let it be asked once more. */
-export const wasNeverAsked = async () => (await Notifications.getPermissionsAsync().catch(() => null))?.status === 'undetermined';
+/** Android answers the same before anybody is asked and after a first no, so the phone keeps whether it was asked. */
+export const wasNeverAsked = async () => (await readPermission()) === 'askable' && !(await reminderInviteStore.wasPhoneAsked());
 
 let onAsked: () => void = () => undefined;
 /** `listener` runs when the person has answered the question of the phone. */
@@ -43,6 +44,7 @@ export function onPermissionAsked(listener: () => void): () => void {
 
 export async function askPermission(): Promise<Permission> {
   await createChannel().catch(() => undefined);
+  await reminderInviteStore.setPhoneAsked();
   const permission = await read(Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } }));
   onAsked();
   return permission;

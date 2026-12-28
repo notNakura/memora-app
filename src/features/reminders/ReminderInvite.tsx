@@ -1,7 +1,7 @@
 // Invitation of Hoy (6) to turn the daily reminder on (RF-51): for who has it on in their account but was never asked for
 // the permission on this phone. The phone only asks when they accept; whatever they answer, it does not come back.
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { TextLink } from '../../components/TextLink';
@@ -14,12 +14,14 @@ import { askPermission, wasNeverAsked } from './device';
 /** Looked at again on the way back from Ajustes or from the settings of the phone, where it may have been answered. */
 function useIsInvited(userId: number, isWanted: boolean) {
   const [isInvited, setInvited] = useState(false);
+  /** What was being read when they answered must not bring it back. */
+  const answeredBy = useRef<number | null>(null);
   useFocusEffect(
     useCallback(() => {
       let isCurrent = true;
       const look = async () => {
         const invited = isWanted && (await wasNeverAsked()) && !(await reminderInviteStore.isAnswered(userId));
-        if (isCurrent) setInvited(invited);
+        if (isCurrent && answeredBy.current !== userId) setInvited(invited);
       };
       void look();
       const subscription = AppState.addEventListener('change', (state) => {
@@ -31,7 +33,11 @@ function useIsInvited(userId: number, isWanted: boolean) {
       };
     }, [userId, isWanted]),
   );
-  return { isInvited, hide: () => setInvited(false) };
+  const hide = () => {
+    answeredBy.current = userId;
+    setInvited(false);
+  };
+  return { isInvited, hide };
 }
 
 export function ReminderInvite({ user }: { user: User }) {

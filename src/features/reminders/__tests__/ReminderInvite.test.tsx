@@ -1,7 +1,8 @@
 // The invitation of Hoy over the real store: only the phone, its storage and the router are doubles.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { User } from '../../../services/api/client';
-import { ASKABLE, BLOCKED, phone } from '../__fixtures__/phone';
+import { ANDROID_ASKABLE, ASKABLE, BLOCKED, phone } from '../__fixtures__/phone';
+import { askPermission } from '../device';
 import { ReminderInvite } from '../ReminderInvite';
 
 jest.mock('expo-notifications', () => jest.requireActual<typeof import('../__fixtures__/phone')>('../__fixtures__/phone').notificationsDouble);
@@ -45,7 +46,11 @@ const accept = async () => {
   await settle();
 };
 
-it('invites who has it on and was never asked, with their time, and asks only when they accept', async () => {
+it.each([
+  ['an iPhone', ASKABLE],
+  ['Android', ANDROID_ASKABLE],
+])('on %s, invites who has it on and was never asked, with their time, and asks only when they accept', async (_name, permission) => {
+  phone.permission = permission;
   await show({ ...luis, reminderTime: '07:30' } as User);
   expect(isInvited()).toBe(true);
   expect(screen.getByText(/7:30\sa\.\sm\./)).toBeTruthy();
@@ -58,14 +63,24 @@ it('invites who has it on and was never asked, with their time, and asks only wh
 it.each([
   ['the phone already allows it', { permission: phone.permission }, {}],
   ['the phone blocks it', { permission: BLOCKED }, {}],
-  // Android would let it be asked once more.
-  ['they already said no, for example in Ajustes', { permission: { status: 'denied', canAskAgain: true } }, {}],
   ['they turned it off', { permission: ASKABLE }, { notificationsEnabled: false }],
 ])('does not invite when %s', async (_name, { permission }, user) => {
   phone.permission = permission;
   await show({ ...luis, ...user } as User);
   expect(isInvited()).toBe(false);
   expect(phone.asked).toBe(0);
+});
+
+it('does not invite who already said no in Ajustes, although Android would let it be asked once more', async () => {
+  phone.permission = ANDROID_ASKABLE;
+  phone.answer = ANDROID_ASKABLE;
+  await askPermission();
+  await show();
+  expect(isInvited()).toBe(false);
+  // The permission is of the phone: nor another account.
+  await screen.unmount();
+  await show({ id: 4 } as User);
+  expect(isInvited()).toBe(false);
 });
 
 it('dismissed, it does not come back for that account on this phone, and another account still sees it', async () => {

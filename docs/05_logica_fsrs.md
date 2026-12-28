@@ -220,7 +220,7 @@ la corrección por tiempo del último repaso (`rating ≠ applied_rating`).
   - **Invitación en Hoy (6):** como el recordatorio viene activado de fábrica, a quien lo tiene así y nunca respondió la
     pregunta del teléfono se le ofrece activarlo, debajo de todo lo demás. El permiso se pide solo si acepta. Responda lo que
     responda, o si elige «Ahora no», no vuelve a aparecer para esa cuenta en ese teléfono.
-  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso ni en una evaluación.
+  - **Con la aplicación abierta:** se muestra si queda algo por repasar y no se está en un repaso, en una evaluación ni en el reto.
   - **Textos:** se leen con el teléfono bloqueado, así que no llevan nombres, notas ni contenido de tarjetas.
   - **Al tocarlo:** abre Hoy (6) o, si solo toca el plan, su repaso. Si la sesión venció, se abre después de ingresar. Con una
     evaluación en curso, también en pausa, primero pregunta si quiere salir de ella.
