@@ -1,5 +1,5 @@
 // Data of Inicio del estudiante (6), read only from the local database so it works offline.
-import { getDailyQueue, getStreak, type QueueCard } from '../../services/review';
+import { getDailyQueue, getStreak, type QueueCard, studiesSomeDeck } from '../../services/review';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type DeckSummary, readDeckLists } from '../decks/deckList';
 import { type DaySummary, loadDaySummary } from '../review/sessionData';
@@ -28,7 +28,7 @@ export type TodayData = {
   exam: { subjectName: string; days: number } | null;
   /** Decks of the active institution, the ones Mazos (17) lists. */
   decks: TodayDeck[];
-  /** No deck to study in any institution. */
+  /** No deck to study in any institution. Mazos leaves out the ones of archived sections, but they are still reviewed. */
   hasNoDecks: boolean;
 };
 
@@ -69,6 +69,6 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
     summary: cards.length ? null : await loadDaySummary(db, userId, now),
     exam: all[0] && all[0].daysToExam !== null ? { subjectName: all[0].subjectName, days: all[0].daysToExam } : null,
     decks: (byInstitution.get(activeInstitutionId) ?? []).sort(nearestExamFirst).slice(0, DECKS_SHOWN),
-    hasNoDecks: all.length === 0,
+    hasNoDecks: all.length === 0 && !(await studiesSomeDeck(db, userId)),
   };
 }

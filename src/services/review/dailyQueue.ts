@@ -35,8 +35,16 @@ type StudyRow = Omit<CardStateRow, 'status'> & {
   unit_number: number | null;
 };
 
+/** Decks `d` the student studies: own, added, or assigned to one of their sections, archived or not. Takes the id three times. */
+const STUDIED = `d.is_deleted = 0
+     AND (d.author_id = ? OR (d.is_hidden = 0 AND d.deck_id IN (
+       SELECT deck_id FROM deck_subscription WHERE student_id = ?
+       UNION
+       SELECT da.deck_id FROM deck_assignment da
+         JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ? AND e.status = 'active')))`;
+
 /**
- * Active cards of the decks the student studies (own, added, or assigned to one of their sections) in all their
+ * Active cards of the decks the student studies in all their
  * institutions (RF-59). Suspended institutions are read-only, so their cards cannot be reviewed.
  */
 const STUDY_CARDS = `
@@ -49,12 +57,7 @@ const STUDY_CARDS = `
     JOIN institution i ON i.institution_id = a.institution_id AND i.status = 'active'
     LEFT JOIN unit u ON u.unit_id = c.unit_id
     LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = ?
-   WHERE c.is_active = 1 AND d.is_deleted = 0
-     AND (d.author_id = ? OR (d.is_hidden = 0 AND d.deck_id IN (
-       SELECT deck_id FROM deck_subscription WHERE student_id = ?
-       UNION
-       SELECT da.deck_id FROM deck_assignment da
-         JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ? AND e.status = 'active')))
+   WHERE c.is_active = 1 AND ${STUDIED}
    ORDER BY u.number, c.card_id`;
 
 const DAY_MS = 86_400_000;
@@ -73,6 +76,10 @@ function needsReview(memory: CardMemory, retention: number, now: Date): boolean 
   const promisedDays = Math.round((dueAt.getTime() - lastReviewAt.getTime()) / DAY_MS);
   return promisedDays > intervalFor(stability, retention) + MAX_EXTRA_DAYS;
 }
+
+/** Whether the queue takes cards from some deck, even when none is left for today. */
+export const studiesSomeDeck = async (db: SyncDatabase, studentId: number): Promise<boolean> =>
+  (await db.getFirstAsync(`SELECT 1 FROM deck d WHERE ${STUDIED} LIMIT 1`, [studentId, studentId, studentId])) !== null;
 
 type QueueInput = { studentId: number; now: Date };
 

@@ -9,6 +9,8 @@ export type Streak = {
   currentDays: number;
   freezesAvailable: number;
   tomorrowFrozen: boolean;
+  /** Without a review today the streak is lost even if tomorrow is frozen. */
+  reviewedToday: boolean;
 };
 
 const readRow = (db: SyncDatabase, studentId: number) =>
@@ -30,6 +32,7 @@ export async function getStreak(db: SyncDatabase, studentId: number, now: Date):
     currentDays: streakOn(row, localDay(now)),
     freezesAvailable: row.freezes_available,
     tomorrowFrozen: row.last_freeze_date?.slice(0, 10) === tomorrowOf(now),
+    reviewedToday: row.last_activity_date?.slice(0, 10) === localDay(now),
   };
 }
 

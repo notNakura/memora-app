@@ -54,11 +54,13 @@ export function SettingsScreen(props: Props) {
     props;
   const { preferences, save, error } = usePreferenceState(user, onSavePreferences);
   const [editingPersonalData, setEditingPersonalData] = useState(false);
+  const [confirmingFreeze, setConfirmingFreeze] = useState(false);
   const [leaving, setLeaving] = useState<Enrollment | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const sections = user.enrollments ?? [];
   const streakTexts = streakText(streak);
+  const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 
   if (editingPersonalData) {
     return <PersonalDataEdit user={user} onSave={onSavePersonalData} onDone={() => setEditingPersonalData(false)} />;
@@ -130,10 +132,29 @@ export function SettingsScreen(props: Props) {
             <Text style={styles.streakTitle}>{streakTexts.title}</Text>
             <Text style={styles.streakDetail}>{streakTexts.detail}</Text>
           </View>
-          {streak && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze ? (
-            <PillButton label="Congelar mañana" onPress={onFreeze} />
+          {canFreeze ? (
+            <PillButton label="Congelar mañana" onPress={() => (streak.reviewedToday ? onFreeze() : setConfirmingFreeze(true))} />
           ) : null}
         </Surface3D>
+        {canFreeze && !streak.reviewedToday && confirmingFreeze ? (
+          <View style={styles.confirm} accessibilityLiveRegion="polite">
+            <Text accessibilityRole="header" style={styles.confirmTitle}>
+              Todavía no has repasado hoy
+            </Text>
+            <Text style={styles.confirmBody}>
+              Congelar mañana no cubre el día de hoy: si hoy no repasas, pierdes la racha y también gastas la congelación.
+            </Text>
+            <Button3D
+              label="Congelar de todos modos"
+              size="secondary"
+              onPress={() => {
+                setConfirmingFreeze(false);
+                onFreeze();
+              }}
+            />
+            <Button3D label="Cancelar" size="secondary" tone="dark" onPress={() => setConfirmingFreeze(false)} />
+          </View>
+        ) : null}
 
         {sections.length > 0 ? (
           <View style={styles.sections}>

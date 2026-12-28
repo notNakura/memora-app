@@ -96,16 +96,16 @@ describe('preferences of screens 21 and 23', () => {
 
   it('describes the streak or says it is not available yet', () => {
     expect(streakText(null)).toEqual({ title: 'Racha', detail: 'Disponible cuando empieces a repasar' });
-    expect(streakText({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false })).toEqual({
+    expect(streakText({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true })).toEqual({
       title: 'Racha de 6 días',
       detail: '1 congelación disponible para un día sin repasar',
     });
-    expect(streakText({ currentDays: 1, freezesAvailable: 2, tomorrowFrozen: false })).toEqual({
+    expect(streakText({ currentDays: 1, freezesAvailable: 2, tomorrowFrozen: false, reviewedToday: true })).toEqual({
       title: 'Racha de 1 día',
       detail: '2 congelaciones disponibles para un día sin repasar',
     });
-    expect(streakText({ currentDays: 0, freezesAvailable: 0, tomorrowFrozen: false }).detail).toBe('Sin congelaciones disponibles');
-    expect(streakText({ currentDays: 6, freezesAvailable: 0, tomorrowFrozen: true }).detail).toBe(
+    expect(streakText({ currentDays: 0, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: true }).detail).toBe('Sin congelaciones disponibles');
+    expect(streakText({ currentDays: 6, freezesAvailable: 0, tomorrowFrozen: true, reviewedToday: true }).detail).toBe(
       'Mañana está congelada: ese día no pierdes la racha si no repasas',
     );
   });

@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { isSyncing, onSyncFinished, requestSync } from '../../services/sync';
+import { isSyncing, lastSyncOutcome, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { institutionDownload } from '../decks/deckList';
 import { MAX_WAIT_MS } from '../decks/useDeckLists';
@@ -12,6 +12,7 @@ import type { Loaded } from '../teacher/parts';
 import { loadToday, type TodayData } from './todayData';
 
 const NOT_DOWNLOADED = 'No pudimos descargar tus datos. Revisa tu conexión a internet e intenta de nuevo.';
+const SERVER_FAILED = 'No pudimos descargar tus datos: el servidor de Memora tuvo un problema. Intenta de nuevo en unos minutos.';
 const NOT_READ = 'No pudimos leer tu repaso de hoy. Intenta de nuevo.';
 
 /** `institutionIds`: the ones where the person is a student. */
@@ -29,7 +30,10 @@ export function useToday(userId: number, institutionIds: number[], activeInstitu
     try {
       const download = await institutionDownload(db, { userId, institutionId: activeInstitutionId }, isSyncing(db));
       if (download === 'waiting') return show({ status: 'loading' });
-      if (download === 'failed') return show({ status: 'error', message: NOT_DOWNLOADED });
+      if (download === 'failed') {
+        const serverFailed = lastSyncOutcome(db)?.offline === false;
+        return show({ status: 'error', message: serverFailed ? SERVER_FAILED : NOT_DOWNLOADED });
+      }
       const at = new Date();
       const data = await loadToday(db, { userId, institutionIds: ids.split(',').map(Number), activeInstitutionId, now: at });
       show({ status: 'ready', data: { ...data, at } });
