@@ -34,6 +34,14 @@
         }
       ],
       "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C17A14",
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-secure-store"
     ],
     "scheme": "memora",

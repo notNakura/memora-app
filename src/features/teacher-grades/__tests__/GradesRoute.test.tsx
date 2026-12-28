@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../services/api/client';
 import type { Grades } from '../../../services/api/teacherAssessments';
 import { assessment } from '../../teacher-assessments/__fixtures__/assessments';
-import { attempt, grades, student } from '../__fixtures__/grades';
+import { attempt, grades, student, unfinished } from '../__fixtures__/grades';
 
 jest.setTimeout(20_000);
 
@@ -44,6 +44,7 @@ import { teacherAssessmentsApi as api } from '../../../services/api/teacherAsses
 import { OFFLINE } from '../../teacher-assessments/client';
 import { GradesRoute } from '../routes';
 import { saveCsv, shareCsv } from '../saveCsv';
+import { STILL_TIME, UNSENT } from '../UnfinishedSheet';
 import { EXPORTED, NOT_SAVED, NOT_SHARED } from '../useGrades';
 
 const settle = (work: () => unknown = () => undefined) =>
@@ -250,4 +251,85 @@ it('of an archived section it only shows and exports them; without students ther
   await screen.unmount();
   await show(grades({}, []));
   expect(button('Exportar notas (CSV)')).toBeDisabled();
+});
+
+describe('attempts nobody ended', () => {
+  const loaded = (over: Parameters<typeof grades>[0] = {}) =>
+    grades(over, [
+      student(1, 'Andrea Díaz', [attempt(1, 95, 19)]),
+      student(2, 'Luis Pérez', [], { unfinishedAttempt: unfinished() }),
+      student(3, 'Carla Rojas', [attempt(1, 50, 10)], { unfinishedAttempt: unfinished({ attemptId: 'bbbb', attemptNumber: 2, timeEndsAt: null, isTimeUp: false }) }),
+    ]);
+  const ask = async (name = 'Luis Pérez') => {
+    await press(/^Intentos sin terminar/);
+    await press(`Anular el intento de ${name}`);
+  };
+
+  it('tells since when each one is in progress and whether its time ran out', async () => {
+    await show(loaded());
+    expect(screen.getByLabelText(/^Luis Pérez: aún no la presenta\. Intento 1 sin terminar · empezó el 15 ene 2099, .* · se le acabó el tiempo el 15 ene 2099, /)).toBeTruthy();
+    expect(screen.getByLabelText(/^Carla Rojas: .*nota 10\. Intento 2 sin terminar · empezó el .* · sin límite de tiempo$/)).toBeTruthy();
+    await press('Intentos sin terminar (2)');
+    expect(screen.getAllByRole('button', { name: /^Anular el intento de/ })).toHaveLength(2);
+  });
+
+  it('voids one, once, after telling what may be lost', async () => {
+    const remove = jest.spyOn(api, 'voidAttempt').mockResolvedValue(undefined);
+    await show(loaded());
+    await ask('Carla Rojas');
+    expect(screen.getByText(UNSENT)).toBeTruthy();
+    expect(screen.getByText(STILL_TIME)).toBeTruthy();
+    expect(remove).not.toHaveBeenCalled();
+    // Although they could not be loaded again, it is no longer offered.
+    load.mockRejectedValue(offline());
+    await pressTwice('Anular intento');
+    expect(remove.mock.calls).toEqual([['tok', 1, 40, 'bbbb']]);
+    expect(screen.getByText('Anulaste el intento de Carla Rojas. Ya puede empezar otro.')).toBeTruthy();
+    expect(button('Intentos sin terminar (1)')).toBeTruthy();
+    expect(screen.queryByText(UNSENT)).toBeNull();
+  });
+
+  it('when it is closed for the student, says that another date is needed', async () => {
+    jest.spyOn(api, 'voidAttempt').mockResolvedValue(undefined);
+    await show(loaded({ phase: 'closed', status: 'closed' }));
+    await ask();
+    expect(screen.queryByText(STILL_TIME)).toBeNull();
+    expect(screen.getByText(/^La evaluación ya cerró para este estudiante/)).toBeTruthy();
+    await press('Anular intento');
+    expect(screen.getByText('Anulaste el intento de Luis Pérez. Para que la presente otra vez, dale otra fecha de cierre.')).toBeTruthy();
+  });
+
+  it.each([
+    [409, 'ATTEMPT_FINISHED', 'Luis Pérez ya había terminado ese intento: no se anuló.'],
+    [404, 'ATTEMPT_NOT_FOUND', 'El intento de Luis Pérez ya estaba anulado.'],
+  ])('when the server answers %i %s, it says so and loads the grades of now', async (status, code, told) => {
+    jest.spyOn(api, 'voidAttempt').mockRejectedValue(new ApiError(status, code, 'Actualiza las notas.'));
+    await show(loaded());
+    await ask();
+    load.mockResolvedValue(grades({}, [student(2, 'Luis Pérez', [attempt(1, 80, 16)])]));
+    await press('Anular intento');
+    expect(screen.getByText(told)).toBeTruthy();
+    expect(screen.getByLabelText(/^Luis Pérez: .*nota 16$/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Intentos sin terminar/ })).toBeNull();
+  });
+
+  it('without connection, or without permission, it stays as it was and can be tried again', async () => {
+    const remove = jest.spyOn(api, 'voidAttempt').mockRejectedValueOnce(offline());
+    await show(loaded());
+    await ask();
+    await press('Anular intento');
+    expect(screen.getByText(OFFLINE)).toBeTruthy();
+    remove.mockRejectedValueOnce(new ApiError(404, 'ASSESSMENT_NOT_FOUND', 'No encontramos esa evaluación.'));
+    await press('Anular intento');
+    expect(screen.getByText('No encontramos esa evaluación.')).toBeTruthy();
+    await press('Dejarlo como está');
+    expect(button('Intentos sin terminar (2)')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('those of an archived section can no longer be voided', async () => {
+    await show(loaded({ isSectionArchived: true }));
+    expect(screen.getByLabelText(/^Luis Pérez: .*sin terminar/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Intentos sin terminar/ })).toBeNull();
+  });
 });

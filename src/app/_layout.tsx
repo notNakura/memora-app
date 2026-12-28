@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DATABASE_NAME, migrateDbIfNeeded } from '../db/migrate';
 import { SessionProvider, useSession } from '../features/auth/session';
 import { startRoute } from '../features/auth/startRoute';
+import { ReminderRunner } from '../features/reminders/ReminderRunner';
 import { deleteSharedCsv } from '../features/teacher-grades/saveCsv';
 import { colors } from '../theme';
 import { fontAssets } from '../theme/fonts';
@@ -26,6 +27,7 @@ export default function RootLayout() {
         <SessionProvider>
           <StatusBar style="light" />
           <RootNavigator />
+          <ReminderRunner />
         </SessionProvider>
       </SQLiteProvider>
     </SafeAreaProvider>
