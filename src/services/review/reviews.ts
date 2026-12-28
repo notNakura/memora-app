@@ -1,0 +1,139 @@
+// Registers reviews and answers the questions the review screens ask about one card (docs/05_logica_fsrs.md).
+import { newRecordId, recordChange } from '../sync';
+import { runExclusive, type SyncDatabase } from '../sync/database';
+import { loadCardContext } from './cardMemory';
+import { applyReview, type CardMemory, elapsedDaysAt, type Rating, RATINGS, retrievabilityAt, type ReviewResult } from './fsrs';
+
+/** Challenges and assessments add their own rules and ids, so they do not go through here. */
+export type ReviewSource = 'review' | 'reinforcement' | 'practice';
+
+type CardMoment = { studentId: number; cardId: number; now: Date };
+export type RecordReviewInput = CardMoment & { rating: Rating; responseTimeMs: number; source?: ReviewSource };
+export type RecordedReview = {
+  reviewId: string;
+  appliedRating: Rating;
+  /** The card after the review; in free practice, unchanged. */
+  memory: CardMemory;
+  /** Days until the next review (0 = again today); null in free practice, which schedules nothing. */
+  intervalDays: number | null;
+};
+
+/**
+ * Writes review_log, card_state and both pending_change rows in one transaction. Free practice only adds the
+ * review_log row. Throws ReadOnlyInstitutionError, writing nothing, when the institution is suspended.
+ */
+export function recordReview(db: SyncDatabase, input: RecordReviewInput): Promise<RecordedReview> {
+  const { studentId, cardId, rating, now, source = 'review' } = input;
+  const responseTimeMs = Math.max(0, Math.round(input.responseTimeMs));
+  return runExclusive(db, async () => {
+    await db.execAsync('SAVEPOINT record_review;');
+    try {
+      const { memory, retention } = await loadCardContext(db, studentId, cardId, now);
+      const result = applyReview(memory, { rating, responseTimeMs, at: now, retention });
+      const practice = source === 'practice';
+      const after = practice ? memory : result.memory;
+      const appliedRating = practice ? rating : result.appliedRating;
+      const reviewId = newRecordId();
+      // review_log goes first: the server accepts the card_state that matches its newest review.
+      await recordChange(db, 'review_log', reviewId, 'insert', {
+        review_id: reviewId,
+        student_id: studentId,
+        card_id: cardId,
+        occurred_at: now.toISOString(),
+        source,
+        rating,
+        applied_rating: appliedRating,
+        response_time_ms: responseTimeMs,
+        elapsed_days: result.elapsedDays,
+        retrievability: result.retrievability,
+        new_stability: practice ? null : after.stability,
+        new_difficulty: practice ? null : after.difficulty,
+        is_synced: false,
+      });
+      if (!practice) {
+        await recordChange(db, 'card_state', `${studentId}:${cardId}`, 'insert', {
+          student_id: studentId,
+          card_id: cardId,
+          status: after.status,
+          stability: after.stability,
+          difficulty: after.difficulty,
+          format: after.format,
+          last_review_at: after.lastReviewAt!.toISOString(),
+          due_at: after.dueAt!.toISOString(),
+          lapses: after.lapses,
+          avg_response_ms: after.avgResponseMs,
+          is_leech: after.isLeech,
+        });
+      }
+      await db.execAsync('RELEASE record_review;');
+      return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays };
+    } catch (err) {
+      await db.execAsync('ROLLBACK TO record_review; RELEASE record_review;');
+      throw err;
+    }
+  });
+}
+
+export type RatingPreview = { rating: Rating; appliedRating: Rating; dueAt: Date; intervalDays: number };
+
+const toPreview = (rating: Rating, result: ReviewResult): RatingPreview => ({
+  rating,
+  appliedRating: result.appliedRating,
+  dueAt: result.memory.dueAt!,
+  intervalDays: result.intervalDays,
+});
+
+/**
+ * Next interval of each rating, for the four buttons. With the time already measured, "Bien" shows the interval it
+ * will really get after the time correction.
+ */
+export async function previewRatings(
+  db: SyncDatabase,
+  { studentId, cardId, now, responseTimeMs = 0 }: CardMoment & { responseTimeMs?: number },
+): Promise<RatingPreview[]> {
+  const { memory, retention } = await loadCardContext(db, studentId, cardId, now);
+  return RATINGS.map((rating) => toPreview(rating, applyReview(memory, { rating, responseTimeMs, at: now, retention })));
+}
+
+export type CardExplanation = {
+  /** new: never reviewed; learning: failed or just started; exam: the exam raised the goal; at_risk: the rest. */
+  reason: 'new' | 'learning' | 'exam' | 'at_risk';
+  lastReviewAt: Date | null;
+  /** Days since the last review, with decimals; null for a new card. */
+  elapsedDays: number | null;
+  /** Probability of recalling it now (0–1); null for a new card. */
+  retrievability: number | null;
+  /** The student's goal, already raised in exam mode. */
+  targetRetention: number;
+  /** Next exam of the deck (YYYY-MM-DD), near or not. */
+  examDate: string | null;
+  /** What happens if the student answers Good in their usual time. */
+  ifCorrect: RatingPreview;
+  /** Last scheduling review when the time correction changed its rating; reviews of other phones are not here. */
+  lastCorrection: { rating: Rating; appliedRating: Rating; responseTimeMs: number } | null;
+};
+
+/** Data of "¿Por qué veo esta tarjeta?". */
+export async function explainCard(db: SyncDatabase, { studentId, cardId, now }: CardMoment): Promise<CardExplanation> {
+  const { memory, retention, examDate, desired } = await loadCardContext(db, studentId, cardId, now);
+  const last = await db.getFirstAsync<{ rating: Rating; applied_rating: Rating; response_time_ms: number }>(
+    `SELECT rating, applied_rating, response_time_ms FROM review_log
+      WHERE student_id = ? AND card_id = ? AND source <> 'practice' ORDER BY datetime(occurred_at) DESC, rowid DESC LIMIT 1`,
+    [studentId, cardId],
+  );
+  const responseTimeMs = memory.avgResponseMs ?? 0;
+  const isNew = memory.status === 'new';
+  return {
+    reason: isNew ? 'new' : memory.status === 'learning' ? 'learning' : retention > desired ? 'exam' : 'at_risk',
+    lastReviewAt: memory.lastReviewAt,
+    elapsedDays: isNew ? null : elapsedDaysAt(memory, now),
+    retrievability: retrievabilityAt(memory, now),
+    targetRetention: retention,
+    examDate,
+    ifCorrect: toPreview(3, applyReview(memory, { rating: 3, responseTimeMs, at: now, retention })),
+    lastCorrection:
+      last && last.rating !== last.applied_rating
+        ? { rating: last.rating, appliedRating: last.applied_rating, responseTimeMs: last.response_time_ms }
+        : null,
+  };
+}

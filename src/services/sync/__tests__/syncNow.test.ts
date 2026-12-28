@@ -61,9 +61,9 @@ describe('syncNow', () => {
   it('pushes pending changes, then pulls, clears applied ones, keeps rejected ones with their reason and logs the run', async () => {
     const { raw, db, all } = await openNodeDb();
     seedTwoInstitutions(raw);
-    await recordChange(db, 'review_log', 'r1', 'insert', review('r1', 10));
-    await recordChange(db, 'review_log', 'r2', 'insert', review('r2', 10));
-    await recordChange(db, 'review_log', 'r3', 'insert', review('r3', 20));
+    await recordChange(db, 'review_log', 'r1', 'insert', { ...review('r1', 10), is_synced: false });
+    await recordChange(db, 'review_log', 'r2', 'insert', { ...review('r2', 10), is_synced: false });
+    await recordChange(db, 'review_log', 'r3', 'insert', { ...review('r3', 20), is_synced: false });
     await recordChange(db, 'deck', 'draft-1', 'insert', { subject_id: 1, name: 'Borrador' }); // online-only: not pushed
 
     const { api, calls, pushed } = fakeApi({
@@ -88,12 +88,17 @@ describe('syncNow', () => {
 
     expect(calls).toEqual(['push:token-1', 'pull:token-1']);
     expect(pushed[0].device).toBe('Android – Memora');
+    expect(all('SELECT review_id, is_synced FROM review_log ORDER BY review_id')).toEqual([
+      { review_id: 'r1', is_synced: 1 },
+      { review_id: 'r2', is_synced: 1 },
+      { review_id: 'r3', is_synced: 0 },
+    ]);
     expect(pushed[0].changes.map((c) => [c.table, c.recordId, c.op])).toEqual([
       ['review_log', 'r1', 'insert'],
       ['review_log', 'r2', 'insert'],
       ['review_log', 'r3', 'insert'],
     ]);
-    expect(pushed[0].changes[0].payload).toEqual(review('r1', 10));
+    expect(pushed[0].changes[0].payload).toEqual({ ...review('r1', 10), is_synced: false });
     expect(outcome).toMatchObject({ result: 'partial', offline: false, sent: 3, received: 1, conflicts: 1, rejected: 1 });
 
     expect(all('SELECT table_name, record_id, rejected_reason FROM pending_change ORDER BY change_id')).toEqual([

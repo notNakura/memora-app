@@ -34,12 +34,29 @@ export async function tableColumns(db: SyncDatabase, table: string): Promise<Set
   return columns;
 }
 
+const lastExclusive = new WeakMap<SyncDatabase, Promise<unknown>>();
+
+/**
+ * Runs transactions of one database one after another. The app shares a single connection, so without this a
+ * review saved while a pull is being written would join the pull's transaction, and be lost if it rolled back.
+ * Not reentrant: `work` must not call runExclusive or withForeignKeysOff.
+ */
+export function runExclusive<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
+  const result = (lastExclusive.get(db) ?? Promise.resolve()).then(work);
+  lastExclusive.set(db, result.catch(() => undefined));
+  return result;
+}
+
 /**
  * Runs `work` with foreign keys off, inside one transaction. The phone holds a partial replica (teachers,
  * authors and other users are not downloaded), so pulled rows cannot satisfy every foreign key.
  * PRAGMA foreign_keys cannot change inside a transaction, so this must not be called from one.
  */
-export async function withForeignKeysOff<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
+export function withForeignKeysOff<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
+  return runExclusive(db, () => foreignKeysOff(db, work));
+}
+
+async function foreignKeysOff<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
   await db.execAsync('PRAGMA foreign_keys = OFF;');
   try {
     await db.execAsync('BEGIN;');
