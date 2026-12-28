@@ -18,7 +18,7 @@ export const authorText = ({ isOwn, authorName }: Pick<DeckSummary, 'isOwn' | 'a
   isOwn ? 'Hecho por ti' : authorName ? `Hecho por ${authorName}` : null;
 
 export const lockedText = ({ number, previous }: Pick<LockedUnit, 'number' | 'previous'>) =>
-  `Unidad ${number} bloqueada hasta dominar la Unidad ${previous}`;
+  `Unidad ${number} bloqueada hasta dominar la Unidad\u00a0${previous}`;
 
 type Props = { deck: Omit<DeckSummary, 'deckId'>; highlighted: boolean; showMastery: boolean };
 
