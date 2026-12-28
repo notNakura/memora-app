@@ -72,6 +72,16 @@ retención de 0.95 (o la del estudiante, si es mayor) para ese mazo: el interval
 `review_log.source = 'practice'`: se registra la respuesta pero **no** se actualiza `card_state`
 (`new_stability` y `new_difficulty` quedan nulos; el CHECK de la base de datos lo exige).
 
+## Racha
+
+- Sube una vez por día al guardar el primer repaso, en la misma transacción (`streak.last_activity_date` es el día local
+  del teléfono). La práctica libre no cuenta.
+- Se corta al pasar un día completo sin repasar, salvo que ese día esté congelado. Un día congelado conserva la racha,
+  pero no suma. `current_days` no baja solo: lo que se muestra se calcula con el día de hoy.
+- «Congelar mañana» (Ajustes, 23) gasta una congelación y guarda ese día en `last_freeze_date`. Si al final la persona
+  repasa ese día, la recupera.
+- Dos teléfonos: `docs/07_sincronizacion.md`, regla 5.
+
 ## Reto de dominio
 
 - Lo propone el Planificador cada cierto tiempo o antes de una evaluación, no el estudiante.

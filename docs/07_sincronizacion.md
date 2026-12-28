@@ -51,3 +51,6 @@ servidor.
    y `card.version` aumenta.
 4. Nada de lo que ve el estudiante depende de estar conectado, salvo registrarse (verificar el correo), unirse a
    una sección o institución, publicar mazos y descargar mazos nuevos.
+5. `streak`: se envía después de la descarga. El teléfono une su racha con la del servidor (si entre las dos no falta
+   ningún día, los días se suman) y sube el resultado, para que un teléfono que estuvo sin conexión no borre los días
+   del otro.

@@ -11,6 +11,7 @@ import { Notice } from '../../components/Notice';
 import { Surface3D } from '../../components/Surface3D';
 import type { Enrollment, User } from '../../services/api/client';
 import type { PreferencesPatch } from '../../services/api/profile';
+import type { Streak } from '../../services/review';
 import { colors, depth, fonts, radius, spacing } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { PersonalDataEdit, type PersonalDataChange } from './PersonalDataEdit';
@@ -20,7 +21,6 @@ import {
   formatReminderTime,
   stepDailyLimit,
   streakText,
-  type StreakInfo,
 } from './preferences';
 import { ReminderTimeField } from './ReminderTimeField';
 import { LinkRow, PillButton, RowGroup, StepperRow, SwitchRow } from './SettingRows';
@@ -28,9 +28,9 @@ import { errorMessage, usePreferenceState } from './usePreferenceState';
 
 type Props = {
   user: User;
-  /** Local streak row, or null until the first review. */
-  streak: StreakInfo | null;
-  /** Freezing the streak (comes with the streak itself); without it the button is not shown. */
+  /** Null until the first review. */
+  streak: Streak | null;
+  /** Freezes tomorrow; the button is only shown when there is a streak to protect and a freeze to spend. */
   onFreeze?: () => void;
   onBack: () => void;
   onSavePreferences: (patch: PreferencesPatch) => Promise<void>;
@@ -130,7 +130,7 @@ export function SettingsScreen(props: Props) {
             <Text style={styles.streakTitle}>{streakTexts.title}</Text>
             <Text style={styles.streakDetail}>{streakTexts.detail}</Text>
           </View>
-          {streak && streak.freezesAvailable > 0 && onFreeze ? (
+          {streak && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze ? (
             <PillButton label="Congelar mañana" onPress={onFreeze} />
           ) : null}
         </Surface3D>
