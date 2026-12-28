@@ -87,6 +87,9 @@ it('lists the decks of the active institution and opens one or all of them', asy
   await fireEvent.press(await screen.findByRole('button', { name: 'Modelo ER. Dominio: sin datos todavía' }));
   expect(mockRouter.push.mock.calls).toEqual([['/deck/1']]);
   expect(screen.queryByText('Verbos')).toBeNull();
+  await act(async () => mockFocus());
+  await fireEvent.press(screen.getByRole('button', { name: 'Ver tu progreso' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/progress');
   await fireEvent.press(screen.getByRole('link', { name: 'Ver todos' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith('/student/decks');
 });

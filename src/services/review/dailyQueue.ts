@@ -44,12 +44,10 @@ const STUDIED = `d.is_deleted = 0
          JOIN enrollment e ON e.section_id = da.section_id AND e.student_id = ? AND e.status = 'active')))`;
 
 /**
- * Active cards of the decks the student studies in all their
- * institutions (RF-59). Suspended institutions are read-only, so their cards cannot be reviewed.
+ * Active cards `c` of the decks the student studies in all their institutions (RF-59), with their state `cs`. Suspended
+ * institutions are read-only, so their cards cannot be reviewed. Takes the id four times. Progreso counts these same cards.
  */
-const STUDY_CARDS = `
-  SELECT c.card_id, c.deck_id, d.subject_id, c.unit_id, u.number AS unit_number, cs.status, cs.stability, cs.difficulty,
-         cs.format, cs.last_review_at, cs.due_at, cs.lapses, cs.avg_response_ms, cs.is_leech
+export const STUDY_CARDS_FROM = `
     FROM card c
     JOIN deck d ON d.deck_id = c.deck_id
     JOIN subject s ON s.subject_id = d.subject_id
@@ -57,7 +55,12 @@ const STUDY_CARDS = `
     JOIN institution i ON i.institution_id = a.institution_id AND i.status = 'active'
     LEFT JOIN unit u ON u.unit_id = c.unit_id
     LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = ?
-   WHERE c.is_active = 1 AND ${STUDIED}
+   WHERE c.is_active = 1 AND ${STUDIED}`;
+
+const STUDY_CARDS = `
+  SELECT c.card_id, c.deck_id, d.subject_id, c.unit_id, u.number AS unit_number, cs.status, cs.stability, cs.difficulty,
+         cs.format, cs.last_review_at, cs.due_at, cs.lapses, cs.avg_response_ms, cs.is_leech
+  ${STUDY_CARDS_FROM}
    ORDER BY u.number, c.card_id`;
 
 const DAY_MS = 86_400_000;

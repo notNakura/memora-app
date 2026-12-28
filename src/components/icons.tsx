@@ -123,3 +123,20 @@ export function PlayIcon({ color, size = 16 }: IconProps) {
     </Svg>
   );
 }
+
+export function ProgressIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M6 20V11M12 20V5M18 20v-6" />
+    </Svg>
+  );
+}
+
+export function LockIcon({ color, size = 26 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Rect x="5" y="11" width="14" height="10" rx="3" />
+      <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </Svg>
+  );
+}
