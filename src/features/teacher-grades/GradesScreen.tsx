@@ -8,9 +8,11 @@ import { Card3D } from '../../components/Card3D';
 import { Notice } from '../../components/Notice';
 import type { Grades, StudentGrade } from '../../services/api/teacherAssessments';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { Sheet } from '../academic/parts';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { CloseSheet, ReopenSheet } from '../teacher-assessments/LifecycleSheets';
 import { countingOf, decimal, type Mark, marksOf, statusText, studentLabel } from './texts';
+import { CAN_SHARE } from './saveCsv';
 import type { GradesActions } from './useGrades';
 
 type Props = {
@@ -28,11 +30,11 @@ type Props = {
 export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onEdit, onStudent }: Props) {
   const { assessment, summary, students } = grades;
   const { message, busy } = actions;
-  const [asking, setAsking] = useState<'close' | 'reopen' | null>(null);
+  const [asking, setAsking] = useState<'close' | 'reopen' | 'export' | null>(null);
   /** With a large letter the columns do not fit: each student takes several lines and the buttons scroll. */
   const isStacked = useWindowDimensions().fontScale > 1.2;
 
-  const ask = (what: 'close' | 'reopen' | null) => {
+  const ask = (what: typeof asking) => {
     actions.clearMessage();
     setAsking(what);
   };
@@ -54,7 +56,7 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
       <Button3D
         label={busy === 'export' ? 'Exportando…' : 'Exportar notas (CSV)'}
         disabled={busy !== null || students.length === 0}
-        onPress={() => void actions.exportCsv()}
+        onPress={() => (CAN_SHARE ? ask('export') : void actions.exportCsv())}
       />
     </View>
   );
@@ -135,6 +137,19 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
         onClose={() => ask(null)}
         onConfirm={(closesAt) => void confirm(actions.reopen(closesAt))}
       />
+      {/* It stays until it ends: on the iPhone the options to share open over it. */}
+      <Sheet visible={asking === 'export'} title="Exportar notas" onClose={() => ask(null)}>
+        <Text style={typography.body}>El archivo tiene cédulas, nombres y notas: envíalo solo a quien deba verlo.</Text>
+        {problem}
+        <Button3D label={busy === 'share' ? 'Preparando…' : 'Compartir'} disabled={busy !== null} onPress={() => void confirm(actions.shareCsv())} />
+        <Button3D
+          label={busy === 'export' ? 'Guardando…' : 'Guardar en una carpeta'}
+          size="secondary"
+          tone="dark"
+          disabled={busy !== null}
+          onPress={() => void confirm(actions.exportCsv())}
+        />
+      </Sheet>
     </SafeAreaView>
   );
 }
