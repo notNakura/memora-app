@@ -185,6 +185,29 @@ describe('SettingsScreen (23)', () => {
     expect(props.onLeaveSection).toHaveBeenCalledWith(9);
   });
 
+  it('with changes not sent, says they are kept for this account before signing out', async () => {
+    const props = await setup({ countUnsent: jest.fn(async () => 3) });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByText('Tienes 3 cambios sin enviar')).toBeTruthy();
+    expect(screen.getByText(/se envían cuando vuelvas a entrar aquí con tu cuenta/)).toBeTruthy();
+    expect(props.onSignOut).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Tienes 3 cambios sin enviar')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByText('Tienes 3 cambios sin enviar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out at once when everything was sent or the count cannot be read', async () => {
+    const countUnsent = jest.fn().mockResolvedValueOnce(0).mockRejectedValueOnce(new Error('x'));
+    const props = await setup({ countUnsent });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(2);
+  });
+
   it('hides Mis secciones without sections', async () => {
     await setup({ user: { ...user, enrollments: [] } });
     expect(screen.queryByText('Mis secciones')).toBeNull();

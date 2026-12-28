@@ -9,15 +9,15 @@ type FakeDb = {
   lastSuccess: { occurred_at: string } | null;
   pending: number;
   streak: StreakRow | null;
-  getFirstAsync: jest.Mock<Promise<unknown>, [string]>;
+  getFirstAsync: jest.Mock<Promise<unknown>, [string, unknown[]]>;
 };
 const mockDb: FakeDb = {
   lastLog: null as { occurred_at: string; result: string } | null,
   lastSuccess: null as { occurred_at: string } | null,
   pending: 0,
   streak: null as StreakRow | null,
-  getFirstAsync: jest.fn(async (sql: string): Promise<unknown> => {
-    if (sql.includes('FROM pending_change')) return { n: mockDb.pending };
+  getFirstAsync: jest.fn(async (sql: string, _params: unknown[]): Promise<unknown> => {
+    if (sql.includes('FROM pending_change')) return { total: mockDb.pending, rejected: 0 };
     if (sql.includes("result = 'success'")) return mockDb.lastSuccess;
     if (sql.includes('FROM sync_log')) return mockDb.lastLog;
     if (sql.includes('FROM streak')) return mockDb.streak;
@@ -36,6 +36,7 @@ jest.mock('../../../services/sync', () => ({
     };
   },
   syncNow: (...args: unknown[]) => mockSyncNow(...args),
+  countPending: jest.requireActual('../../../services/sync/pending').countPending,
 }));
 jest.mock('../../../services/sync/useAutoSync', () => ({ deviceName: () => 'iOS – Memora' }));
 
@@ -89,6 +90,11 @@ describe('useSyncStatus (latest sync_log row)', () => {
         JSON.stringify({ online: false, pendingReviews: 14, lastSyncedAt: '2026-11-20T14:05:00Z', syncing: false }),
       ),
     ).toBeTruthy();
+    // Every query asks only for the signed-in account.
+    for (const [sql, params] of mockDb.getFirstAsync.mock.calls) {
+      expect(sql).toContain('user_id = ?');
+      expect(params[0]).toBe(7);
+    }
   });
 
   it('refreshes after every finished sync and runs one with the session helper', async () => {

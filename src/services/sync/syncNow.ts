@@ -23,8 +23,8 @@ export type SyncOutcome = {
 export type SyncDeps = {
   db: SyncDatabase;
   api: SyncApi;
-  /** Runs an API call with a valid access token (the session's renew-on-401 helper). */
-  call: <T>(fn: (accessToken: string) => Promise<T>) => Promise<T>;
+  /** Runs an API call with a valid access token of `userId`; it fails when the session is no longer that person's. */
+  call: <T>(fn: (accessToken: string) => Promise<T>, userId: number) => Promise<T>;
   userId: number;
   /** Shown in sync_log.device, e.g. "Android – Memora". */
   device: string;
@@ -34,18 +34,19 @@ const PUSH_BATCH = 200;
 
 type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string };
 
-const listeners = new Set<(outcome: SyncOutcome) => void>();
-/** Subscribes to every finished run (e.g. to show its notices); returns the unsubscribe function. */
-export function onSyncFinished(listener: (outcome: SyncOutcome) => void): () => void {
+type Listener = (outcome: SyncOutcome, userId: number) => void;
+const listeners = new Set<Listener>();
+/** Subscribes to every finished run and whose it was (e.g. to show its notices); returns the unsubscribe function. */
+export function onSyncFinished(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 /** A screen that fails to refresh must not stop the other listeners nor the sync waiting for this one. */
-function notify(outcome: SyncOutcome) {
+function notify(outcome: SyncOutcome, userId: number) {
   for (const listener of [...listeners]) {
     try {
-      listener(outcome);
+      listener(outcome, userId);
     } catch (err) {
       console.error('onSyncFinished listener failed', err);
     }
@@ -56,9 +57,9 @@ const lastOutcomes = new WeakMap<SyncDatabase, SyncOutcome>();
 /** Result of the latest run since the app opened; tells "no connection" from "the server failed". */
 export const lastSyncOutcome = (db: SyncDatabase): SyncOutcome | null => lastOutcomes.get(db) ?? null;
 
-async function lastCursor(db: SyncDatabase) {
+async function lastCursor(db: SyncDatabase, userId: number) {
   const row = await db.getFirstAsync<{ cursor: string }>(
-    'SELECT cursor FROM sync_log WHERE cursor IS NOT NULL ORDER BY sync_id DESC LIMIT 1', [],
+    'SELECT cursor FROM sync_log WHERE user_id = ? AND cursor IS NOT NULL ORDER BY sync_id DESC LIMIT 1', [userId],
   );
   return row?.cursor ?? null;
 }
@@ -77,15 +78,15 @@ async function log(db: SyncDatabase, deps: SyncDeps, o: SyncOutcome, cursor: str
 /** Everything but the streak, which is first joined with the server's (see applyStreak) and sent after the pull. */
 const SENT_FIRST = UPLOAD_TABLES.filter((table) => table !== 'streak');
 
-async function sendStreak({ db, api, call, device }: SyncDeps, outcome: SyncOutcome) {
+async function sendStreak({ db, api, call, userId, device }: SyncDeps, outcome: SyncOutcome) {
   const pending = await db.getAllAsync<PendingRow>(
-    "SELECT * FROM pending_change WHERE table_name = 'streak' AND rejected_reason IS NULL ORDER BY change_id", [],
+    "SELECT * FROM pending_change WHERE user_id = ? AND table_name = 'streak' AND rejected_reason IS NULL ORDER BY change_id", [userId],
   );
   if (!pending.length) return;
   const changes = pending.map(
     (p): OutgoingChange => ({ id: p.change_id, table: 'streak', op: 'insert', recordId: p.record_id, payload: JSON.parse(p.payload_json) }),
   );
-  const { results, conflicts } = await call((token) => api.push(token, { device, changes }));
+  const { results, conflicts } = await call((token) => api.push(token, { device, changes }), userId);
   outcome.sent += changes.length;
   outcome.conflicts += conflicts;
   for (const { id, status, reason } of results) {
@@ -99,7 +100,7 @@ async function sendStreak({ db, api, call, device }: SyncDeps, outcome: SyncOutc
 }
 
 async function run(deps: SyncDeps): Promise<SyncOutcome> {
-  const { db, api, call } = deps;
+  const { db, api, call, userId } = deps;
   const outcome: SyncOutcome = {
     result: 'success',
     offline: false,
@@ -116,9 +117,9 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
     // (deck, card, card_option) wait for the publish flow.
     const pending = await db.getAllAsync<PendingRow>(
       `SELECT change_id, table_name, record_id, operation, payload_json FROM pending_change
-        WHERE rejected_reason IS NULL AND table_name IN (${SENT_FIRST.map(() => '?').join(', ')})
+        WHERE user_id = ? AND rejected_reason IS NULL AND table_name IN (${SENT_FIRST.map(() => '?').join(', ')})
         ORDER BY change_id`,
-      SENT_FIRST,
+      [userId, ...SENT_FIRST],
     );
     for (let i = 0; i < pending.length; i += PUSH_BATCH) {
       const batch = pending.slice(i, i + PUSH_BATCH);
@@ -129,7 +130,7 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
         recordId: p.record_id,
         payload: JSON.parse(p.payload_json),
       }));
-      const response = await call((token) => api.push(token, { device: deps.device, changes }));
+      const response = await call((token) => api.push(token, { device: deps.device, changes }), userId);
       outcome.sent += batch.length;
       outcome.conflicts += response.conflicts;
       for (const r of response.results) {
@@ -162,9 +163,9 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
       }
     }
 
-    const since = await lastCursor(db);
-    const pull = await call((token) => api.pull(token, since));
-    const applied = await applyPull(db, pull);
+    const since = await lastCursor(db, userId);
+    const pull = await call((token) => api.pull(token, since), userId);
+    const applied = await applyPull(db, pull, userId);
     outcome.received = applied.received;
     applied.notices.forEach((notice) => notices.add(notice));
     cursor = pull.cursor;
@@ -180,20 +181,22 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
   return outcome;
 }
 
-const inFlight = new WeakMap<SyncDatabase, Promise<SyncOutcome>>();
-/** Run asked with syncAfterChange that starts when the current one ends. */
-const queued = new WeakMap<SyncDatabase, Promise<SyncOutcome>>();
+type Run = { userId: number; promise: Promise<SyncOutcome> };
+const inFlight = new WeakMap<SyncDatabase, Run>();
+/** Last run waiting for its turn: asked with syncAfterChange, or by an account that signed in during another's run. */
+const queued = new WeakMap<SyncDatabase, Run>();
 
 /** A run is in progress or about to start. In an onSyncFinished listener, the finished run no longer counts. */
 export const isSyncing = (db: SyncDatabase) => inFlight.has(db) || queued.has(db);
 
 /**
- * Pushes then pulls; one run at a time per database (a second call while one runs gets the same result).
- * Never throws.
+ * Pushes then pulls; one run at a time per database (a second call of the same account while one runs gets the same
+ * result; another account waits for its turn). Never throws.
  */
 export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
-  const running = inFlight.get(deps.db);
-  if (running) return running;
+  const { db, userId } = deps;
+  const running = inFlight.get(db);
+  if (running) return running.userId === userId ? running.promise : enqueue(deps, running);
   const promise = run(deps)
     .catch(
       (err): SyncOutcome => ({
@@ -208,13 +211,28 @@ export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
       }),
     )
     .then((outcome) => {
-      inFlight.delete(deps.db);
-      lastOutcomes.set(deps.db, outcome);
-      notify(outcome);
+      inFlight.delete(db);
+      lastOutcomes.set(db, outcome);
+      notify(outcome, userId);
       return outcome;
     });
-  inFlight.set(deps.db, promise);
+  inFlight.set(db, { userId, promise });
   return promise;
+}
+
+function enqueue(deps: SyncDeps, running: Run): Promise<SyncOutcome> {
+  const { db, userId } = deps;
+  const waiting = queued.get(db);
+  if (waiting?.userId === userId) return waiting.promise;
+  const next: Run = {
+    userId,
+    promise: (waiting ?? running).promise.then(() => {
+      if (queued.get(db) === next) queued.delete(db);
+      return syncNow(deps);
+    }),
+  };
+  queued.set(db, next);
+  return next.promise;
 }
 
 /**
@@ -223,13 +241,5 @@ export function syncNow(deps: SyncDeps): Promise<SyncOutcome> {
  */
 export function syncAfterChange(deps: SyncDeps): Promise<SyncOutcome> {
   const running = inFlight.get(deps.db);
-  if (!running) return syncNow(deps);
-  const waiting = queued.get(deps.db);
-  if (waiting) return waiting;
-  const next = running.then(() => {
-    queued.delete(deps.db);
-    return syncNow(deps);
-  });
-  queued.set(deps.db, next);
-  return next;
+  return running ? enqueue(deps, running) : syncNow(deps);
 }

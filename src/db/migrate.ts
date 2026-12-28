@@ -10,8 +10,28 @@ export const DATABASE_NAME = 'memora.db';
  * 3: sync engine (docs/07_sincronizacion.md): pending_change.rejected_reason keeps the server's reason for a
  *    rejected change, sync_log.cursor keeps the server cursor of each successful pull.
  * 4: deck.author_name, sent by the pull because other people's app_user rows are not downloaded.
+ * 5: pending_change.user_id and institution_id: several accounts can use the same phone.
  */
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
+
+/**
+ * Whose is each change queued before version 5: what the change says, then its key, then the local record it belongs
+ * to, then the only account that ever synced on this phone. The rest keep a null owner: kept, but never sent.
+ * Changes the server rejected because another account sent them are queued again.
+ */
+const ASSIGN_OWNERS = `UPDATE pending_change SET user_id = COALESCE(json_extract(payload_json, '$.student_id'),
+  json_extract(payload_json, '$.reporter_id'), json_extract(payload_json, '$.author_id')) WHERE json_valid(payload_json);
+UPDATE pending_change SET user_id = CAST(record_id AS INTEGER)
+ WHERE user_id IS NULL AND table_name IN ('card_state', 'streak', 'deck_subscription');
+UPDATE pending_change SET user_id = COALESCE(
+  (SELECT student_id FROM review_log WHERE review_id = record_id),
+  (SELECT student_id FROM attempt WHERE attempt_id = substr(record_id, 1, instr(record_id || ':', ':') - 1)),
+  (SELECT student_id FROM challenge WHERE challenge_id = substr(record_id, 1, instr(record_id || ':', ':') - 1)))
+ WHERE user_id IS NULL AND table_name IN ('review_log', 'attempt', 'answer', 'challenge', 'challenge_card');
+UPDATE pending_change SET user_id = (SELECT MIN(user_id) FROM sync_log)
+ WHERE user_id IS NULL AND (SELECT COUNT(DISTINCT user_id) FROM sync_log) = 1;
+UPDATE pending_change SET rejected_reason = NULL
+ WHERE user_id IS NOT NULL AND rejected_reason = 'No puedes enviar datos de otra persona.';`;
 
 /**
  * Changes that bring a phone from version 2 to DATABASE_VERSION, in order (key = version reached). memora_sqlite.sql
@@ -21,6 +41,9 @@ const UPGRADES: Record<number, string> = {
   3: `ALTER TABLE pending_change ADD COLUMN rejected_reason TEXT;
 ALTER TABLE sync_log ADD COLUMN cursor TEXT;`,
   4: 'ALTER TABLE deck ADD COLUMN author_name TEXT;',
+  5: `ALTER TABLE pending_change ADD COLUMN user_id INT;
+ALTER TABLE pending_change ADD COLUMN institution_id INT;
+${ASSIGN_OWNERS}`,
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */
