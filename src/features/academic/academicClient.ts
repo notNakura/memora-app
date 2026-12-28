@@ -17,8 +17,7 @@ import {
   type Unit,
   type UnitInput,
 } from '../../services/api/academic';
-import { ApiError, authApi, type AuthApi, type Membership } from '../../services/api/client';
-import { tokenStore as defaultTokenStore, type TokenStore } from '../../services/tokenStore';
+import type { Membership } from '../../services/api/client';
 
 export type AcademicClient = {
   overview(): Promise<AcademicOverview>;
@@ -39,34 +38,8 @@ export type AcademicClient = {
   renewSectionCode(sectionId: number): Promise<Section>;
 };
 
-/** Runs an API call with a valid access token. */
+/** Runs an API call with a valid access token: withAccess of the session. */
 export type AccessRunner = <T>(call: (token: string) => Promise<T>) => Promise<T>;
-
-const sessionExpired = () => new ApiError(401, 'SESSION_EXPIRED', 'Tu sesión terminó. Inicia sesión de nuevo.');
-
-/**
- * Access tokens from the saved refresh token (the session keeps its own in memory and does not expose
- * it): one refresh, reused until the server answers 401, then one more refresh and one retry.
- */
-export function createAccessRunner(store: TokenStore = defaultTokenStore, api: Pick<AuthApi, 'refresh'> = authApi): AccessRunner {
-  let token: string | null = null;
-  const renew = async () => {
-    const saved = await store.get();
-    if (!saved) throw sessionExpired();
-    token = (await api.refresh(saved)).accessToken;
-    return token;
-  };
-  return async (call) => {
-    if (token) {
-      try {
-        return await call(token);
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.status !== 401) throw err;
-      }
-    }
-    return call(await renew());
-  };
-}
 
 export function bindAcademicApi(run: AccessRunner, institutionId: number, api: AcademicApi = academicApi): AcademicClient {
   const id = institutionId;
