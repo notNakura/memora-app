@@ -34,13 +34,15 @@ type Props = {
   /** Opens Editar mazo (19); only the author has it. */
   onEdit: () => void;
   onDeleted: () => void;
+  /** Evaluación diagnóstica (8) of a deck of the student they have not started. */
+  diagnostic?: ReactNode;
   /** Sections of the teacher with this deck (CU-08); the student has none. */
   assignments?: ReactNode;
   /** Reportar error (20) under each card of someone else's deck; the author corrects it in Editar. */
   report?: (card: DeckContent['preview'][number], deck: DeckContent) => ReactNode;
 };
 
-export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, assignments, report }: Props) {
+export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDeleted, diagnostic, assignments, report }: Props) {
   const { view } = deck;
   return (
     <SafeAreaView style={styles.safe}>
@@ -68,6 +70,7 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
             <>
               <Header content={view.content} />
               {view.warning ? <Notice message={view.warning} /> : null}
+              {view.download === 'done' && isStudied(view.content, view.study) ? diagnostic : null}
               <Units units={view.content.units} study={view.study} />
               <Preview content={view.content} report={report} />
               {role === 'student' && view.download === 'done' && isStudied(view.content, view.study) ? (

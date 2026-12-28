@@ -1,7 +1,7 @@
 // Progreso (15) connected to the session, the local database and Expo Router.
 import { type Href, useRouter } from 'expo-router';
 import { useCallback } from 'react';
-import { masteredUnitsStore } from '../../services/masteredUnitsStore';
+import { masteredUnitsStore } from '../../services/idListStore';
 import type { SyncDatabase } from '../../services/sync/database';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';

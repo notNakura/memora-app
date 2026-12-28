@@ -13,9 +13,13 @@ type Props = {
   disabled?: boolean;
   /** radio: one of many. checkbox: independent toggle confirmed later with a button. */
   kind?: 'radio' | 'checkbox';
+  /** light: inside a white card. */
+  tone?: 'dark' | 'light';
 };
 
-export function OptionRow({ title, description, selected, onPress, disabled, kind = 'radio' }: Props) {
+export function OptionRow({ title, description, selected, onPress, disabled, kind = 'radio', tone = 'dark' }: Props) {
+  const isLight = tone === 'light';
+  const text = selected || isLight ? colors.textOnLight : colors.textOnDark;
   return (
     <Pressable
       accessibilityRole={kind}
@@ -28,22 +32,22 @@ export function OptionRow({ title, description, selected, onPress, disabled, kin
     >
       {({ pressed }) => (
         <Surface3D
-          tone={selected ? 'amber' : 'dark'}
+          tone={isLight ? (selected ? 'mint' : 'paper') : selected ? 'amber' : 'dark'}
           depth={depth.button}
           radius={radius.field}
           pressed={pressed}
-          faceStyle={styles.face}
+          faceStyle={[styles.face, isLight && selected && styles.chosen]}
         >
           <View style={[styles.indicator, selected && styles.indicatorOn]}>
             {selected && <View testID="option-indicator-dot" style={styles.dot} />}
           </View>
           <View style={styles.texts}>
-            <Text style={[styles.title, { color: selected ? colors.textOnLight : colors.textOnDark }]}>{title}</Text>
+            <Text style={[styles.title, { color: text }]}>{title}</Text>
             {description ? (
               <Text
                 style={[
                   styles.description,
-                  { color: selected ? colors.textOnLight : colors.textSecondaryOnDark },
+                  { color: selected || isLight ? colors.textOnLight : colors.textSecondaryOnDark },
                 ]}
               >
                 {description}
@@ -68,6 +72,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 4,
   },
+  chosen: { borderWidth: 2, borderColor: colors.textOnLight },
   indicator: {
     width: INDICATOR,
     height: INDICATOR,

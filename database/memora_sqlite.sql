@@ -294,6 +294,7 @@ CREATE TABLE question (
     position         SMALLINT      NOT NULL CHECK (position > 0),
     prompt_override  TEXT,          
     points           NUMERIC(4,2)  NOT NULL DEFAULT 1 CHECK (points > 0),
+    review_card_id   INT,           -- solo en el teléfono (lo envía el servidor): la tarjeta que se repasa, si card_id es la copia de cómo era
     UNIQUE (assessment_id, position),
     UNIQUE (assessment_id, card_id)
 );

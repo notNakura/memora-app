@@ -5,7 +5,7 @@ import { mergeStreaks, type StreakRow, withoutFuture } from '../review/streakRul
 import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from './database';
 import { OF_SENT_ATTEMPT } from './pending';
 import { institutionOfChange } from './recordChange';
-import { discardAttempt } from './refusedAttempts';
+import { discardAttempt, settleRefusedDiagnostics } from './refusedAttempts';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
 
 // ?1 is the institution and ?2 the account that syncs; children are deleted before the parents they hang from. Personal
@@ -55,13 +55,15 @@ async function purgeInstitution(db: SyncDatabase, institutionId: number, userId:
 
 /** The attempt of this phone that another phone presented first: the server keeps only that one. Returns what to tell. */
 async function replacedAttempt(db: SyncDatabase, row: SyncRow): Promise<string | null> {
-  const own = await db.getFirstAsync<{ attempt_id: string; title: string | null }>(
-    `SELECT t.attempt_id, a.title FROM attempt t LEFT JOIN assessment a ON a.assessment_id = t.assessment_id
+  const own = await db.getFirstAsync<{ attempt_id: string; title: string | null; type: string | null }>(
+    `SELECT t.attempt_id, a.title, a.type FROM attempt t LEFT JOIN assessment a ON a.assessment_id = t.assessment_id
       WHERE t.assessment_id = ? AND t.student_id = ? AND t.attempt_number = ? AND t.attempt_id <> ?`,
     [row.assessment_id, row.student_id, row.attempt_number, row.attempt_id].map(toBindValue),
   );
   if (!own) return null;
   await discardAttempt(db, own.attempt_id);
+  // There is nothing to end anywhere: the deck is studied with what the other phone sent.
+  if (own.type === 'diagnostic') return null;
   return notices.attemptReplaced(own.title ?? 'una evaluación', row.finished_at !== null);
 }
 
@@ -222,12 +224,17 @@ export async function applyPull(
       result.push(voided);
     }
 
+    await settleRefusedDiagnostics(db, userId);
+
     // Upload tables the server also returns are merged, except records the phone still has to send (of any account).
     const stillPending = new Set(
       (await db.getAllAsync<{ table_name: string; record_id: string }>('SELECT table_name, record_id FROM pending_change', [])).map(
         (p) => `${p.table_name}|${p.record_id}`,
       ),
     );
+    // The server no longer sends the diagnostic it refused, which tells which deck does not offer another one.
+    const presented = await db.getAllAsync<{ id: number }>("SELECT assessment_id AS id FROM assessment a WHERE type = 'diagnostic' AND EXISTS (SELECT 1 FROM attempt t WHERE t.assessment_id = a.assessment_id)", []);
+    for (const { id } of presented) stillPending.add(`assessment|${id}`);
     let received = 0;
     for (const [table, rows] of Object.entries(tables)) {
       if (!PRIMARY_KEYS[table] || (NEVER_ON_PHONE as readonly string[]).includes(table)) continue;

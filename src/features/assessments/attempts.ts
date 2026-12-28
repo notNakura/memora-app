@@ -32,7 +32,7 @@ export type AttemptView = {
 };
 
 /** One change at a time, all of it or nothing, never in the middle of a pull. */
-function atomically<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
+export function atomically<T>(db: SyncDatabase, work: () => Promise<T>): Promise<T> {
   return runExclusive(db, async () => {
     await db.execAsync('SAVEPOINT attempt_step;');
     try {
@@ -69,7 +69,7 @@ export const isSuspendedDeck = (id: string) => `EXISTS (SELECT 1 FROM deck d JOI
   JOIN area ar ON ar.area_id = s.area_id JOIN institution i ON i.institution_id = ar.institution_id
   WHERE d.deck_id = ${id} AND i.status = 'suspended')`;
 
-async function load(db: SyncDatabase, studentId: number, attemptId: string): Promise<AttemptView | null> {
+export async function loadAttempt(db: SyncDatabase, studentId: number, attemptId: string): Promise<AttemptView | null> {
   const row = await db.getFirstAsync<AttemptRow>(
     `SELECT a.title, t.started_at, t.finished_at, t.paused_at, t.extra_time_sec AS paused_sec, a.total_time_min, a.time_per_question_sec,
             u.time_factor, x.extra_time_sec,
@@ -129,7 +129,7 @@ async function nextQuestion(db: SyncDatabase, attemptId: string): Promise<Attemp
   return { questionId: row.question_id, prompt: row.prompt, options };
 }
 
-async function saveAnswer(db: SyncDatabase, attemptId: string, questionId: number, optionId: number | null, timeMs: number) {
+export async function saveAnswer(db: SyncDatabase, attemptId: string, questionId: number, optionId: number | null, timeMs: number) {
   const option = await db.getFirstAsync<{ is_correct: number }>(
     'SELECT o.is_correct FROM card_option o JOIN question q ON q.card_id = o.card_id WHERE q.question_id = ? AND o.option_id = ?',
     [questionId, optionId],
@@ -153,7 +153,7 @@ const finish = (db: SyncDatabase, attemptId: string, at: Date) =>
  */
 async function settle(db: SyncDatabase, studentId: number, attemptId: string, now: Date): Promise<AttemptView | null> {
   for (;;) {
-    const attempt = await load(db, studentId, attemptId);
+    const attempt = await loadAttempt(db, studentId, attemptId);
     if (!attempt?.canGoOn || attempt.clock.pausedAt) return attempt;
     const { clock, question } = attempt;
     const { totalMs, questionMs } = clock.limits;
@@ -188,13 +188,13 @@ export const pauseAttempt = (db: SyncDatabase, { studentId, attemptId, now }: St
     const attempt = await settle(db, studentId, attemptId, now);
     if (!attempt?.canGoOn || attempt.clock.pausedAt) return attempt;
     await db.runAsync('UPDATE attempt SET paused_at = ? WHERE attempt_id = ?', [now.toISOString(), attemptId]);
-    return load(db, studentId, attemptId);
+    return loadAttempt(db, studentId, attemptId);
   });
 
 /** The clock goes on where it was: what the pause lasted is recorded as extra time. */
 export const resumeAttempt = (db: SyncDatabase, { studentId, attemptId, now }: Step) =>
   atomically(db, async () => {
-    const attempt = await load(db, studentId, attemptId);
+    const attempt = await loadAttempt(db, studentId, attemptId);
     if (!attempt?.canGoOn || !attempt.clock.pausedAt) return attempt;
     const { pausedAt, pausedSec } = attempt.clock;
     // Rounded up: a pause never takes time from the person.
@@ -236,20 +236,26 @@ export const startAttempt = (db: SyncDatabase, { studentId, assessmentId, now }:
     const phase = phaseWithoutAttempt(parseUtc(row.opens_at), closingDate(row), now);
     if (phase !== 'open') return { refused: phase };
     for (const refused of attempts.filter((t) => t.refusal !== null)) await discardAttempt(db, refused.attempt_id);
-    const attemptId = newRecordId();
-    const start = {
-      ...{ attempt_id: attemptId, assessment_id: assessmentId, student_id: studentId },
-      ...{ attempt_number: latest ? 2 : 1, started_at: now.toISOString() },
-    };
-    await recordChange(db, 'attempt', attemptId, 'insert', start);
-    await db.runAsync('UPDATE attempt SET started_here = 1 WHERE attempt_id = ?', [attemptId]);
-    return { attemptId };
+    return { attemptId: await insertAttempt(db, { studentId, assessmentId, now }, latest ? 2 : 1) };
   });
 
-/** Ends the attempts of this phone whose time ran out with the application closed. Returns whether any did. */
+/** Inside a transaction of the caller. Returns the id of the attempt, which only this phone can go on with. */
+export async function insertAttempt(db: SyncDatabase, { studentId, assessmentId, now }: StartInput, number: 1 | 2): Promise<string> {
+  const attemptId = newRecordId();
+  const start = {
+    ...{ attempt_id: attemptId, assessment_id: assessmentId, student_id: studentId },
+    ...{ attempt_number: number, started_at: now.toISOString() },
+  };
+  await recordChange(db, 'attempt', attemptId, 'insert', start);
+  await db.runAsync('UPDATE attempt SET started_here = 1 WHERE attempt_id = ?', [attemptId]);
+  return attemptId;
+}
+
+/** Ends the attempts of this phone whose time ran out with the application closed. Returns whether any did. A diagnostic has no time: see settleDiagnostics. */
 export async function settleAttempts(db: SyncDatabase, studentId: number, now: Date): Promise<boolean> {
   const running = await db.getAllAsync<{ attempt_id: string }>(
-    'SELECT attempt_id FROM attempt WHERE student_id = ? AND finished_at IS NULL AND paused_at IS NULL AND started_here = 1',
+    `SELECT t.attempt_id FROM attempt t JOIN assessment a ON a.assessment_id = t.assessment_id AND a.type = 'teacher'
+      WHERE t.student_id = ? AND t.finished_at IS NULL AND t.paused_at IS NULL AND t.started_here = 1`,
     [studentId],
   );
   let ended = false;
