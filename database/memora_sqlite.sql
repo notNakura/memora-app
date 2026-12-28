@@ -439,7 +439,9 @@ CREATE TABLE pending_change (
     operation     TEXT    NOT NULL CHECK (operation IN ('insert','update','delete')),
     payload_json  TEXT    NOT NULL,
     occurred_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    rejected_reason TEXT   -- motivo del servidor si no aceptó el cambio
+    rejected_reason TEXT,  -- motivo del servidor si no aceptó el cambio
+    user_id       INT,     -- cuenta que hizo el cambio: solo se envía con su sesión (nulo: de antes y sin dueño conocido, no se envía)
+    institution_id INT     -- institución del cambio al guardarlo: sus datos pueden faltar mientras otra cuenta usa el teléfono
 );
 
 CREATE INDEX ix_card_state_due ON card_state (student_id, due_at);

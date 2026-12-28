@@ -186,6 +186,43 @@ describe('SessionProvider', () => {
     expect(store.value).toBe('refresh-verified');
   });
 
+  it('a call of the previous account never uses the session of the next one, nor closes or reopens a session', async () => {
+    const store = memoryStore('refresh-ana');
+    const luis: User = { ...verifiedUser, id: 8, email: 'luis@unerg.edu.ve' };
+    const api = fakeApi({ login: jest.fn(async () => session('refresh-luis', luis, 'access-luis')) });
+    await mount(api, store);
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    const expired = new ApiError(401, 'SESSION_EXPIRED', 'x');
+
+    // The token of Ana expires in the middle of a call, and Luis signs in before the answer.
+    let answer: (err: Error) => void = () => undefined;
+    const call = jest.fn((_token: string) => new Promise<void>((_, reject) => (answer = reject)));
+    const pending = ctx.withAccess(call);
+    await act(() => ctx.signOut());
+    await act(() => ctx.signIn('luis@unerg.edu.ve', 'clave-segura'));
+    answer(expired);
+    await expect(pending).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(call.mock.calls).toEqual([['access']]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(store.value).toBe('refresh-luis');
+
+    // The sync of Ana asks for her session by name.
+    await expect(ctx.withAccess(call, verifiedUser.id)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(call).toHaveBeenCalledTimes(1);
+    await expect(ctx.withAccess(async (token) => token, luis.id)).resolves.toBe('access-luis');
+
+    // Luis signs out while his token is being renewed.
+    let renew: (s: Session) => void = () => undefined;
+    (api.refresh as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => (renew = resolve)));
+    const renewing = ctx.withAccess(() => Promise.reject(expired));
+    await act(async () => undefined);
+    await act(() => ctx.signOut());
+    renew(session('refresh-luis-2', luis, 'access-luis-2'));
+    await expect(act(() => renewing)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(store.value).toBeNull();
+  });
+
   it('clears the stored choice once the user has an active membership', async () => {
     const choices = memoryChoice('student');
     const member = {

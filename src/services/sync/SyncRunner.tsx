@@ -11,13 +11,14 @@ export function SyncRunner() {
   const { user, withAccess } = useSession();
   useAutoSync({ userId: user?.id ?? null, call: withAccess });
 
+  const userId = user?.id;
   const [notices, setNotices] = useState<string[]>([]);
   useEffect(
     () =>
-      onSyncFinished((outcome) => {
-        if (outcome.notices.length > 0) setNotices(outcome.notices);
+      onSyncFinished((outcome, owner) => {
+        if (owner === userId && outcome.notices.length > 0) setNotices(outcome.notices);
       }),
-    [],
+    [userId],
   );
 
   if (notices.length === 0) return null;

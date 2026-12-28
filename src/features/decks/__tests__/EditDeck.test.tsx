@@ -1,0 +1,133 @@
+/**
+ * @jest-environment node
+ */
+// Editar mazo (19) with the real local schema; only the server and the router are fake.
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
+import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
+
+let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
+const mockRouter = { canGoBack: () => true, back: jest.fn(), dismissTo: jest.fn() };
+const mockSync = jest.fn(async () => undefined);
+let mockOutcome: { offline: boolean; error?: string };
+let mockUnsaved: boolean;
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
+jest.mock('expo-secure-store', () => ({}));
+jest.mock('expo-crypto', () => ({}));
+jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({ deckId: '6' }),
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: (prevent: boolean) => {
+    mockUnsaved = prevent;
+  },
+}));
+jest.mock('../../../services/sync', () => ({ requestSync: () => mockSync(), lastSyncOutcome: () => mockOutcome, newRecordId: () => 'id' }));
+jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
+jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
+
+import { decksApi } from '../../../services/api/decks';
+import { EDIT_TEXTS, EditDeckRoute } from '../formRoutes';
+
+const settle = (work: () => unknown = () => undefined) =>
+  act(async () => {
+    work();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  });
+const press = (name: string | RegExp) => settle(() => fireEvent.press(screen.getByRole('button', { name })));
+const write = (label: string, text: string) => settle(() => fireEvent.changeText(screen.getByLabelText(label), text));
+const sql = (text: string) => mockFixture.raw.exec(`PRAGMA foreign_keys = OFF; ${text}; PRAGMA foreign_keys = ON;`);
+
+let update: jest.SpyInstance;
+beforeEach(async () => {
+  mockFixture = await openNodeDb();
+  seedTwoInstitutions(mockFixture.raw);
+  sql(`INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (6, 3, 1, 'Mis apuntes');
+    INSERT INTO card (card_id, deck_id, type, front, back) VALUES (61, 6, 'basic', 'Uno', '1'), (62, 6, 'basic', 'Dos', '2'), (63, 6, 'image_occlusion', 'Mapa', 'Zona');
+    INSERT INTO card_option (option_id, card_id, text, is_correct) VALUES (1, 61, '1', 1), (2, 61, '7', 0)`);
+  jest.clearAllMocks();
+  mockOutcome = { offline: false };
+  update = jest.spyOn(decksApi, 'update').mockResolvedValue({ deck: { deckId: 6 } });
+});
+const show = async () => {
+  await render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <EditDeckRoute />
+    </SafeAreaProvider>,
+  );
+  await settle();
+};
+const addCard = async (front: string, back: string) => {
+  await press('Escribir tarjetas');
+  await write('Pregunta', front);
+  await write('Respuesta', back);
+  await press('Guardar tarjeta');
+};
+
+it('opens with the deck of the server and saves only the card that changed', async () => {
+  await show();
+  expect(mockSync).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Nombre del mazo').props.value).toBe('Mis apuntes');
+  expect(screen.queryByRole('button', { name: /^Materia/ })).toBeNull();
+  await press(/^Tarjeta 1\./);
+  await write('Respuesta', 'I');
+  await press('Guardar tarjeta');
+  expect(mockUnsaved).toBe(true);
+  await press('Guardar cambios');
+  expect(update.mock.calls).toEqual([
+    ['tok', 1, 6, { cards: [{ cardId: 61, type: 'basic', unitId: null, front: 'Uno', back: 'I', options: [{ text: 'I', isCorrect: true }, { text: '7', isCorrect: false }] }] }],
+  ]);
+  expect(mockSync).toHaveBeenCalledTimes(2);
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
+});
+
+it('an image card can only be removed', async () => {
+  await show();
+  await press(/^Tarjeta 3\./);
+  expect(screen.queryByRole('button', { name: 'Guardar tarjeta' })).toBeNull();
+  await press('Quitar tarjeta');
+  await press('Quitar tarjeta');
+  await press('Guardar cambios');
+  expect(update.mock.calls[0][3]).toEqual({ deletedCardIds: [63] });
+});
+
+it('without connection it says so and does not open the copy of the phone', async () => {
+  mockOutcome = { offline: true, error: NETWORK_ERROR_MESSAGE };
+  await show();
+  expect(screen.getByText(EDIT_TEXTS.offline)).toBeTruthy();
+  mockOutcome = { offline: false };
+  await press('Reintentar');
+  expect(screen.getByLabelText('Nombre del mazo')).toBeTruthy();
+});
+
+it('an error of the server goes to its card, although only the changed ones were sent', async () => {
+  await show();
+  await addCard('Cuatro', '4');
+  update.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { 'cards.0.front': 'Tarjeta 1: el texto no sirve.' }));
+  await press('Guardar cambios');
+  expect(screen.getByRole('button', { name: /^Tarjeta 4\..* El texto no sirve\.$/ })).toBeTruthy();
+  expect(mockRouter.back).not.toHaveBeenCalled();
+});
+
+it('a retry after a lost answer does not add again the card that did arrive', async () => {
+  await show();
+  await addCard('Cuatro', '4');
+  update.mockImplementationOnce(async () => {
+    sql(`INSERT INTO card (card_id, deck_id, type, front, back) VALUES (64, 6, 'basic', 'Cuatro', '4')`);
+    throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+  });
+  await press('Guardar cambios');
+  expect(screen.getByLabelText(EDIT_TEXTS.notSaved)).toBeTruthy();
+  await write('Nombre del mazo', 'Repaso');
+  await press('Guardar cambios');
+  expect(update.mock.calls[1][3]).toEqual({ name: 'Repaso' });
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
+});
+
+it('a deck of another person cannot be edited', async () => {
+  sql('UPDATE deck SET author_id = 2');
+  await show();
+  expect(screen.getByText(EDIT_TEXTS.gone)).toBeTruthy();
+});

@@ -23,7 +23,9 @@ const tableNames = (raw: DatabaseSync) =>
     .all() as { name: string }[]).map((r) => r.name);
 
 /** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_3 = 'ALTER TABLE deck DROP COLUMN author_name; PRAGMA user_version = 3;';
+const TO_VERSION_4 = `ALTER TABLE pending_change DROP COLUMN user_id; ALTER TABLE pending_change DROP COLUMN institution_id;
+PRAGMA user_version = 4;`;
+const TO_VERSION_3 = `${TO_VERSION_4} ALTER TABLE deck DROP COLUMN author_name; PRAGMA user_version = 3;`;
 const TO_VERSION_2 = `${TO_VERSION_3}
 ALTER TABLE pending_change DROP COLUMN rejected_reason; ALTER TABLE sync_log DROP COLUMN cursor;`;
 
@@ -38,8 +40,8 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(4);
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+    expect(DATABASE_VERSION).toBe(5);
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
   it('adds the sync columns: pending_change.rejected_reason and sync_log.cursor', async () => {
@@ -62,7 +64,7 @@ describe('migrateDbIfNeeded', () => {
     await migrateDbIfNeeded(db);
 
     expect(raw.prepare('SELECT COUNT(*) AS n FROM app_user').get()).toEqual({ n: 1 });
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
     raw.exec("INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('streak', '1', 'update', '{}', 'x')");
   });
 
@@ -87,6 +89,54 @@ describe('migrateDbIfNeeded', () => {
       { record_id: 'r1', payload_json: '{"review_id":"r1"}', rejected_reason: null },
       { record_id: 'r2', payload_json: '{}', rejected_reason: 'motivo' },
     ]);
+  });
+
+  const queue = (raw: DatabaseSync) =>
+    raw.prepare('SELECT record_id, user_id, rejected_reason FROM pending_change ORDER BY change_id').all().map((r) => ({ ...r }));
+  const change = (table: string, id: string, payload: string, reason: string | null = null) =>
+    `INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason)
+       VALUES ('${table}', '${id}', 'insert', '${payload}', ${reason ? `'${reason}'` : 'NULL'});`;
+
+  it('upgrades a version-4 phone of two accounts: each pending change gets its owner and none is lost', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(TO_VERSION_4);
+    raw.exec(`PRAGMA foreign_keys = OFF;
+      INSERT INTO sync_log (user_id, device, result) VALUES (3, 'Android', 'success'), (4, 'Android', 'success');
+      INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('a1', 1, 4, '2026-11-20');
+      INSERT INTO challenge (challenge_id, student_id, started_at, time_per_question_sec) VALUES ('c1', 3, '2026-11-20', 20);
+      ${change('review_log', 'r1', '{"review_id":"r1","student_id":3}', 'No puedes enviar datos de otra persona.')}
+      ${change('review_log', 'r2', '{"review_id":"r2","student_id":4}', 'La institución está suspendida: no acepta cambios.')}
+      ${change('error_report', '1', '{"reporter_id":4}')}
+      ${change('deck', 'draft', '{"author_id":3}')}
+      ${change('card_state', '4:10', '{"card_id":10}')}
+      ${change('answer', 'a1:7', '{"attempt_id":"a1","question_id":7}')}
+      ${change('challenge_card', 'c1:10', '{"challenge_id":"c1"}')}
+      ${change('review_log', 'lost', 'no es JSON')}`);
+
+    await migrateDbIfNeeded(db);
+
+    expect(queue(raw)).toEqual([
+      { record_id: 'r1', user_id: 3, rejected_reason: null }, // rejected only because the other account sent it
+      { record_id: 'r2', user_id: 4, rejected_reason: 'La institución está suspendida: no acepta cambios.' },
+      { record_id: '1', user_id: 4, rejected_reason: null },
+      { record_id: 'draft', user_id: 3, rejected_reason: null },
+      { record_id: '4:10', user_id: 4, rejected_reason: null },
+      { record_id: 'a1:7', user_id: 4, rejected_reason: null },
+      { record_id: 'c1:10', user_id: 3, rejected_reason: null },
+      { record_id: 'lost', user_id: null, rejected_reason: null },
+    ]);
+  });
+
+  it('gives a change that does not say whose it is to the only account that used the phone', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(TO_VERSION_2);
+    raw.exec(`PRAGMA user_version = 2; PRAGMA foreign_keys = OFF;
+      INSERT INTO sync_log (user_id, device, result) VALUES (3, 'Android', 'success'), (3, 'Android', 'failed');
+      INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES ('deck', 'draft', 'insert', '{}');`);
+    await migrateDbIfNeeded(db);
+    expect(queue(raw)).toEqual([{ record_id: 'draft', user_id: 3, rejected_reason: null }]);
   });
 
   it('can resume after the app dies right after the upgrade commits (version saved in the same transaction)', async () => {
@@ -149,7 +199,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).not.toContain('role');
     expect(raw.prepare('SELECT COUNT(*) AS n FROM app_user').get()).toEqual({ n: 0 });
     raw.exec(insertUser); // new shape: no role_id, personal data optional
-    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
     expect(raw.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
   });
 });

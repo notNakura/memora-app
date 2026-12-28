@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { AppState, Pressable, Text } from 'react-native';
 import type { StreakRow } from '../../../services/review/streakRules';
 import type { SyncOutcome } from '../../../services/sync';
 
@@ -9,15 +9,15 @@ type FakeDb = {
   lastSuccess: { occurred_at: string } | null;
   pending: number;
   streak: StreakRow | null;
-  getFirstAsync: jest.Mock<Promise<unknown>, [string]>;
+  getFirstAsync: jest.Mock<Promise<unknown>, [string, unknown[]]>;
 };
 const mockDb: FakeDb = {
   lastLog: null as { occurred_at: string; result: string } | null,
   lastSuccess: null as { occurred_at: string } | null,
   pending: 0,
   streak: null as StreakRow | null,
-  getFirstAsync: jest.fn(async (sql: string): Promise<unknown> => {
-    if (sql.includes('FROM pending_change')) return { n: mockDb.pending };
+  getFirstAsync: jest.fn(async (sql: string, _params: unknown[]): Promise<unknown> => {
+    if (sql.includes('FROM pending_change')) return { total: mockDb.pending, rejected: 0 };
     if (sql.includes("result = 'success'")) return mockDb.lastSuccess;
     if (sql.includes('FROM sync_log')) return mockDb.lastLog;
     if (sql.includes('FROM streak')) return mockDb.streak;
@@ -36,6 +36,7 @@ jest.mock('../../../services/sync', () => ({
     };
   },
   syncNow: (...args: unknown[]) => mockSyncNow(...args),
+  countPending: jest.requireActual('../../../services/sync/pending').countPending,
 }));
 jest.mock('../../../services/sync/useAutoSync', () => ({ deviceName: () => 'iOS – Memora' }));
 
@@ -89,6 +90,11 @@ describe('useSyncStatus (latest sync_log row)', () => {
         JSON.stringify({ online: false, pendingReviews: 14, lastSyncedAt: '2026-11-20T14:05:00Z', syncing: false }),
       ),
     ).toBeTruthy();
+    // Every query asks only for the signed-in account.
+    for (const [sql, params] of mockDb.getFirstAsync.mock.calls) {
+      expect(sql).toContain('user_id = ?');
+      expect(params[0]).toBe(7);
+    }
   });
 
   it('refreshes after every finished sync and runs one with the session helper', async () => {
@@ -118,9 +124,24 @@ describe('useStreakInfo (local streak row)', () => {
       student_id: 7, current_days: 6, best_streak: 9, last_activity_date: localDay(new Date()), freezes_available: 1, last_freeze_date: null,
     };
     await act(async () => mockFinished?.(outcome({})));
-    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }))).toBeTruthy();
+    expect(await screen.findByText(JSON.stringify({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }))).toBeTruthy();
     mockDb.streak.last_activity_date = '2026-01-01';
     await act(async () => mockFinished?.(outcome({})));
     expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
+  });
+
+  it('is read again when the application returns to the foreground on another day', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    mockDb.streak = {
+      student_id: 7, current_days: 6, best_streak: 9, last_activity_date: localDay(new Date()), freezes_available: 1, last_freeze_date: null,
+    };
+    await render(<StreakProbe />);
+    expect(await screen.findByText(/"currentDays":6/)).toBeTruthy();
+    jest.useFakeTimers({ now: Date.now() + 2 * 86_400_000, doNotFake: ['setTimeout', 'setImmediate', 'queueMicrotask', 'nextTick'] });
+    const change = listen.mock.calls.findLast(([type]) => type === 'change')![1];
+    await act(async () => change('active'));
+    jest.useRealTimers();
+    expect(await screen.findByText(/"currentDays":0/)).toBeTruthy();
+    listen.mockRestore();
   });
 });

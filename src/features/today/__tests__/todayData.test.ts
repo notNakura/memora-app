@@ -83,6 +83,17 @@ it('tells apart having no decks from having nothing to review, and gives no time
   expect(await loadToday(db, input)).toMatchObject({ exam: null, hasNoDecks: true });
 });
 
+it('a deck of an archived section is still reviewed, so finishing it is not having no decks', async () => {
+  const { raw, db, card } = await openStudy();
+  raw.exec('DELETE FROM deck_subscription; UPDATE section SET is_archived = 1');
+  card(101, 1);
+  expect(await loadToday(db, input)).toMatchObject({ review: { total: 1 }, decks: [], hasNoDecks: false });
+  await recordReview(db, { studentId: 3, cardId: 101, rating: 4, responseTimeMs: 5000, now });
+  expect(await loadToday(db, input)).toMatchObject({ review: { total: 0 }, summary: { reviewed: 1 }, hasNoDecks: false });
+  raw.exec("UPDATE enrollment SET status = 'pending'");
+  expect(await loadToday(db, input)).toMatchObject({ hasNoDecks: true });
+});
+
 it('writes the greeting, the composition and what to do next', () => {
   const at = (hour: number) => new Date(2026, 11, 20, hour);
   expect([4, 5, 12, 19].map((h) => greeting(at(h), 'Luis Alberto'))).toEqual([
