@@ -111,17 +111,33 @@ describe('SettingsScreen (23)', () => {
 
   it('shows the local streak and its freezes when it exists', async () => {
     const onFreeze = jest.fn();
-    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false }, onFreeze });
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }, onFreeze });
     expect(screen.getByText('Racha de 6 días')).toBeTruthy();
     expect(screen.getByText('1 congelación disponible para un día sin repasar')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
     expect(onFreeze).toHaveBeenCalled();
   });
 
+  it('without a review today, says that freezing tomorrow does not save the streak before spending it', async () => {
+    const onFreeze = jest.fn();
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: false }, onFreeze });
+    const freeze = () => fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
+    await freeze();
+    expect(screen.getByRole('header', { name: 'Todavía no has repasado hoy' })).toBeTruthy();
+    expect(screen.getByText(/si hoy no repasas, pierdes la racha/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+    expect(onFreeze).not.toHaveBeenCalled();
+    await freeze();
+    await fireEvent.press(screen.getByRole('button', { name: 'Congelar de todos modos' }));
+    expect(onFreeze).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+  });
+
   it.each([
-    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false }],
-    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false }],
-    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true }],
+    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }],
+    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: true }],
+    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true, reviewedToday: true }],
   ])('does not offer to freeze when %s', async (_, streak) => {
     await setup({ streak, onFreeze: jest.fn() });
     expect(screen.queryByRole('button', { name: 'Congelar mañana' })).toBeNull();
@@ -183,6 +199,29 @@ describe('SettingsScreen (23)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
     expect(props.onLeaveSection).toHaveBeenCalledWith(9);
+  });
+
+  it('with changes not sent, says they are kept for this account before signing out', async () => {
+    const props = await setup({ countUnsent: jest.fn(async () => 3) });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByText('Tienes 3 cambios sin enviar')).toBeTruthy();
+    expect(screen.getByText(/se envían cuando vuelvas a entrar aquí con tu cuenta/)).toBeTruthy();
+    expect(props.onSignOut).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Tienes 3 cambios sin enviar')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByText('Tienes 3 cambios sin enviar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out at once when everything was sent or the count cannot be read', async () => {
+    const countUnsent = jest.fn().mockResolvedValueOnce(0).mockRejectedValueOnce(new Error('x'));
+    const props = await setup({ countUnsent });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(2);
   });
 
   it('hides Mis secciones without sections', async () => {

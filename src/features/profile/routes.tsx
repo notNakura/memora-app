@@ -1,9 +1,11 @@
 // Screens 21 and 23 connected to the session and to Expo Router.
 // Perfil (21) is the last tab of every shell; Ajustes y cuenta (23) and the guide (4, "Ayuda") are pushed.
 import { useRouter, type Href } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { setVibrationEnabled } from '../../components/feedback';
 import type { User } from '../../services/api/client';
+import { countPending } from '../../services/sync';
 import { useSession } from '../auth/session';
 import { GuideScreen } from '../onboarding/GuideScreen';
 import { preferencesOf, profileSubtitle } from './preferences';
@@ -52,6 +54,7 @@ export function ProfileRoute() {
 
 /** Ajustes y cuenta (23), pushed from Perfil. */
 export function SettingsRoute() {
+  const db = useSQLiteContext();
   const { completeProfile, signOut } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
@@ -79,6 +82,7 @@ export function SettingsRoute() {
       onLeaveSection={leaveSection}
       onOpenHelp={() => router.push(GUIDE)}
       onSignOut={() => signOut()}
+      countUnsent={async () => (await countPending(db, user.id)).unsent}
     />
   );
 }

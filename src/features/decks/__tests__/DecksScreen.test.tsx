@@ -23,10 +23,10 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
 const ready = (lists: Partial<DeckLists>): Loaded<DeckLists> => ({ status: 'ready', data: { assigned: [], mine: [], ...lists } });
 
 async function show(role: DeckRole, state: Loaded<DeckLists>) {
-  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn() };
+  const handlers = { onRetry: jest.fn(), onJoinSection: jest.fn(), onOpenDeck: jest.fn(), onNewDeck: jest.fn() };
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} loadCatalog={jest.fn()} onOpenDeck={handlers.onOpenDeck} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
+      <DecksScreen role={role} state={state} onRetry={handlers.onRetry} loadCatalog={jest.fn()} onOpenDeck={handlers.onOpenDeck} onNewDeck={handlers.onNewDeck} onJoinSection={role === 'student' ? handlers.onJoinSection : undefined} />
     </SafeAreaProvider>,
   );
   return handlers;

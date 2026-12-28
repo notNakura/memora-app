@@ -54,7 +54,7 @@ it('counts the first review of each local day once, in the same transaction, and
   await phone.review(on(20, 23, 59));
   expect(phone.queued()).toHaveLength(1);
   await phone.review(on(21, 0, 1));
-  expect(await phone.streak(on(21))).toEqual({ currentDays: 2, freezesAvailable: 1, tomorrowFrozen: false });
+  expect(await phone.streak(on(21))).toEqual({ currentDays: 2, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true });
   expect(phone.queued()).toEqual([
     expect.objectContaining({ student_id: 3, current_days: 1, last_activity_date: '2026-12-20' }),
     { student_id: 3, current_days: 2, best_streak: 2, last_activity_date: '2026-12-21', freezes_available: 1, last_freeze_date: null },
@@ -79,10 +79,18 @@ it('Congelar mañana spends the freeze once and keeps the streak over that day',
   expect(phone.queued()).toEqual([]);
   await phone.review(on(20));
   await Promise.all([freezeTomorrow(phone.db, 3, on(20)), freezeTomorrow(phone.db, 3, on(20))]);
-  expect(await phone.streak(on(20))).toEqual({ currentDays: 1, freezesAvailable: 0, tomorrowFrozen: true });
-  expect(await phone.streak(on(22))).toEqual({ currentDays: 1, freezesAvailable: 0, tomorrowFrozen: false });
+  expect(await phone.streak(on(20))).toEqual({ currentDays: 1, freezesAvailable: 0, tomorrowFrozen: true, reviewedToday: true });
+  expect(await phone.streak(on(22))).toEqual({ currentDays: 1, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: false });
   await phone.review(on(22));
   expect(await phone.streak(on(22))).toMatchObject({ currentDays: 2 });
+});
+
+it('Congelar mañana does not save the streak of a day without reviews', async () => {
+  const phone = await openPhone();
+  await phone.review(on(20));
+  expect(await phone.streak(on(21))).toMatchObject({ currentDays: 1, reviewedToday: false });
+  await freezeTomorrow(phone.db, 3, on(21));
+  expect(await phone.streak(on(22))).toMatchObject({ currentDays: 0, freezesAvailable: 0 });
 });
 
 describe('sync', () => {

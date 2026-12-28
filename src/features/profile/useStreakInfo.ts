@@ -1,6 +1,8 @@
-// Streak of Ajustes y cuenta (23), read again after freezing it and after every sync. Null until the first review.
+// Streak of Ajustes y cuenta (23), read again after freezing it, after every sync and when the
+// application returns to the foreground, maybe on another day. Null until the first review.
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { freezeTomorrow, getStreak, type Streak } from '../../services/review';
 import { onSyncFinished } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
@@ -23,9 +25,13 @@ export function useStreakInfo(): { streak: Streak | null; freeze: () => Promise<
     };
     refresh();
     const stop = onSyncFinished(refresh);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
     return () => {
       current = false;
       stop();
+      subscription.remove();
     };
   }, [reload]);
 
