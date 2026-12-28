@@ -1,6 +1,7 @@
 import { dayNumber, localDay } from '../../services/review/dates';
 import { plural, secondsText } from '../review/reviewTexts';
 import { shortDate } from '../teacher/texts';
+import type { Rejection } from '../../services/sync/refusedAttempts';
 import type { AssessmentSummary } from './assessmentList';
 import type { ReinforcementPlan } from './attemptResults';
 
@@ -72,6 +73,14 @@ export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
 export const ELSEWHERE = 'La empezaste en otro teléfono. Termínala allí.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;
+/** "No se aceptaron 2 de tus respuestas: cuentan como falladas. Los datos de este cambio no son válidos." */
+export function rejectionText({ answers, isEnd, reasons }: Rejection): string {
+  return [
+    ...(answers === 0 ? [] : [answers === 1 ? 'No se aceptó 1 de tus respuestas: cuenta como fallada.' : `No se aceptaron ${answers} de tus respuestas: cuentan como falladas.`]),
+    ...(isEnd ? ['No se aceptó el cierre de tu intento, así que no se calificó. Avisa a tu profesor.'] : []),
+    ...reasons,
+  ].join(' ');
+}
 
 export const RETAKE_AFTER_PLAN = 'Al completarlo se habilita tu segunda oportunidad.';
 export const retakeAfterSync = (title: string) => `Conéctate a internet para habilitar tu segunda oportunidad en ${title}.`;

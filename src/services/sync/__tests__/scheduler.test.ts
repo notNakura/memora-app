@@ -120,6 +120,30 @@ describe('startAutoSync (app start, back to foreground, retries with backoff; no
     expect(run).toHaveBeenCalledTimes(9);
   });
 
+  it('goes on by itself, less and less often, while there are reviews or attempts to send', async () => {
+    let result = outcome({ result: 'failed', retry: true, unsent: true });
+    const run = jest.fn(async () => result);
+    startAutoSync({ run, appState: fakeAppState().appState, retryDelaysMs: [1000, 5000], serverDownDelaysMs: [60_000, 300_000] });
+    await flush();
+    let runs = 1;
+    for (const delay of [1000, 5000, 60_000, 300_000, 300_000]) {
+      jest.advanceTimersByTime(delay - 1);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(runs);
+      jest.advanceTimersByTime(1);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(++runs);
+    }
+    // The reviews arrive but a deck does not: its limit is the one that counts now.
+    result = outcome({ result: 'partial', retry: true, unsent: false });
+    jest.advanceTimersByTime(300_000);
+    await flush();
+    expect(run).toHaveBeenCalledTimes(++runs);
+    jest.advanceTimersByTime(3_600_000);
+    await flush();
+    expect(run).toHaveBeenCalledTimes(runs);
+  });
+
   it('without connection it never stops, and that time does not count when the server fails later', async () => {
     let result = outcome({ result: 'failed', offline: true, retry: true });
     const run = jest.fn(async () => result);

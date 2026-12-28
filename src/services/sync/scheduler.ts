@@ -1,6 +1,7 @@
 // When to sync, without a NetInfo dependency. On start, every time the app returns to the foreground, on demand, and after a
 // run without connection or in which the server failed, with growing delays until one succeeds. Without connection it goes on
-// with the last delay; a server that keeps failing is left alone after the last one, until the next opening or request.
+// with the last delay. A server that keeps failing is tried less and less often while there are reviews, attempts or other
+// changes to send; with only drafts of decks, it is left alone until the next opening or request.
 import { AppState } from 'react-native';
 import type { SyncOutcome } from './syncNow';
 
@@ -9,16 +10,21 @@ export type AppStateLike = {
 };
 
 export const DEFAULT_RETRY_DELAYS_MS = [5_000, 15_000, 60_000, 300_000];
+/** After those, for a server that is still failing: 15 min, 30 min and then every hour. */
+export const SERVER_DOWN_DELAYS_MS = [900_000, 1_800_000, 3_600_000];
+const nth = (delays: number[], n: number) => delays[Math.min(n, delays.length - 1)];
 
 export function startAutoSync({
   run,
   appState = AppState as unknown as AppStateLike,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  serverDownDelaysMs = SERVER_DOWN_DELAYS_MS,
 }: {
   /** `afterChange`: the server just changed, so a run already in progress is not enough. */
   run: (afterChange: boolean) => Promise<SyncOutcome>;
   appState?: AppStateLike;
   retryDelaysMs?: number[];
+  serverDownDelaysMs?: number[];
 }) {
   let stopped = false;
   let retries = 0;
@@ -37,11 +43,10 @@ export function startAutoSync({
     if (stopped) return outcome;
     clearTimer(); // Another attempt may have scheduled its retry meanwhile.
     if (outcome.offline || outcome.retry) {
-      if (!outcome.offline) {
-        serverFailures += 1;
-        if (serverFailures > retryDelaysMs.length) return outcome;
-      }
-      const delay = retryDelaysMs[Math.min(retries, retryDelaysMs.length - 1)];
+      if (!outcome.offline) serverFailures += 1;
+      const extra = outcome.offline ? 0 : serverFailures - retryDelaysMs.length;
+      if (extra > 0 && !outcome.unsent) return outcome;
+      const delay = extra > 0 ? nth(serverDownDelaysMs, extra - 1) : nth(retryDelaysMs, retries);
       retries += 1;
       timer = setTimeout(() => void attempt(false), delay);
     } else {
