@@ -1,5 +1,5 @@
 import { dayNumber, dayText, localDay } from '../dates';
-import { mergeStreaks, type StreakRow, streakOn, withStudyDay } from '../streakRules';
+import { mergeStreaks, type StreakRow, streakOn, withoutFuture, withStudyDay } from '../streakRules';
 
 const row = (current: number, last: string | null, more: Partial<StreakRow> = {}): StreakRow => ({
   student_id: 3,
@@ -96,4 +96,19 @@ describe('mergeStreaks', () => {
     // One failed expectation instead of thousands of calls to expect, which take over a minute.
     expect(wrong).toEqual([]);
   });
+});
+
+it('the run joined over a freeze that does not count is cut at its day', () => {
+  const a = row(4, '2026-12-10', { freezes_available: 0, last_freeze_date: '2026-12-07' });
+  const b = row(2, '2026-12-13', { freezes_available: 0, last_freeze_date: '2026-12-12' });
+  const merged = row(5, '2026-12-13', { freezes_available: 0, last_freeze_date: '2026-12-12' });
+  expect(mergeStreaks(a, b)).toMatchObject({ ...merged, best_streak: 5 });
+  expect(mergeStreaks(b, a)).toEqual(mergeStreaks(a, b));
+});
+
+it('what is after today is dropped, except a freeze for tomorrow', () => {
+  const ahead = row(3, '2027-03-01', { best_streak: 8, freezes_available: 0, last_freeze_date: '2027-03-02' });
+  expect(withoutFuture(ahead, '2026-12-20')).toEqual(row(0, null, { best_streak: 8 }));
+  const fine = row(3, '2026-12-20', { freezes_available: 0, last_freeze_date: '2026-12-21' });
+  expect(withoutFuture(fine, '2026-12-20')).toEqual(fine);
 });
