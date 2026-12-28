@@ -193,7 +193,7 @@ function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   };
   return (
     <>
-      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} onCardClosed={copy.refresh} />
+      <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} onCardClosed={copy.refresh} onPickFile={copy.keep} />
       <Sheet visible={asking} title={form.mode === 'new' ? 'No has publicado este mazo' : 'No has guardado los cambios'} onClose={stay}>
         <Text style={typography.body}>{lost}</Text>
         {onKeep ? <Button3D label="Guardar borrador" onPress={() => void keep(onKeep)} /> : null}

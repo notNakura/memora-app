@@ -45,6 +45,11 @@ export function useSafetyCopy(options: Options) {
   }, [update]);
 
   return {
+    /** Before opening another application, which may make the phone close this one. */
+    keep: useCallback(() => {
+      update(true);
+      return last.current;
+    }, [update]),
     /** After giving up a card half written: the copy, if there is one, no longer has it. */
     refresh: useCallback(() => update(false), [update]),
     /** Saves what the person asked to save, instead of the copy. */
