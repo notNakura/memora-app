@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.grupo8.memora",
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#0E1430",
         "foregroundImage": "./assets/android-icon-foreground.png",
