@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDailyQueue, getStreak } from '../../../services/review';
+import { ApiError } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { loadProgress } from '../../progress/progressData';
@@ -21,6 +22,7 @@ const mockSession = {
   withAccess: jest.fn(),
 };
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
+jest.mock('expo-file-system', () => jest.requireActual('../../../services/cardImages/__fixtures__/phoneFiles'));
 jest.mock('expo-haptics', () => ({
   selectionAsync: async () => undefined,
   notificationAsync: async () => undefined,
@@ -207,4 +209,25 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Practicar otra vez' })).toBeNull();
   await press('Volver');
   expect(mockRouter.back).toHaveBeenCalled();
+});
+
+it('when no image could be downloaded says so, and trying again offers those cards', async () => {
+  db.raw.exec(`UPDATE card SET type = 'image_occlusion', image_id = 'img-' || card_id,
+    image_zones = '[{"x":0,"y":0,"width":0.5,"height":0.5,"text":"Zona"}]' WHERE deck_id = 1`);
+  mockSession.withAccess.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+  await open();
+  await press('Dejarla para después');
+  expect(screen.getByText(/Volverá la próxima vez que practiques/)).toBeTruthy();
+  await press('Dejarla para después');
+  expect(screen.getByRole('header', { name: 'Faltan las imágenes' })).toBeTruthy();
+  await press('Intentar de nuevo');
+  expect(screen.getByLabelText('Tarjeta 1 de 2')).toBeTruthy();
+
+  // One practiced and the other left: both are back in the next round.
+  await answer('Bien');
+  await press('Dejarla para después');
+  expect(screen.getByRole('header', { name: '¡Práctica terminada!' })).toBeTruthy();
+  await press('Practicar otra vez');
+  expect(screen.getByLabelText('Tarjeta 1 de 2')).toBeTruthy();
+  expect(logs()).toHaveLength(1);
 });

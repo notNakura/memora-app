@@ -1,6 +1,6 @@
 // The whole session over the real SQLite schema: only the router, the signed-in user and the network are doubles.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { registerSyncRunner } from '../../../services/sync/requestSync';
@@ -16,7 +16,9 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: (key: string) => mockStore.getItemAsync(key),
   setItemAsync: (key: string, value: string) => mockStore.setItemAsync(key, value),
 }));
-jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: jest.fn() }) }));
+const mockCall = jest.fn();
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: mockCall }) }));
+jest.mock('expo-file-system', () => jest.requireActual('../../../services/cardImages/__fixtures__/phoneFiles'));
 const mockHaptics = { selectionAsync: jest.fn(), notificationAsync: jest.fn(), impactAsync: jest.fn() };
 jest.mock('expo-haptics', () => ({
   selectionAsync: async () => mockHaptics.selectionAsync(),
@@ -26,6 +28,10 @@ jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light' },
 }));
 
+import { ApiError } from '../../../services/api/client';
+import { emptyPhone } from '../../../services/cardImages/__fixtures__/phoneFiles';
+import { saveImage } from '../../../services/cardImages/files';
+import { IMAGE_TEXTS } from '../../cardImages/useCardImage';
 import { ReviewRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -277,6 +283,76 @@ it('reports the card from its answer, and the session goes on where it was', asy
   // The notice of the report belonged to the previous card.
   await press('Ver respuesta');
   expect(screen.getByRole('link', { name: 'Reportar error' })).toBeTruthy();
+});
+
+describe('image with covered zones', () => {
+  const file = { bytes: new Uint8Array([1]), type: 'image/jpeg' };
+  const ZONES = [
+    { x: 0.1, y: 0.2, width: 0.25, height: 0.1, text: 'Núcleo' },
+    { x: 0.5, y: 0.6, width: 0.2, height: 0.1, text: 'Membrana' },
+  ];
+  beforeEach(() => {
+    emptyPhone();
+    db.raw.prepare("UPDATE card SET type = 'image_occlusion', front = 'Partes de la célula', back = 'Núcleo · Membrana', image_id = 'img', image_zones = ? WHERE card_id = 10").run(JSON.stringify(ZONES));
+    db.raw.exec("UPDATE card_state SET format = 'typing' WHERE card_id = 10");
+  });
+  /** A photo taken upright: its height is the largest side. */
+  const load = async () => {
+    // The image cannot be reached by its name: it is part of the one of the whole picture.
+    const image = screen.container.queryAll((node) => node.type === 'Image')[0];
+    await fireEvent(image, 'load', { nativeEvent: { source: { width: 600, height: 800 } } });
+  };
+  const everything = () => JSON.stringify(screen.toJSON());
+
+  it('covers the zones until the answer, also for a screen reader, and works without a connection', async () => {
+    await saveImage(3, 'img', file);
+    const announced = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await open();
+    // Nothing is seen before knowing its size: the zones would not be covered.
+    expect(screen.queryByText('1')).toBeNull();
+    await wait(30_000);
+    await load();
+    const picture = screen.getByRole('image', { name: 'Imagen con 2 zonas tapadas' });
+    expect(picture).toHaveStyle({ aspectRatio: 0.75 });
+    expect(screen.getByText('1')).toBeTruthy();
+    expect(everything()).not.toMatch(/Núcleo|Membrana/);
+    expect(announced.mock.calls.flat().join()).not.toMatch(/Núcleo|Membrana/);
+    // Nothing to write, even when the card asked for it before.
+    expect(screen.queryByLabelText('Escribe la respuesta')).toBeNull();
+    await wait(4000);
+    await press('Ver respuesta');
+    expect(screen.getByRole('image', { name: 'Imagen con 2 zonas destapadas' })).toBeTruthy();
+    expect(screen.getByLabelText('Zona 1: Núcleo')).toBeTruthy();
+    expect(screen.getByLabelText('Zona 2: Membrana')).toBeTruthy();
+    expect(announced).toHaveBeenLastCalledWith('Respuesta: Núcleo, Membrana');
+    // The time before seeing the image does not count.
+    expect(screen.getByText(/^Respondiste en 4 s/)).toBeTruthy();
+    await press(/^Bien/);
+    expect(logs()).toHaveLength(1);
+    expect(mockCall).not.toHaveBeenCalled();
+  });
+
+  it('says that the image is missing, tries again, and lets go on without rating the card', async () => {
+    mockCall.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    await open();
+    expect(screen.getByText(IMAGE_TEXTS.offline)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
+    await press('Dejarla para después');
+    expect(screen.getByText(/^Dejaste una tarjeta para después/)).toBeTruthy();
+    expect(screen.getByLabelText('I espacio en blanco to school')).toBeTruthy();
+    await press('Ver respuesta');
+    await press(/^Fácil/);
+    expect(screen.getByText('¡Repaso de hoy completo!')).toBeTruthy();
+    expect(logs().map((l) => l.card_id)).toEqual([20]);
+    await screen.unmount();
+
+    await open();
+    mockCall.mockResolvedValue(file);
+    await press('Reintentar la descarga de la imagen');
+    expect(screen.queryByText(IMAGE_TEXTS.offline)).toBeNull();
+    await load();
+    expect(screen.getByRole('image', { name: 'Imagen con 2 zonas tapadas' })).toBeTruthy();
+  });
 });
 
 describe('Unidad dominada (16)', () => {

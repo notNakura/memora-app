@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Card3D } from '../../components/Card3D';
 import { StopwatchIcon } from '../../components/icons';
 import { colors, fonts, radius } from '../../theme';
+import { CardImage, ZoneList } from '../cardImages/CardImage';
 import { type CardType, spokenFront, splitGap, stepsOf } from './cardContent';
 import { timeText } from './reviewTexts';
 import { isRightAnswer, type SessionCard } from './sessionData';
@@ -10,14 +11,21 @@ import type { AnsweredCard } from './useReviewSession';
 
 const KIND: Record<CardType, string> = {
   basic: 'PREGUNTA',
-  image_occlusion: 'PREGUNTA',
+  image_occlusion: '¿QUÉ HAY EN CADA ZONA?',
   cloze: 'COMPLETA LA FRASE',
   ordering: 'ORDENA LOS PASOS',
 };
 
-type Props = { card: SessionCard; answered?: AnsweredCard };
+type Props = {
+  card: SessionCard;
+  answered?: AnsweredCard;
+  /** The image of the card is on screen. */
+  onImageReady?: () => void;
+  /** Leaves for later a card whose image is missing. */
+  onSkip?: () => void;
+};
 
-export function CardFace({ card, answered }: Props) {
+export function CardFace({ card, answered, onImageReady, onSkip }: Props) {
   const gap = card.type === 'cloze' && answered ? splitGap(card.front) : null;
   return (
     <Card3D style={styles.card} contentStyle={styles.content}>
@@ -36,12 +44,13 @@ export function CardFace({ card, answered }: Props) {
           card.front
         )}
       </Text>
+      {card.picture ? <CardImage picture={card.picture} revealed={Boolean(answered)} onReady={onImageReady} onSkip={onSkip} /> : null}
       {!answered && card.steps.length > 0 ? <Steps steps={card.steps} /> : null}
       {answered ? (
         <>
           <View style={styles.line} />
           <Text style={[styles.kind, styles.answerKind]}>RESPUESTA</Text>
-          {card.type === 'ordering' ? <Steps steps={stepsOf(card.back)} numbered /> : <Text style={styles.back}>{card.back}</Text>}
+          <Answer card={card} />
           {answered.answer === null ? null : <OwnAnswer card={card} answer={answered.answer} />}
           <View style={styles.time}>
             <StopwatchIcon color={colors.textSecondaryOnLight} />
@@ -51,6 +60,11 @@ export function CardFace({ card, answered }: Props) {
       ) : null}
     </Card3D>
   );
+}
+
+function Answer({ card }: { card: SessionCard }) {
+  if (card.picture) return <ZoneList zones={card.picture.zones} />;
+  return card.type === 'ordering' ? <Steps steps={stepsOf(card.back)} numbered /> : <Text style={styles.back}>{card.back}</Text>;
 }
 
 function Steps({ steps, numbered = false }: { steps: string[]; numbered?: boolean }) {

@@ -11,6 +11,9 @@ import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type S
 import { afterAnswer, EMPTY_QUEUE, nextCard, totalCards, withoutCard } from './sessionQueue';
 import { useActiveTimer } from './useActiveTimer';
 
+const leftForLater = (source?: ReviewSource) =>
+  `Dejaste una tarjeta para después porque falta su imagen. Volverá la próxima vez que ${source === 'practice' ? 'practiques' : 'repases'}.`;
+
 export type ShownCard = { card: SessionCard; position: number; total: number };
 export type AnsweredCard = {
   /** The review is saved with this moment, so the interval of each button is the one that gets scheduled. */
@@ -27,7 +30,7 @@ export type ReviewState =
   /** Unidad dominada (16), between two cards. The review that achieved it is already saved. */
   | { phase: 'mastered'; unit: MasteredUnit }
   /** done: there were cards in this session; empty: there was nothing to review. */
-  | { phase: 'done' | 'empty'; summary: DaySummary };
+  | { phase: 'done' | 'empty'; summary: DaySummary; /** Cards left for later because their image was missing. */ withoutImage: number };
 
 /**
  * The rating buttons appear where "Ver respuesta" was, and the other way round: the second tap of a double tap would
@@ -60,6 +63,8 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
   const queue = useRef(EMPTY_QUEUE);
   /** Cards that cannot be reviewed now (a sync removed them or suspended their institution). */
   const skipped = useRef(new Set<number>());
+  /** The ones of `skipped` whose image was missing. */
+  const leftWithoutImage = useRef(new Set<number>());
   const busy = useRef(false);
   const faceShownAt = useRef(0);
   const { restart, read } = useActiveTimer();
@@ -108,7 +113,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
           queue.current = { ...queue.current, pending };
           continue;
         }
-        show({ phase: queue.current.done ? 'done' : 'empty', summary: await loadDaySummary(db, studentId, now) });
+        show({ phase: queue.current.done ? 'done' : 'empty', summary: await loadDaySummary(db, studentId, now), withoutImage: leftWithoutImage.current.size });
         return;
       }
       const card = await loadSessionCard(db, studentId, cardId);
@@ -134,6 +139,27 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     },
     [db, studentId],
   );
+
+  /** Goes on without a card whose image is missing: rating it without seeing it would spoil its schedule. */
+  const skip = useCallback(async () => {
+    if (tappedTooSoon()) return;
+    return run(async () => {
+      const current = latest.current;
+      if (current.phase !== 'question') return;
+      const { cardId } = current.shown.card;
+      skipped.current.add(cardId);
+      queue.current = withoutCard(queue.current, cardId);
+      leftWithoutImage.current.add(cardId);
+      setNotice(leftForLater(other?.source));
+      ignoreNextTap(); // The next card may have the same button in the same place.
+      await advance();
+    });
+  }, [run, advance, other, ignoreNextTap, tappedTooSoon]);
+
+  /** The time counts from when the image is seen: its download is not part of the answer. */
+  const imageReady = useCallback(() => {
+    if (latest.current.phase === 'question') restart();
+  }, [restart]);
 
   const flip = useCallback(
     async (answer: string | null) => {
@@ -207,11 +233,14 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     if (latest.current.phase === 'mastered' && !tappedTooSoon()) await run(advance);
   }, [run, advance, tappedTooSoon]);
 
-  /** From the end, the same cards again, counted from the first one. */
+  /** From the end, the same cards again, counted from the first one. Their images may have arrived. */
   const startOver = useCallback(async () => {
     if (tappedTooSoon()) return;
     await run(async () => {
       queue.current = EMPTY_QUEUE;
+      leftWithoutImage.current.forEach((cardId) => skipped.current.delete(cardId));
+      leftWithoutImage.current.clear();
+      setNotice(null);
       await advance();
     });
   }, [run, advance, tappedTooSoon]);
@@ -238,7 +267,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn, startOver };
+  return { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn, startOver };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;

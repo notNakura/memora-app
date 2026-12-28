@@ -44,13 +44,15 @@ function Practice({ studentId, deckId, unit }: PracticeScope) {
   const session = useReviewSession(db, studentId, practice);
   // Every answer is already on the phone; leaving sends them without waiting for the next automatic sync.
   useEffect(() => () => void requestSync(), []);
+  const { state } = session;
+  const withoutImage = 'withoutImage' in state ? state.withoutImage : 0;
   const exit = () => (router.canGoBack() ? router.back() : router.replace(`/deck/${deckId}` as Href));
   return (
     <ReviewScreen
       practice
       session={session}
       onExit={exit}
-      end={<PracticeEnd ratings={practice.ratings} onAgain={() => void session.startOver()} onExit={exit} />}
+      end={<PracticeEnd ratings={practice.ratings} withoutImage={withoutImage} onAgain={() => void session.startOver()} onExit={exit} />}
     />
   );
 }

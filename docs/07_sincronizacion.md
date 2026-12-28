@@ -19,7 +19,7 @@
 | Solo se descargan (las escribe el servidor o un administrador) | `institution`, `area`, `membership`, `academic_term`, `subject`, `unit`, `section`, `enrollment`, `unit_unlock`, `deck_endorsement`, `deck_assignment`, `assessment`, `question`, `assessment_exception`, `reinforcement_plan`, `plan_card`, `badge`, `user_badge`, `notification` |
 | Se crean en el teléfono y se suben | `review_log`, `challenge`, `challenge_card`, `attempt`, `answer`, `card_state`, `streak`, `error_report`, `deck_subscription` |
 | Se suben solo con conexión (no se crean sin ella) | `deck`, `card`, `card_option` (sin conexión queda un borrador en `pending_change` y el servidor asigna los identificadores al publicar; el `clientId` de una copia sin confirmar también se guarda ahí) |
-| Nunca están en el teléfono | `email_code`, `audit_log` y el campo `app_user.password_hash` |
+| Nunca están en el teléfono | `email_code`, `audit_log`, `card_image` (los archivos se piden aparte, ver «Imágenes de las tarjetas») y el campo `app_user.password_hash` |
 
 - **Varias instituciones:** se descargan todas las instituciones y membresías activas del usuario; el selector
   de institución activa funciona sin conexión.
@@ -57,6 +57,18 @@
 - **Si el servidor falla** (429 o 5xx) se usan las mismas esperas y, si aún quedan repasos, intentos u otros cambios por
   enviar, después 15 min, 30 min y cada hora hasta que se envíen. Si solo quedan borradores de mazos o nada, se deja de
   insistir hasta que se abra la aplicación o se pida otra sincronización.
+
+## Imágenes de las tarjetas
+
+- Una tarjeta de imagen llega en la descarga con `image_id` y `image_zones` (posición, tamaño y texto de cada zona). El archivo
+  se pide aparte, con `GET /images/:imageId`, y se guarda en una carpeta de la cuenta dentro de los documentos de la aplicación.
+- **No frenan la sincronización:** las que faltan se bajan cuando ya terminó, de dos en dos y con un minuto de espera para cada
+  una. Si una falla, las demás esperan a la próxima sincronización; si solo es que la imagen ya no existe, se sigue con la otra.
+- **Si falta al repasar,** la tarjeta lo dice y ofrece «Reintentar» y «Dejarla para después», que pasa a la siguiente sin
+  calificarla. El tiempo de respuesta cuenta desde que la imagen se ve.
+- **Limpieza:** después de cada sincronización se borran las que ya no usa ninguna tarjeta activa del teléfono, menos la que está
+  en pantalla. Al entrar otra cuenta se borran las de las demás, y nunca se buscan en la carpeta de otra.
+- En la vista previa de un mazo sin descargar y en la lectura del profesor se bajan al mostrarlas, así que necesitan conexión.
 
 ## Borradores de mazos
 
