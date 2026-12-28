@@ -19,6 +19,8 @@ export const studentNavItems: NavItem[] = [
 /** Letter of the labels, and how wide one of them is at most for each point of it. */
 const LABEL_SIZE = 11;
 const LETTER_WIDTH = 0.6;
+/** Of each tab in one row, also when there are only two. */
+const TAB_MAX_WIDTH = 96;
 /** What the bar leaves at its sides when it takes two rows, borders included. */
 const LARGE_INSET = 8;
 
@@ -28,7 +30,8 @@ const LARGE_INSET = 8;
  */
 export function largeLayout(labels: string[], width: number, fontScale: number): { columns: number; maxScale: number } | null {
   const word = Math.max(...labels.flatMap((l) => l.split(' ')).map((w) => w.length)) * LETTER_WIDTH * LABEL_SIZE;
-  if (fontScale <= 1 || word * fontScale <= (width - 2 * spacing.screenX) / labels.length) return null;
+  const tab = Math.min(TAB_MAX_WIDTH, (width - 2 * spacing.screenX) / labels.length);
+  if (fontScale <= 1 || word * fontScale <= tab) return null;
   const columns = Math.ceil(labels.length / 2);
   return { columns, maxScale: Math.max(1, (width - 2 * LARGE_INSET - 2) / columns / word) };
 }
@@ -111,6 +114,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
   },
   under: { paddingTop: LARGE_INSET, paddingHorizontal: LARGE_INSET, backgroundColor: colors.appBackground },
-  item: { flex: 1, maxWidth: 96, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  item: { flex: 1, maxWidth: TAB_MAX_WIDTH, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
   label: { fontSize: LABEL_SIZE, textAlign: 'center' },
 });

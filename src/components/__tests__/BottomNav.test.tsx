@@ -68,5 +68,10 @@ describe('BottomNav', () => {
     expect(largeLayout(admin, 360, 1)).toBeNull();
     expect(largeLayout(['Hoy', 'Mazos', 'Evaluar', 'Perfil'], 390, 1.5)).toBeNull();
     expect(largeLayout(admin, 390, 2)?.columns).toBe(3);
+    // Only two tabs, but a tab does not grow past its maximum: "académica" no longer fits in it.
+    const areaAdmin = SHELL_TABS.areaAdmin.map((t) => t.label);
+    expect(largeLayout(areaAdmin, 390, 1)).toBeNull();
+    expect(largeLayout(areaAdmin, 390, 1.7)?.columns).toBe(1);
+    expect(largeLayout(areaAdmin, 390, 2)?.maxScale).toBeGreaterThan(2);
   });
 });

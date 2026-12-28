@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../../services/api/client';
 import { InviteScreen } from '../InviteScreen';
 import { RequestsScreen } from '../RequestsScreen';
@@ -350,6 +350,16 @@ describe('Desempeño del estudiante (28)', () => {
     await renderStudent();
     await fireEvent.press(await screen.findByText('DAR TIEMPO EXTRA'));
     expect(onExtraTime).toHaveBeenCalledTimes(1);
+  });
+
+  it('going back while the student is removed does not leave a second screen', async () => {
+    let removed: () => void = () => undefined;
+    await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    await screen.unmount();
+    await act(async () => removed());
+    expect(onRemoved).not.toHaveBeenCalled();
   });
 
   it('removes the student from the section only after a confirmation (RF-45)', async () => {

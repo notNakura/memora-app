@@ -3,7 +3,7 @@
 // card_state / review_log already synced. Birth date and sex are never shown (RNF-12).
 // "Desbloquear unidad" (RF-46) and "Retirar de la sección" (RF-45) work here; "Dar tiempo extra" (RF-42) has its own screen.
 // Visual reference: design/pantallas_png/28_Desempeno_del_estudiante.png
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -70,13 +70,21 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
     }
   };
 
+  /** They may go back while it is asked to the server: then there is no screen to leave. */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const remove = async () => {
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
       await client.removeStudent(sectionId, studentId);
-      onRemoved();
+      if (open.current) onRemoved();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
