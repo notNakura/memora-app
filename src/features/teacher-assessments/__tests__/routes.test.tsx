@@ -155,6 +155,34 @@ describe('Crear evaluación (30)', () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
   });
 
+  it('a retry never takes a draft that was already there, however alike', async () => {
+    // Same deck and settings as the one being created, with fewer questions.
+    const older = summary({ assessmentId: 7, questionCount: 1 });
+    list.mockResolvedValue({ assessments: [older] });
+    create.mockRejectedValueOnce(offline());
+    await show(<NewAssessmentRoute />, { section: '1' });
+    await press('Mazo: sin indicar');
+    await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
+    await press('Guardar borrador');
+    expect(screen.getByText(OFFLINE)).toBeTruthy();
+    await press('Guardar borrador');
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing until it knows which drafts were there', async () => {
+    list.mockRejectedValueOnce(offline()).mockResolvedValue({ assessments: [summary({ assessmentId: 7 })] });
+    await show(<NewAssessmentRoute />, { section: '1' });
+    await press('Mazo: sin indicar');
+    await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Modelo ER' })));
+    await press('Guardar borrador');
+    expect(screen.getByText(OFFLINE)).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+    await press('Guardar borrador');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+  });
+
   it('says that a section has no decks, and what the server did not accept', async () => {
     create.mockRejectedValue(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { deckId: 'Elige un mazo asignado a esta sección.' }));
     await show(<NewAssessmentRoute />, { section: '2' });
