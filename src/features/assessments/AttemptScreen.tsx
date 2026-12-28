@@ -129,7 +129,12 @@ function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }
       </View>
       <View style={styles.actions}>
         {onPause ? <Button3D label="Pausar" size="secondary" tone="dark" onPress={onPause} /> : null}
-        <Button3D label={isLast ? 'Terminar' : 'Siguiente'} disabled={!canAnswer} onPress={() => onAnswer(selected)} />
+        <Button3D
+          label={isLast ? 'Terminar' : 'Siguiente'}
+          accessibilityHint={canAnswer ? undefined : 'Elige una opción primero'}
+          disabled={!canAnswer}
+          onPress={() => onAnswer(selected)}
+        />
       </View>
     </>
   );
@@ -150,7 +155,7 @@ function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onRes
     );
   }
   return (
-    <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra y tu profesor podrá verlo.">
+    <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra.">
       <Button3D label="Continuar" onPress={onResume} />
     </Message>
   );
