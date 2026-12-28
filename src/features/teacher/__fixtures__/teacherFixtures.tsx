@@ -135,6 +135,7 @@ export function fakeClient(over: Partial<TeacherClient> = {}): jest.Mocked<Teach
     })),
     decide: jest.fn(async (_s, _d, ids) => ids.length),
     student: jest.fn(async () => performance),
+    removeStudent: jest.fn(async () => undefined),
     unlockUnit: jest.fn(async () => undefined),
     previewRoster: jest.fn(async () => ({
       rows: [

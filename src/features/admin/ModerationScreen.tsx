@@ -13,7 +13,7 @@ import { type CardPicture, pictureOf } from '../cardImages/zones';
 import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
-import { AUDIT_ACTIONS, auditDescription, auditDetail } from './adminText';
+import { AUDIT_GROUPS, auditDescription, auditDetail } from './adminText';
 import { useAction } from './useAction';
 
 type Service = Pick<AdminService, 'reported' | 'deckAction' | 'cardAction' | 'audit'>;
@@ -140,8 +140,15 @@ export function ModerationScreen({ institutionName, service, visits = 0, now = (
       {filterOpen ? (
         <View accessibilityRole="radiogroup" accessibilityLabel="Tipo de acción" style={styles.list}>
           <OptionRow title="Todas las acciones" selected={action === undefined} onPress={() => chooseFilter(undefined)} />
-          {AUDIT_ACTIONS.map((a) => (
-            <OptionRow key={a.value} title={a.label} selected={action === a.value} onPress={() => chooseFilter(a.value)} />
+          {AUDIT_GROUPS.map((group) => (
+            <View key={group.title} style={styles.list}>
+              <Text accessibilityRole="header" style={[adminStyles.strong, styles.group]}>
+                {group.title}
+              </Text>
+              {group.actions.map((a) => (
+                <OptionRow key={a.value} title={a.label} selected={action === a.value} onPress={() => chooseFilter(a.value)} />
+              ))}
+            </View>
           ))}
         </View>
       ) : null}
@@ -181,6 +188,7 @@ function ReportedImage({ picture, front }: { picture: CardPicture | null; front:
 const styles = StyleSheet.create({
   picture: { gap: 12, padding: 16 },
   list: { gap: 10 },
+  group: { marginTop: 8 },
   deck: { gap: 6 },
   reported: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.warningOnLight },
   deckName: { fontFamily: fonts.displaySemi, fontSize: 18, color: colors.textOnLight },

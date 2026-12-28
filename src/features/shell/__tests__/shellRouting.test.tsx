@@ -3,7 +3,7 @@ import { router as appRouter, Stack, type Href } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import type { ActiveInstitutionStore } from '../../../services/activeInstitutionStore';
 import type { AuthApi, Membership, MembershipRole, User } from '../../../services/api/client';
-import type { SignupChoiceStore } from '../../../services/signupChoiceStore';
+import type { SignupChoice, SignupChoiceStore } from '../../../services/signupChoiceStore';
 import type { TokenStore } from '../../../services/tokenStore';
 import { SessionProvider } from '../../auth/session';
 
@@ -97,7 +97,16 @@ const tokens: TokenStore = {
     tokenValue = null;
   },
 };
-const choices: SignupChoiceStore = { get: async () => null, set: async () => undefined, clear: async () => undefined };
+let choice: SignupChoice | null = null;
+const choices: SignupChoiceStore = {
+  get: async () => choice,
+  set: async (c) => {
+    choice = c;
+  },
+  clear: async () => {
+    choice = null;
+  },
+};
 
 function memoryActive(value: number | null, role: MembershipRole | null): MemoryActive {
   const store: MemoryActive = {
@@ -292,5 +301,44 @@ describe('Perfil and switching view from Mis instituciones', () => {
     await press(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(tokenValue).toBeNull();
     expect(active.value).toBeNull();
+  });
+});
+
+describe('without an active membership there is always a way out', () => {
+  const start = async (stored: SignupChoice, memberships: Membership[] = []) => {
+    currentUser = { ...baseUser, memberships };
+    tokenValue = 'r';
+    choice = stored;
+    active = memoryActive(null, null);
+    return renderRouter(routes, { initialUrl: '/' });
+  };
+  afterEach(() => {
+    choice = null;
+  });
+
+  it('Registrar mi institución (33) lets the person choose again, or use a code', async () => {
+    const router = await start('institution');
+    await press(await screen.findByRole('link', { name: 'Volver a elegir cómo usar Memora' }));
+    await press(screen.getByRole('radio', { name: /^Soy estudiante/ }));
+    await press(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('header', { name: 'Unirme a una sección' })).toBeTruthy();
+    expect(choice).toBe('student');
+    expect(router.getPathname()).toBe('/');
+  });
+
+  it('33 opens Mis instituciones to join with a code, and ends the session', async () => {
+    const router = await start('institution');
+    await press(await screen.findByRole('link', { name: 'Unirme con un código' }));
+    expect(router.getPathname()).toBe('/institutions');
+    await press(screen.getByRole('button', { name: 'Volver' }));
+    await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(tokenValue).toBeNull();
+  });
+
+  it('a teacher waiting to be confirmed can end the session', async () => {
+    await start('teacher', [{ ...membership('teacher'), status: 'pending' }]);
+    expect(await screen.findByText('UNERG · Profesor')).toBeTruthy();
+    await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(tokenValue).toBeNull();
   });
 });

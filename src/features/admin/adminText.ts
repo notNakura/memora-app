@@ -1,6 +1,7 @@
 // Spanish texts of the admin screens (34, 36, 37) built from API data. Grammatical gender is not adapted
 // here: the admin never sees a member's sex individually (RNF-12), so member rows use the generic form.
 import type { MembershipRole } from '../../services/api/client';
+import { parseUtc } from '../../services/review/dates';
 import type { AgeGroup, AreaEntry, AuditEntry, JoinMode, MemberStatus, SexGroup } from '../../services/api/admin';
 
 export const JOIN_MODES: { value: JoinMode; title: string; description: string }[] = [
@@ -81,14 +82,14 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
 export function clock(date: Date): string {
   const h = date.getHours();
   const m = String(date.getMinutes()).padStart(2, '0');
-  return `${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? 'a. m.' : 'p. m.'}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${m}\u00a0${h < 12 ? 'a.\u00a0m.' : 'p.\u00a0m.'}`;
 }
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
-/** "hoy, 10:12 a. m.", "ayer, 6:40 p. m.", "lunes, 9:05 a. m." (this week), "2 nov, 4:15 p. m." (design 37). */
+/** The server's times are UTC, with the zone or without it. "hoy, 10:12 a. m.", "ayer, 6:40 p. m.", "lunes, 9:05 a. m." (this week), "2 nov, 4:15 p. m." (design 37). */
 export function whenText(iso: string, now: Date = new Date()): string {
-  const date = new Date(iso);
+  const date = parseUtc(iso);
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
   const day =
     days === 0
@@ -103,7 +104,7 @@ export function whenText(iso: string, now: Date = new Date()): string {
 
 /** "hace 1 hora", "hace 5 minutos", "hace 2 días" (design 36, "Última importación"). */
 export function agoText(iso: string, now: Date = new Date()): string {
-  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000));
+  const minutes = Math.max(0, Math.floor((now.getTime() - parseUtc(iso).getTime()) / 60_000));
   if (minutes < 1) return 'hace un momento';
   if (minutes < 60) return `hace ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
   const hours = Math.floor(minutes / 60);
@@ -127,26 +128,105 @@ type Values = Record<string, unknown> | null;
 const field = (v: unknown, key: string) =>
   v && typeof v === 'object' && key in v ? String((v as Record<string, unknown>)[key] ?? '') : '';
 
-/** Audit actions the admin can filter by (screen 37, "Filtrar"). */
-export const AUDIT_ACTIONS: { value: string; label: string }[] = [
-  { value: 'membership_approved', label: 'Solicitudes aprobadas' },
-  { value: 'membership_rejected', label: 'Solicitudes rechazadas' },
-  { value: 'role_changed', label: 'Cambios de rol' },
-  { value: 'membership_removed', label: 'Miembros retirados' },
-  { value: 'membership_reinstated', label: 'Miembros reincorporados' },
-  { value: 'roster_imported', label: 'Importaciones de inscritos' },
-  { value: 'email_corrected', label: 'Correos corregidos' },
-  { value: 'password_reset_requested', label: 'Contraseñas restablecidas' },
-  { value: 'admin_assigned', label: 'Administradores nombrados' },
-  { value: 'admin_removed', label: 'Roles de administrador quitados' },
-  { value: 'area_created', label: 'Áreas creadas' },
-  { value: 'join_settings_changed', label: 'Cambios del ingreso' },
-  { value: 'join_code_regenerated', label: 'Códigos nuevos' },
-  { value: 'deck_hidden', label: 'Mazos ocultados' },
-  { value: 'deck_restored', label: 'Mazos restaurados' },
-  { value: 'card_hidden', label: 'Tarjetas ocultadas' },
-  { value: 'attempt_voided', label: 'Intentos anulados' },
+/**
+ * Every action of the institution's log (memora-api, `audit()`), by subject: what the admin can filter by (screen 37,
+ * "Filtrar"). The ones of the Memora team (`institution_suspended`, `account_blocked`) are of no institution and never come.
+ */
+export const AUDIT_GROUPS: { title: string; actions: { value: string; label: string }[] }[] = [
+  {
+    title: 'Personas',
+    actions: [
+      { value: 'membership_approved', label: 'Solicitudes aprobadas' },
+      { value: 'membership_rejected', label: 'Solicitudes rechazadas' },
+      { value: 'teacher_approved', label: 'Profesores confirmados' },
+      { value: 'teacher_rejected', label: 'Profesores rechazados' },
+      { value: 'role_changed', label: 'Cambios de rol' },
+      { value: 'membership_removed', label: 'Miembros retirados' },
+      { value: 'membership_reinstated', label: 'Miembros reincorporados' },
+      { value: 'roster_imported', label: 'Importaciones de inscritos' },
+      { value: 'email_corrected', label: 'Correos corregidos' },
+      { value: 'password_reset_requested', label: 'Contraseñas restablecidas' },
+    ],
+  },
+  {
+    title: 'Institución y áreas',
+    actions: [
+      { value: 'admin_assigned', label: 'Administradores nombrados' },
+      { value: 'admin_removed', label: 'Roles de administrador quitados' },
+      { value: 'join_settings_changed', label: 'Cambios del ingreso' },
+      { value: 'join_code_regenerated', label: 'Códigos nuevos' },
+      { value: 'area_created', label: 'Áreas creadas' },
+      { value: 'area_renamed', label: 'Áreas con otro nombre' },
+      { value: 'area_deleted', label: 'Áreas eliminadas' },
+    ],
+  },
+  {
+    title: 'Lapsos y materias',
+    actions: [
+      { value: 'term_created', label: 'Lapsos creados' },
+      { value: 'term_updated', label: 'Lapsos editados' },
+      { value: 'term_closed', label: 'Lapsos cerrados' },
+      { value: 'term_reopened', label: 'Lapsos reabiertos' },
+      { value: 'term_deleted', label: 'Lapsos eliminados' },
+      { value: 'subject_created', label: 'Materias creadas' },
+      { value: 'subject_updated', label: 'Materias editadas' },
+      { value: 'subject_deleted', label: 'Materias eliminadas' },
+      { value: 'unit_created', label: 'Unidades creadas' },
+      { value: 'unit_updated', label: 'Unidades editadas' },
+      { value: 'unit_deleted', label: 'Unidades eliminadas' },
+    ],
+  },
+  {
+    title: 'Secciones',
+    actions: [
+      { value: 'section_created', label: 'Secciones creadas' },
+      { value: 'section_updated', label: 'Secciones editadas' },
+      { value: 'section_archived', label: 'Secciones archivadas' },
+      { value: 'section_restored', label: 'Secciones restauradas' },
+      { value: 'section_join_updated', label: 'Cambios del ingreso a una sección' },
+      { value: 'section_code_renewed', label: 'Códigos de sección nuevos, por administración' },
+      { value: 'section_code_regenerated', label: 'Códigos de sección nuevos, por el profesor' },
+      { value: 'enrollment_approved', label: 'Ingresos a secciones aprobados' },
+      { value: 'enrollment_rejected', label: 'Ingresos a secciones rechazados' },
+      { value: 'enrollment_left', label: 'Estudiantes que salieron de una sección' },
+      { value: 'student_removed', label: 'Estudiantes retirados de una sección' },
+      { value: 'unit_unlocked', label: 'Unidades desbloqueadas' },
+    ],
+  },
+  {
+    title: 'Mazos y tarjetas',
+    actions: [
+      { value: 'deck_hidden', label: 'Mazos ocultados' },
+      { value: 'deck_restored', label: 'Mazos restaurados' },
+      { value: 'deck_kept', label: 'Mazos mantenidos' },
+      { value: 'card_hidden', label: 'Tarjetas ocultadas' },
+      { value: 'card_restored', label: 'Tarjetas restauradas' },
+      { value: 'card_deleted', label: 'Tarjetas eliminadas' },
+      { value: 'deck_deleted', label: 'Mazos eliminados' },
+      { value: 'deck_visibility_changed', label: 'Cambios de quién ve un mazo' },
+      { value: 'deck_endorsed', label: 'Mazos avalados' },
+      { value: 'deck_endorsement_rejected', label: 'Avales rechazados' },
+      { value: 'deck_assigned', label: 'Mazos asignados' },
+      { value: 'deck_assignment_updated', label: 'Asignaciones cambiadas' },
+      { value: 'deck_unassigned', label: 'Asignaciones quitadas' },
+    ],
+  },
+  {
+    title: 'Evaluaciones',
+    actions: [
+      { value: 'assessment_published', label: 'Evaluaciones publicadas' },
+      { value: 'assessment_updated', label: 'Evaluaciones editadas' },
+      { value: 'assessment_questions_changed', label: 'Preguntas cambiadas' },
+      { value: 'assessment_closed', label: 'Evaluaciones cerradas' },
+      { value: 'assessment_reopened', label: 'Evaluaciones reabiertas' },
+      { value: 'exception_granted', label: 'Tiempo extra' },
+      { value: 'attempt_voided', label: 'Intentos anulados' },
+    ],
+  },
 ];
+
+/** "SI3 · Sección 1"; the log keeps the whole section. */
+const sectionName = (v: Values) => [field(v, 'subjectCode'), field(v, 'name')].filter(Boolean).join(' · ');
 
 /** What the person did, after the name: "importó 30 usuarios", "ocultó el mazo Física I – fórmulas". */
 export function auditDescription(entry: AuditEntry): string {
@@ -196,16 +276,98 @@ export function auditDescription(entry: AuditEntry): string {
       return 'ocultó una tarjeta reportada';
     case 'card_restored':
       return 'restauró una tarjeta';
+    case 'card_deleted':
+      return 'eliminó una tarjeta de un mazo';
+    case 'deck_deleted':
+      return name ? `eliminó el mazo ${name}` : 'eliminó un mazo privado';
+    case 'deck_visibility_changed':
+      return `cambió quién ve el mazo ${name}`;
+    case 'deck_endorsed':
+      return `avaló el mazo ${name}`;
+    case 'deck_endorsement_rejected':
+      return `no avaló el mazo ${name}`;
+    case 'deck_assigned':
+      return `asignó el mazo ${name} a una sección`;
+    case 'deck_assignment_updated':
+      return `cambió la fecha de examen del mazo ${name}`;
+    case 'deck_unassigned':
+      return 'quitó un mazo asignado a una sección';
+    case 'teacher_approved':
+      return 'confirmó a un profesor';
+    case 'teacher_rejected':
+      return 'rechazó a un profesor por confirmar';
+    case 'term_created':
+      return `creó el lapso ${name}`;
+    case 'term_updated':
+      return `editó el lapso ${name}`;
+    case 'term_closed':
+      return `cerró el lapso ${name}`;
+    case 'term_reopened':
+      return `reabrió el lapso ${name}`;
+    case 'term_deleted':
+      return `eliminó el lapso ${field(o, 'name')}`;
+    case 'subject_created':
+      return `creó la materia ${name}`;
+    case 'subject_updated':
+      return `editó la materia ${name}`;
+    case 'subject_deleted':
+      return `eliminó la materia ${field(o, 'name')}`;
+    case 'unit_created':
+      return `creó la unidad ${name}`;
+    case 'unit_updated':
+      return `editó la unidad ${name}`;
+    case 'unit_deleted':
+      return `eliminó la unidad ${field(o, 'name')}`;
+    case 'section_created':
+      return `creó la sección ${sectionName(n)}`;
+    case 'section_updated':
+      return `editó la sección ${sectionName(n)}`;
+    case 'section_archived':
+      return `archivó la sección ${sectionName(n)}`;
+    case 'section_restored':
+      return `restauró la sección ${sectionName(n)}`;
+    case 'section_join_updated':
+      return 'cambió el ingreso a una sección';
+    case 'section_code_renewed':
+    case 'section_code_regenerated':
+      return 'generó un código nuevo de una sección';
+    case 'enrollment_approved':
+      return 'aprobó el ingreso de un estudiante a una sección';
+    case 'enrollment_rejected':
+      return 'rechazó el ingreso de un estudiante a una sección';
+    case 'enrollment_left':
+      return 'salió de una sección';
+    case 'student_removed':
+      return 'retiró a un estudiante de una sección';
+    case 'unit_unlocked':
+      return 'desbloqueó una unidad a un estudiante';
+    case 'assessment_published':
+      return `publicó la evaluación ${field(n, 'title')}`;
+    case 'assessment_updated':
+      return 'editó una evaluación publicada';
+    case 'assessment_questions_changed':
+      return 'cambió las preguntas de una evaluación publicada';
+    case 'assessment_closed':
+      return `cerró la evaluación ${field(n, 'title')}`;
+    case 'assessment_reopened':
+      return `reabrió la evaluación ${field(n, 'title')}`;
+    case 'exception_granted':
+      return 'dio tiempo extra a un estudiante';
     case 'attempt_voided':
       return 'anuló un intento de evaluación sin terminar';
     default:
-      return `hizo un cambio en ${entry.tableName}`;
+      return 'hizo un cambio';
   }
 }
 
-/** Second line of a log entry: the file of an import, or nothing extra, then the time. */
+/** Actions done for one student, always with a reason. */
+const WITH_REASON = ['exception_granted', 'unit_unlocked'];
+
+/** Second line of a log entry: the file of an import or the reason of the extra time, or nothing extra, then the time. */
 export function auditDetail(entry: AuditEntry, now?: Date): string {
   const file = entry.action === 'roster_imported' ? field(entry.newValue, 'fileName') : '';
+  const reason = WITH_REASON.includes(entry.action) ? field(entry.newValue, 'reason') : '';
+  const extra = file || (reason && `Motivo: ${reason}`);
   const when = whenText(entry.occurredAt, now);
-  return file ? `${file} · ${when}` : capitalize(when);
+  return extra ? `${extra} · ${when}` : capitalize(when);
 }

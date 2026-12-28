@@ -180,6 +180,7 @@ export function StudentRoute() {
       studentId={studentId}
       onBack={back}
       onExtraTime={() => open(teacherHrefs.extraTime(sectionId, studentId, toId(params.assessment)))}
+      onRemoved={back}
     />
   );
 }

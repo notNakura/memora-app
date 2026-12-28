@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuditEntry } from '../../../services/api/admin';
-import { auditDescription, whenText } from '../adminText';
+import { agoText, AUDIT_GROUPS, auditDescription, auditDetail, whenText } from '../adminText';
 import { ModerationScreen } from '../ModerationScreen';
 
 const mockCall = jest.fn();
@@ -12,9 +12,11 @@ jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const NOW = new Date('2026-11-20T15:00:00'); // a Friday
 
+/** What the server sends for a moment of this phone: UTC. */
+const utc = (local: string) => new Date(local).toISOString();
 const entry = (e: Partial<AuditEntry>): AuditEntry => ({
   auditId: '1',
-  occurredAt: '2026-11-20T10:12:00',
+  occurredAt: utc('2026-11-20T10:12:00'),
   userId: 1,
   actorName: 'Pedro Gómez',
   action: 'deck_hidden',
@@ -29,7 +31,7 @@ const entries: AuditEntry[] = [
   entry({ auditId: '9', action: 'deck_hidden', newValue: { isHidden: true, name: 'Física I – fórmulas' } }),
   entry({
     auditId: '8',
-    occurredAt: '2026-11-16T09:05:00',
+    occurredAt: utc('2026-11-16T09:05:00'),
     action: 'roster_imported',
     newValue: { fileName: 'inscritos_SI3_2026-II.csv', created: 30 },
   }),
@@ -130,9 +132,9 @@ describe('ModerationScreen (pantalla 37, CU-29, CU-32, RF-49, RF-54)', () => {
 
 describe('admin texts', () => {
   it('dates of the log like design 37', () => {
-    expect(whenText('2026-11-20T10:12:00', NOW)).toBe('hoy, 10:12 a. m.');
-    expect(whenText('2026-11-19T18:40:00', NOW)).toBe('ayer, 6:40 p. m.');
-    expect(whenText('2026-11-02T16:15:00', NOW)).toBe('2 nov, 4:15 p. m.');
+    expect(whenText(utc('2026-11-20T10:12:00'), NOW)).toBe('hoy, 10:12\u00a0a.\u00a0m.');
+    expect(whenText(utc('2026-11-19T18:40:00'), NOW)).toBe('ayer, 6:40\u00a0p.\u00a0m.');
+    expect(whenText(utc('2026-11-02T16:15:00'), NOW)).toBe('2 nov, 4:15\u00a0p.\u00a0m.');
   });
 
   it('describes approvals with the name kept in the log', () => {
@@ -145,5 +147,44 @@ describe('admin texts', () => {
     expect(auditDescription(entry({ action: 'password_reset_requested', newValue: { name: 'José Ramírez' } }))).toBe(
       'envió a José Ramírez un código para restablecer la contraseña',
     );
+  });
+
+  it('reads the time as UTC, with the zone or without it', () => {
+    const sent = utc('2026-11-20T10:12:00');
+    expect(whenText(sent.replace('.000Z', ''), NOW)).toBe('hoy, 10:12\u00a0a.\u00a0m.');
+    expect(whenText(sent, NOW)).toBe('hoy, 10:12\u00a0a.\u00a0m.');
+    expect(agoText(sent.replace('.000Z', ''), new Date('2026-11-20T11:12:00'))).toBe('hace 1 hora');
+  });
+
+  // The actions memora-api writes with an institution: a new one needs its text and its filter.
+  const ACTIONS = `
+    admin_assigned admin_removed area_created area_deleted area_renamed assessment_closed assessment_published
+    assessment_questions_changed assessment_reopened assessment_updated attempt_voided card_deleted card_hidden
+    card_restored deck_assigned deck_assignment_updated deck_deleted deck_endorsed deck_endorsement_rejected deck_hidden
+    deck_kept deck_restored deck_unassigned deck_visibility_changed email_corrected enrollment_approved enrollment_left
+    enrollment_rejected exception_granted join_code_regenerated join_settings_changed membership_approved
+    membership_reinstated membership_rejected membership_removed password_reset_requested role_changed roster_imported
+    section_archived section_code_regenerated section_code_renewed section_created section_join_updated section_restored
+    section_updated student_removed subject_created subject_deleted subject_updated teacher_approved teacher_rejected
+    term_closed term_created term_deleted term_reopened term_updated unit_created unit_deleted unit_unlocked unit_updated`
+    .trim()
+    .split(/\s+/);
+
+  it('names every action of the server in Spanish, and all of them can be filtered', () => {
+    for (const action of ACTIONS) {
+      const text = auditDescription(entry({ action, tableName: 'assessment_exception', newValue: { name: 'X', title: 'X' }, oldValue: { name: 'X' } }));
+      expect([action, text]).not.toEqual([action, 'hizo un cambio']);
+      expect(text).not.toMatch(/_|undefined|null/);
+    }
+    const filters = AUDIT_GROUPS.flatMap((g) => g.actions.map((a) => a.value));
+    expect([...filters].sort()).toEqual([...ACTIONS].sort());
+    // An action the app does not know yet does not show the name of its table.
+    expect(auditDescription(entry({ action: 'nueva', tableName: 'unit_unlock' }))).toBe('hizo un cambio');
+  });
+
+  it('shows the reason of the extra time', () => {
+    const extra = entry({ action: 'exception_granted', newValue: { extraTimeSec: 600, newClosesAt: null, reason: 'Reposo médico' } });
+    expect(auditDescription(extra)).toBe('dio tiempo extra a un estudiante');
+    expect(auditDetail(extra, NOW)).toBe('Motivo: Reposo médico · hoy, 10:12\u00a0a.\u00a0m.');
   });
 });

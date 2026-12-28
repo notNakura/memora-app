@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../../services/api/client';
 import { InviteScreen } from '../InviteScreen';
 import { RequestsScreen } from '../RequestsScreen';
@@ -235,7 +235,7 @@ describe('Solicitudes de ingreso (27)', () => {
     expect(await screen.findByText('SI3 · Sección 1 · modo Solo inscritos')).toBeTruthy();
     expect(
       screen.getByText(
-        'solicitudes: 1 tiene la cédula en la lista pero usó otro correo y 2 no están en la lista. Otros 28 entraron solos al verificar su correo.',
+        'solicitudes: 1 tiene la cédula en la lista pero usó otro correo y 2 no están en la lista. Ya hay 28 estudiantes en la sección.',
       ),
     ).toBeTruthy();
     expect(screen.getByText('Cédula en la lista')).toBeTruthy();
@@ -286,8 +286,9 @@ describe('Solicitudes de ingreso (27)', () => {
 
 describe('Desempeño del estudiante (28)', () => {
   const onExtraTime = jest.fn();
+  const onRemoved = jest.fn();
   const renderStudent = async (client = fakeClient()) => {
-    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} />);
+    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
     return client;
   };
 
@@ -349,5 +350,35 @@ describe('Desempeño del estudiante (28)', () => {
     await renderStudent();
     await fireEvent.press(await screen.findByText('DAR TIEMPO EXTRA'));
     expect(onExtraTime).toHaveBeenCalledTimes(1);
+  });
+
+  it('going back while the student is removed does not leave a second screen', async () => {
+    let removed: () => void = () => undefined;
+    await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    await screen.unmount();
+    await act(async () => removed());
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('removes the student from the section only after a confirmation (RF-45)', async () => {
+    const removeStudent = jest
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'STUDENT_NOT_FOUND', 'Este estudiante ya no está en la sección.'))
+      .mockResolvedValue(undefined);
+    await renderStudent(fakeClient({ removeStudent }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByText('Carla Rojas dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    expect(removeStudent).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('RETIRAR DE LA SECCIÓN'));
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    expect(await screen.findByText('Este estudiante ya no está en la sección.')).toBeTruthy();
+    expect(onRemoved).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(removeStudent).toHaveBeenLastCalledWith(1, 4);
   });
 });

@@ -54,6 +54,8 @@ type SessionContextValue = SessionState & {
   applyUser(user: User): Promise<void>;
   /** Choice saved in step 1 on this phone, or null. */
   signupChoice: SignupChoice | null;
+  /** Changes that choice: the start screen follows it. */
+  chooseSignup(choice: SignupChoice): Promise<void>;
   /**
    * The session ended by itself (expired or revoked) and nobody has signed in since; null otherwise. `userId` is null when
    * it had already ended when the app opened and the phone did not know whose it was.
@@ -151,6 +153,22 @@ export function SessionProvider({
       await quietly(() => userStore.set(user), undefined);
     },
     [choiceStore, userStore],
+  );
+
+  const chooseSignup = useCallback(
+    async (choice: SignupChoice) => {
+      await quietly(() => choiceStore.set(choice), undefined);
+      setSignupChoice(choice);
+    },
+    [choiceStore],
+  );
+
+  /** Who asked to join did not want to register an institution: their start screen is the one of that role. */
+  const afterRequest = useCallback(
+    async (outcome: JoinOutcome, role: JoinRole) => {
+      if (outcome === 'pending' && signupChoice === 'institution') await chooseSignup(role);
+    },
+    [signupChoice, chooseSignup],
   );
 
   const start = useCallback(
@@ -304,6 +322,7 @@ export function SessionProvider({
       withAccess,
       applyUser,
       signupChoice,
+      chooseSignup,
       ended,
       lastEmail,
       register: async (email, password, choice) => {
@@ -345,6 +364,7 @@ export function SessionProvider({
       joinSection: async (code) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinSection(token, code));
         await applyUser(user);
+        await afterRequest(result, 'student');
         syncIfInside(result);
         return result;
       },
@@ -353,6 +373,7 @@ export function SessionProvider({
       joinInstitution: async (code, role) => {
         const { result, user } = await withAccess((token) => onboardingApi.joinInstitution(token, code, role));
         await applyUser(user);
+        await afterRequest(result, role);
         syncIfInside(result);
         return result;
       },
@@ -378,6 +399,8 @@ export function SessionProvider({
       start,
       keepSession,
       applyUser,
+      chooseSignup,
+      afterRequest,
       chooseActiveInstitution,
       withAccess,
       endSession,

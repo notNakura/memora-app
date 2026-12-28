@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { BottomNav, studentNavItems } from '../BottomNav';
+import { SHELL_TABS } from '../../features/shell/shells';
+import { BottomNav, largeLayout, studentNavItems } from '../BottomNav';
 import { ProfileIcon } from '../icons';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -45,5 +47,31 @@ describe('BottomNav', () => {
       const tabStyle = Object.assign({}, ...[tab.props.style].flat(3).filter(Boolean));
       expect(tabStyle.minHeight).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it('with the letter at 200 % the admin tabs take two rows, whole and without floating over the screen', async () => {
+    const window = { width: 390, height: 844, scale: 2, fontScale: 2 };
+    const initial = Dimensions.get('window');
+    await act(async () => Dimensions.set({ window }));
+    await renderNav({ items: SHELL_TABS.admin, activeKey: 'index' });
+    const label = screen.getByText('Gestión académica');
+    expect(label.props.numberOfLines).toBeUndefined();
+    expect(label.props.maxFontSizeMultiplier).toBeGreaterThan(1.8);
+    const bar = StyleSheet.flatten(screen.getByLabelText('Navegación principal').props.style);
+    expect([bar.position, bar.flexWrap]).toEqual(['relative', 'wrap']);
+    await act(async () => Dimensions.set({ window: initial }));
+  });
+
+  it('keeps one row with the usual letter, also in a narrow phone, and while the words fit', () => {
+    const admin = SHELL_TABS.admin.map((t) => t.label);
+    expect(largeLayout(admin, 390, 1)).toBeNull();
+    expect(largeLayout(admin, 360, 1)).toBeNull();
+    expect(largeLayout(['Hoy', 'Mazos', 'Evaluar', 'Perfil'], 390, 1.5)).toBeNull();
+    expect(largeLayout(admin, 390, 2)?.columns).toBe(3);
+    // Only two tabs, but a tab does not grow past its maximum: "académica" no longer fits in it.
+    const areaAdmin = SHELL_TABS.areaAdmin.map((t) => t.label);
+    expect(largeLayout(areaAdmin, 390, 1)).toBeNull();
+    expect(largeLayout(areaAdmin, 390, 1.7)?.columns).toBe(1);
+    expect(largeLayout(areaAdmin, 390, 2)?.maxScale).toBeGreaterThan(2);
   });
 });
