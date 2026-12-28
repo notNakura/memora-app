@@ -98,10 +98,11 @@ const settle = (work: () => unknown = () => undefined) =>
 
 function Probe({ deckId, onOpenDeck }: { deckId: number; onOpenDeck: () => void }) {
   const deck = useDeckDetail(fixture.db, { userId: STUDENT, institutionId: 1, role: 'student', deckId }, client as DeckClient);
-  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} report={(card) => <Text>{`Reportar ${card.cardId}`}</Text>} />;
+  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} onPractice={onPractice} report={(card) => <Text>{`Reportar ${card.cardId}`}</Text>} />;
 }
 const onOpenDeck = jest.fn();
 const onDeleted = jest.fn();
+const onPractice = jest.fn();
 async function show(deckId: number) {
   const view = await render(
     <SafeAreaProvider initialMetrics={metrics}>
@@ -132,6 +133,7 @@ beforeEach(async () => {
   unregister = registerSyncRunner(() => syncAfterChange(deps));
   onOpenDeck.mockClear();
   onDeleted.mockClear();
+  onPractice.mockClear();
 });
 afterEach(() => unregister());
 
@@ -368,4 +370,40 @@ it('offers to report each card of someone else’s deck; the author corrects the
   await show(6);
   expect(screen.getByText('¿Qué exige 3FN?')).toBeTruthy();
   expect(screen.queryByText('Reportar 90')).toBeNull();
+});
+
+it('Practicar ahora: the whole deck or one unit, also locked and without connection; a deck that is not studied has to be added', async () => {
+  online = false;
+  client.detail.mockRejectedValue(offline());
+  fixture.raw.exec(`INSERT INTO unit (unit_id, subject_id, number, name) VALUES (11, 1, 1, 'Entidades'), (12, 1, 2, 'Relaciones');
+    INSERT INTO card (card_id, deck_id, unit_id, front, back) VALUES (11, 1, 11, 'a', 'b'), (12, 1, 12, 'c', 'd');`);
+  const view = await show(1);
+  await press('Practicar ahora');
+  expect(screen.getByText('La práctica no cambia tus próximos repasos, tu racha ni tu progreso.')).toBeTruthy();
+  await press('Todo el mazo. 3 tarjetas');
+  await press('Practicar ahora');
+  await press('1 · Entidades. 1 tarjeta');
+  await press('Practicar ahora');
+  await press('2 · Relaciones. 1 tarjeta. Bloqueada en el repaso de hoy, pero puedes practicarla.');
+  await press('Practicar ahora');
+  await press('Sin unidad. 1 tarjeta');
+  expect(onPractice.mock.calls).toEqual([['all'], [11], [12], ['none']]);
+  await view.unmount();
+
+  // Without cards there is nothing to practice.
+  const empty = await show(6);
+  expect(button('Practicar ahora')).toBeNull();
+  await empty.unmount();
+
+  client.detail.mockImplementation(async (id: number) => detail(id));
+  await show(5);
+  expect(button('Practicar ahora')).toBeNull();
+  expect(screen.getByText('Para practicarlo, agrégalo a tus mazos.')).toBeTruthy();
+});
+
+it('a deck with a single unit is practiced at once', async () => {
+  client.detail.mockRejectedValue(offline());
+  await show(1);
+  await press('Practicar ahora');
+  expect(onPractice.mock.calls).toEqual([['all']]);
 });

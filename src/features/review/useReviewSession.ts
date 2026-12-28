@@ -11,7 +11,8 @@ import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type S
 import { afterAnswer, EMPTY_QUEUE, nextCard, totalCards, withoutCard } from './sessionQueue';
 import { useActiveTimer } from './useActiveTimer';
 
-const LEFT_FOR_LATER = 'Dejaste una tarjeta para después porque falta su imagen. Volverá la próxima vez que repases.';
+const leftForLater = (source?: ReviewSource) =>
+  `Dejaste una tarjeta para después porque falta su imagen. Volverá la próxima vez que ${source === 'practice' ? 'practiques' : 'repases'}.`;
 
 export type ShownCard = { card: SessionCard; position: number; total: number };
 export type AnsweredCard = {
@@ -29,7 +30,7 @@ export type ReviewState =
   /** Unidad dominada (16), between two cards. The review that achieved it is already saved. */
   | { phase: 'mastered'; unit: MasteredUnit }
   /** done: there were cards in this session; empty: there was nothing to review. */
-  | { phase: 'done' | 'empty'; summary: DaySummary };
+  | { phase: 'done' | 'empty'; summary: DaySummary; /** Cards left for later because their image was missing. */ withoutImage: number };
 
 /**
  * The rating buttons appear where "Ver respuesta" was, and the other way round: the second tap of a double tap would
@@ -37,8 +38,14 @@ export type ReviewState =
  */
 const IGNORE_TAPS_MS = 500;
 
-/** Cards to review instead of the queue of the day; asked again when they run out. Keep the same object between renders. */
-export type OtherCards = { source: ReviewSource; load: (now: Date) => Promise<number[]> };
+/** Cards to review instead of the queue of the day. Keep the same object between renders. */
+export type OtherCards = {
+  source: ReviewSource;
+  /** Asked again when they run out. `done`: cards already finished; 0 when the session starts, or starts over. */
+  load: (now: Date, done: number) => Promise<number[]>;
+  /** After saving each answer. */
+  onSaved?: (rating: Rating) => void;
+};
 
 /**
  * The unit that this card has just finished mastering, only the first time. It is written down before showing it, so
@@ -56,6 +63,8 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
   const queue = useRef(EMPTY_QUEUE);
   /** Cards that cannot be reviewed now (a sync removed them or suspended their institution). */
   const skipped = useRef(new Set<number>());
+  /** The ones of `skipped` whose image was missing. */
+  const leftWithoutImage = useRef(new Set<number>());
   const busy = useRef(false);
   const faceShownAt = useRef(0);
   const { restart, read } = useActiveTimer();
@@ -98,13 +107,13 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
       const now = new Date();
       const cardId = nextCard(queue.current, now);
       if (cardId === null) {
-        const ids = other ? await other.load(now) : (await getDailyQueue(db, { studentId, now })).cards.map((c) => c.cardId);
+        const ids = other ? await other.load(now, queue.current.done) : (await getDailyQueue(db, { studentId, now })).cards.map((c) => c.cardId);
         const pending = ids.filter((id) => !skipped.current.has(id));
         if (pending.length) {
           queue.current = { ...queue.current, pending };
           continue;
         }
-        show({ phase: queue.current.done ? 'done' : 'empty', summary: await loadDaySummary(db, studentId, now) });
+        show({ phase: queue.current.done ? 'done' : 'empty', summary: await loadDaySummary(db, studentId, now), withoutImage: leftWithoutImage.current.size });
         return;
       }
       const card = await loadSessionCard(db, studentId, cardId);
@@ -140,11 +149,12 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
       const { cardId } = current.shown.card;
       skipped.current.add(cardId);
       queue.current = withoutCard(queue.current, cardId);
-      setNotice(LEFT_FOR_LATER);
+      leftWithoutImage.current.add(cardId);
+      setNotice(leftForLater(other?.source));
       ignoreNextTap(); // The next card may have the same button in the same place.
       await advance();
     });
-  }, [run, advance, ignoreNextTap, tappedTooSoon]);
+  }, [run, advance, other, ignoreNextTap, tappedTooSoon]);
 
   /** The time counts from when the image is seen: its download is not part of the answer. */
   const imageReady = useCallback(() => {
@@ -191,6 +201,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
           const saved = await recordReview(db, { studentId, cardId, now: at, rating, responseTimeMs, source: other?.source });
           queue.current = afterAnswer(queue.current, cardId, saved.intervalDays === 0 ? saved.memory.dueAt : null);
           justMastered = saved.justMastered;
+          other?.onSaved?.(rating);
         } catch (err) {
           if (!(await skipIfGone(cardId, err))) return show({ ...current, saveFailed: true });
           return advance();
@@ -222,6 +233,18 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     if (latest.current.phase === 'mastered' && !tappedTooSoon()) await run(advance);
   }, [run, advance, tappedTooSoon]);
 
+  /** From the end, the same cards again, counted from the first one. Their images may have arrived. */
+  const startOver = useCallback(async () => {
+    if (tappedTooSoon()) return;
+    await run(async () => {
+      queue.current = EMPTY_QUEUE;
+      leftWithoutImage.current.forEach((cardId) => skipped.current.delete(cardId));
+      leftWithoutImage.current.clear();
+      setNotice(null);
+      await advance();
+    });
+  }, [run, advance, tappedTooSoon]);
+
   useEffect(() => {
     retry();
     // Back from the background or after a sync, the card may have other data and "now" may be another day.
@@ -244,7 +267,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn };
+  return { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn, startOver };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;

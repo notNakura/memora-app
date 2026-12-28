@@ -22,7 +22,16 @@ import { SummaryView } from './SummaryView';
 import type { ReviewSession } from './useReviewSession';
 import { WhyCard } from './WhyCard';
 
-const LOAD_FAILED = 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.';
+const REVIEW = {
+  close: 'Cerrar repaso',
+  loading: 'Preparando tu repaso',
+  loadFailed: 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.',
+};
+const PRACTICE: typeof REVIEW = {
+  close: 'Cerrar práctica',
+  loading: 'Preparando tu práctica',
+  loadFailed: 'No pudimos abrir tu práctica. Lo que ya respondiste está guardado.',
+};
 const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 
 const spokenAnswer = ({ picture, back }: SessionCard) => (picture ? picture.zones.map((z) => z.text).join(', ') : back.replaceAll('|', ', '));
@@ -34,9 +43,12 @@ type Props = {
   onExit: () => void;
   /** Shown at the end instead of the summary of the day. */
   end?: ReactNode;
+  /** Free practice (CU-20): it schedules nothing, so there are no intervals nor "¿Por qué veo esta tarjeta?". */
+  practice?: boolean;
 };
 
-export function ReviewScreen({ session, onExit, end }: Props) {
+export function ReviewScreen({ session, onExit, end, practice = false }: Props) {
+  const texts = practice ? PRACTICE : REVIEW;
   const { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
@@ -53,7 +65,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
-          <IconButton3D accessibilityLabel="Cerrar repaso" onPress={onExit}>
+          <IconButton3D accessibilityLabel={texts.close} onPress={onExit}>
             <CloseIcon color={colors.textOnDark} />
           </IconButton3D>
           {shown ? (
@@ -65,6 +77,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
             </>
           ) : null}
         </View>
+        {practice && shown ? <Text style={styles.practice}>Práctica libre: no cambia tus próximos repasos.</Text> : null}
         {/* A new key per face: each one starts at the top and with nothing chosen or written. */}
         <ScrollView
           key={shown ? `${shown.position}-${shown.card.cardId}-${turned}` : state.phase}
@@ -73,11 +86,11 @@ export function ReviewScreen({ session, onExit, end }: Props) {
         >
           {notice ? <Notice message={notice} /> : null}
           {state.phase === 'loading' ? (
-            <ActivityIndicator accessibilityLabel="Preparando tu repaso" color={colors.amber} size="large" style={styles.fill} />
+            <ActivityIndicator accessibilityLabel={texts.loading} color={colors.amber} size="large" style={styles.fill} />
           ) : null}
           {state.phase === 'error' ? (
             <>
-              <Notice tone="error" message={LOAD_FAILED} />
+              <Notice tone="error" message={texts.loadFailed} />
               <Button3D label="Intentar de nuevo" onPress={retry} />
             </>
           ) : null}
@@ -85,10 +98,18 @@ export function ReviewScreen({ session, onExit, end }: Props) {
           {state.phase === 'answer' ? (
             <>
               <CardFace card={state.shown.card} answered={state.answered} />
-              <WhyCard card={state.shown.card} answered={state.answered} explain={explain} onClose={ignoreNextTap} />
+              {practice ? null : (
+                <WhyCard card={state.shown.card} answered={state.answered} explain={explain} onClose={ignoreNextTap} />
+              )}
               <ReportReviewedCard card={state.shown.card} onClose={ignoreNextTap} />
               {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
-              <RatingButtons previews={state.answered.previews} from={state.answered.at} disabled={state.saving} onRate={rate} />
+              <RatingButtons
+                previews={state.answered.previews}
+                from={state.answered.at}
+                disabled={state.saving}
+                showIntervals={!practice}
+                onRate={rate}
+              />
             </>
           ) : null}
           {state.phase === 'mastered' ? <MasteredView unit={state.unit} onContinue={goOn} /> : null}
@@ -143,6 +164,15 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: spacing.screenX, paddingVertical: 14 },
   count: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnDark },
+  practice: {
+    paddingHorizontal: spacing.screenX,
+    paddingBottom: 12,
+    fontFamily: fonts.bodySemi,
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: 'center',
+    color: colors.mint,
+  },
   content: { flexGrow: 1, gap: 20, paddingHorizontal: spacing.screenX, paddingTop: 6, paddingBottom: 28 },
   options: { gap: 10 },
 });

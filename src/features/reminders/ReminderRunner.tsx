@@ -16,8 +16,8 @@ import { forgetTouched, onArrival, onPermissionAsked, useTouched } from './devic
 import { updateReminders } from './schedule';
 import { hasSomethingDue, type Person, TODAY_PATH } from './upcoming';
 
-/** In a review, the plan, an assessment, the Reto de dominio or whatever else says it is in progress: nothing interrupts it. */
-const isBusy = (path: string) => inProgress() !== null || /^\/(review|reinforcement|attempt)(\/|$)/.test(path);
+/** In a review, a practice, the plan, an assessment, the Reto de dominio or whatever else says it is in progress: nothing interrupts it. */
+const isBusy = (path: string) => inProgress() !== null || /^\/(review|practice|reinforcement|attempt)(\/|$)/.test(path);
 
 export function ReminderRunner() {
   const db: SyncDatabase = useSQLiteContext();
