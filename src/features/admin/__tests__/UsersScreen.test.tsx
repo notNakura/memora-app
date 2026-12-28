@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ApiError } from '../../../services/api/client';
 import type { JoinRequest, Member, RosterResult } from '../../../services/api/admin';
 import { UsersScreen } from '../UsersScreen';
 
@@ -54,6 +55,7 @@ function makeService() {
     removeMember: jest.fn(async () => ({ member: members[0] })),
     reinstateMember: jest.fn(async () => ({ member: members[2] })),
     correctEmail: jest.fn(async (userId: number, email: string) => ({ user: { userId, email } })),
+    resetMemberPassword: jest.fn(async (_membershipId: number): Promise<void> => undefined),
     previewRoster: jest.fn(async () => ({ roster: preview })),
     importRoster: jest.fn(async () => ({ roster: { ...preview, fileName: 'inscritos_SI3_2026-II.csv', rows: [preview.rows[1]] } })),
     lastImport: jest.fn(async () => ({
@@ -130,18 +132,55 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await waitFor(() => expect(service.members).toHaveBeenLastCalledWith({ q: 'hernández', role: undefined, status: undefined }));
   });
 
-  it('member options: change role, reset password (disponible pronto), remove, reinstate', async () => {
+  it('member options: change role, remove, reinstate', async () => {
     const service = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Cambiar a estudiante' }));
     await waitFor(() => expect(service.changeRole).toHaveBeenCalledWith(31, 'student'));
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
-    expect(screen.getByText('Restablecer contraseña estará disponible pronto.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Retirar de la institución' }));
     await waitFor(() => expect(service.removeMember).toHaveBeenCalledWith(31));
     await fireEvent.press(screen.getByRole('button', { name: 'Reincorporar a Tomás Vera' }));
     await waitFor(() => expect(service.reinstateMember).toHaveBeenCalledWith(33));
+  });
+
+  it('resets a password only after confirming, and says where the code went (RF-50)', async () => {
+    const service = await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(screen.getByRole('header', { name: '¿Restablecer la contraseña de María Hernández?' })).toBeTruthy();
+    expect(screen.getByText(/Enviaremos un código a su correo, x@gmail.com/)).toBeTruthy();
+    expect(service.resetMemberPassword).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('header', { name: /Restablecer la contraseña/ })).toBeNull();
+    expect(service.resetMemberPassword).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar código' }));
+    expect(service.resetMemberPassword).toHaveBeenCalledWith(31);
+    expect(await screen.findByText(/Enviamos un código a x@gmail.com. Vence en 15 minutos./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar código' })).toBeNull();
+  });
+
+  it.each([
+    ['NOT_ACTIVE', 409, 'Esta persona no está activa en la institución.'],
+    ['ACCOUNT_NOT_ACTIVATED', 409, 'Esta persona aún no activa su cuenta. Debe crearla en Memora con este mismo correo.'],
+    ['ACCOUNT_DISABLED', 409, 'La cuenta de esta persona está desactivada. Escribe al equipo de Memora.'],
+    ['MEMBER_NOT_FOUND', 404, 'No encontramos a esa persona en la institución.'],
+    ['RESEND_TOO_SOON', 429, 'Espera 42 segundos antes de pedir otro código.'],
+    ['TOO_MANY_ATTEMPTS', 429, 'Demasiados intentos. Intenta de nuevo en 58 minutos.'],
+    ['NETWORK', 0, 'No pudimos conectar con Memora. Revisa tu conexión a internet e intenta de nuevo.'],
+  ])('explains the %s error of a password reset and lets the admin try again', async (code, status, message) => {
+    const service = makeService();
+    service.resetMemberPassword.mockRejectedValueOnce(new ApiError(status, code, message));
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar código' }));
+    expect(await screen.findByRole('alert', { name: message })).toBeTruthy();
+    expect(screen.queryByText(/Enviamos un código/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Enviar código' })).toBeEnabled();
   });
 
   it('corrects the email of a roster person (decision 8a)', async () => {

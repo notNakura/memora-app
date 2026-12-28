@@ -3,10 +3,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type FieldErrors = Partial<Record<string, string>>;
 
+export function validateEmail(email: string): FieldErrors {
+  if (!email.trim()) return { email: 'Escribe tu correo.' };
+  return EMAIL.test(email.trim()) ? {} : { email: 'Escribe un correo válido.' };
+}
+
 export function validateAccess(email: string, password: string): FieldErrors {
-  const errors: FieldErrors = {};
-  if (!email.trim()) errors.email = 'Escribe tu correo.';
-  else if (!EMAIL.test(email.trim())) errors.email = 'Escribe un correo válido.';
+  const errors = validateEmail(email);
   if (!password) errors.password = 'Escribe tu contraseña.';
   else if (password.length < 8) errors.password = 'La contraseña debe tener al menos 8 caracteres.';
   return errors;
