@@ -3,7 +3,7 @@
  */
 // Mazos (17) against the real local schema (Node's SQLite).
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
-import { readDeckLists, type DeckRole } from '../deckList';
+import { readDeckLists, readHiddenDeckIds, type DeckRole } from '../deckList';
 
 const TODAY = new Date(2026, 9, 10, 23, 30);
 const STUDENT = 3;
@@ -25,7 +25,7 @@ async function open(extra = '') {
   );
   const read = (role: DeckRole = 'student', institutionId = 1) =>
     readDeckLists(db, { userId: role === 'student' ? STUDENT : TEACHER, institutionId, role, today: TODAY });
-  return { read };
+  return { read, db };
 }
 
 const run = (raw: Raw, sql: string) => raw.exec(`PRAGMA foreign_keys = OFF; ${sql}; PRAGMA foreign_keys = ON;`);
@@ -56,12 +56,13 @@ describe('which decks appear', () => {
   });
 
   it('only the active institution, without deleted or hidden decks', async () => {
-    const { read } = await open(
+    const { read, db } = await open(
       subscribe(1) + subscribe(2) + deck(11, 'Oculto', STUDENT, '1, 0') + assign(11) + deck(12, 'Eliminado', STUDENT, '0, 1') + assign(12),
     );
     expect(names((await read('student', 1)).mine)).toEqual(['Modelo ER']);
     expect((await read('student', 1)).assigned).toEqual([]);
     expect(names((await read('student', 2)).mine)).toEqual(['Verbos']);
+    expect([...(await readHiddenDeckIds(db))]).toEqual([11]);
   });
 });
 
@@ -71,6 +72,39 @@ describe('what each deck shows', () => {
       subscribe(1) + `INSERT INTO card (card_id, deck_id, front, back, is_active) VALUES (11, 1, 'a', 'b', 1), (12, 1, 'a', 'b', 0);`,
     );
     expect((await read()).mine[0]).toMatchObject({ subjectName: 'SI III', cardCount: 2 });
+  });
+
+  it('author, and which decks are their own even when they hide their name', async () => {
+    const { read } = await open(
+      deck(11, 'Propio', STUDENT) + deck(12, 'Con autora') + assign(12) + deck(13, 'Autor oculto') + assign(13) +
+        `UPDATE deck SET author_name = 'Carla Rojas' WHERE deck_id = 12;`,
+    );
+    const { mine, assigned } = await read();
+    expect(mine[0]).toMatchObject({ isOwn: true, authorName: null });
+    expect(assigned.map((d) => [d.name, d.isOwn, d.authorName])).toEqual([
+      ['Autor oculto', false, null],
+      ['Con autora', false, 'Carla Rojas'],
+    ]);
+  });
+
+  it('locked units as in the daily queue, with the unit to master first', async () => {
+    const card = (id: number, deckId: number, unit: number) =>
+      `INSERT INTO card (card_id, deck_id, unit_id, front, back) VALUES (${id}, ${deckId}, ${unit}, 'a', 'b');`;
+    const { read, db } = await open(
+      `INSERT INTO unit (unit_id, subject_id, number, name) VALUES (21, 1, 1, 'Uno'), (22, 1, 2, 'Dos'), (23, 1, 3, 'Tres'), (24, 1, 4, 'Cuatro');` +
+        deck(11, 'Base') + assign(11) + card(101, 11, 21) +
+        // Unit 2 has no cards in the decks of the student, only in one they do not study: it is skipped.
+        deck(12, 'Avanzado') + assign(12) + card(102, 12, 23) + card(103, 12, 24) + deck(13, 'Ajeno') + card(104, 13, 22),
+    );
+    const locked = async (role?: DeckRole) =>
+      (await read(role)).assigned.map((d) => [d.name, d.lockedUnits.map((u) => [u.number, u.previous])]);
+    expect(await locked()).toEqual([['Avanzado', [[3, 1], [4, 3]]], ['Base', []]]);
+    expect(await locked('teacher')).toEqual([['Avanzado', []], ['Base', []]]);
+
+    await db.execAsync("INSERT INTO card_state (student_id, card_id, status, stability, difficulty) VALUES (3, 101, 'mastered', 30, 5)");
+    expect(await locked()).toEqual([['Avanzado', [[4, 3]]], ['Base', []]]);
+    await db.execAsync("INSERT INTO unit_unlock (student_id, unit_id, granted_by, reason) VALUES (3, 24, 3, 'Reposo')");
+    expect(await locked()).toEqual([['Avanzado', []], ['Base', []]]);
   });
 
   it('nearest exam that has not passed, from the teacher or personal', async () => {

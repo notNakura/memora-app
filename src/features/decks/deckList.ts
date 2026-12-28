@@ -1,5 +1,6 @@
 // Data of Mazos (17), read only from the local database so it works offline (docs/07_sincronizacion.md).
 import type { SyncDatabase } from '../../services/sync/database';
+import { type LockedUnit, readLockedUnits } from './lockedUnits';
 
 export type DeckRole = 'student' | 'teacher';
 
@@ -7,6 +8,9 @@ export type DeckSummary = {
   deckId: number;
   name: string;
   subjectName: string;
+  /** Null when the author chose not to show it. */
+  authorName: string | null;
+  isOwn: boolean;
   /** Active cards only. */
   cardCount: number;
   /** Days until the nearest exam (section or personal) from today on; 0 = today, null = no exam ahead. */
@@ -15,6 +19,8 @@ export type DeckSummary = {
   isEndorsed: boolean;
   /** 0-100, or null while the person has not reviewed any of its cards. */
   mastery: number | null;
+  /** Locked units with cards of this deck, in order; always empty for a teacher. */
+  lockedUnits: LockedUnit[];
 };
 
 export type DeckLists = { assigned: DeckSummary[]; mine: DeckSummary[] };
@@ -25,6 +31,8 @@ type DeckRow = {
   deck_id: number;
   name: string;
   subject_name: string;
+  author_name: string | null;
+  is_own: number;
   is_assigned: number;
   is_mine: number;
   is_endorsed: number;
@@ -62,7 +70,7 @@ progress AS (
    GROUP BY c.deck_id
 )
 SELECT * FROM (
-  SELECT d.deck_id, d.name, subj.name AS subject_name,
+  SELECT d.deck_id, d.name, subj.name AS subject_name, d.author_name, d.author_id = me.user_id AS is_own,
          d.deck_id IN (SELECT deck_id FROM assigned) AS is_assigned,
          (d.author_id = me.user_id OR d.deck_id IN (SELECT deck_id FROM added)) AS is_mine,
          EXISTS (SELECT 1 FROM deck_endorsement de WHERE de.deck_id = d.deck_id AND de.status = 'approved'
@@ -104,6 +112,7 @@ export async function readDeckLists(
 ): Promise<DeckLists> {
   const day = localDay(today);
   const rows = await db.getAllAsync<DeckRow>(decksSql(role), [userId, institutionId, day]);
+  const locked = role === 'student' ? await readLockedUnits(db, userId, today) : new Map<number, LockedUnit[]>();
   const pick = (belongs: (row: DeckRow) => number) =>
     rows
       .filter((row) => belongs(row))
@@ -111,13 +120,22 @@ export async function readDeckLists(
         deckId: row.deck_id,
         name: row.name,
         subjectName: row.subject_name,
+        authorName: row.author_name,
+        isOwn: Boolean(row.is_own),
         cardCount: row.total,
         daysToExam: row.exam_date === null ? null : daysBetween(day, row.exam_date),
         isEndorsed: Boolean(row.is_endorsed),
         mastery: masteryOf(row),
+        lockedUnits: locked.get(row.deck_id) ?? [],
       }))
       .sort(byExamThenName);
   return { assigned: pick((row) => row.is_assigned), mine: pick((row) => row.is_mine) };
+}
+
+/** Decks of the person that an administrator hid: the server still lists them to their author. */
+export async function readHiddenDeckIds(db: SyncDatabase): Promise<Set<number>> {
+  const rows = await db.getAllAsync<{ deck_id: number }>('SELECT deck_id FROM deck WHERE is_hidden', []);
+  return new Set(rows.map((row) => row.deck_id));
 }
 
 /**
