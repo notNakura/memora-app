@@ -138,11 +138,11 @@ describe('Invitar a la sección (26)', () => {
     const { onShare } = await renderInvite();
     expect(await screen.findByText('SK3A26')).toBeTruthy();
     expect(screen.getByText('SI3 · Sección 1 · 32 de 40 cupos')).toBeTruthy();
-    expect(screen.getByText('memora.app/u/SK3A26')).toBeTruthy();
+    expect(screen.getByText('servidor.ejemplo:10000/u/SK3A26')).toBeTruthy();
     expect(screen.getByText('Vence el 30 sep')).toBeTruthy();
     expect(screen.getByLabelText('Código QR para unirse a SI3 · Sección 1')).toBeTruthy();
     await fireEvent.press(screen.getByText('COMPARTIR ENLACE'));
-    expect(onShare).toHaveBeenCalledWith('https://memora.app/u/SK3A26', 'SK3A26');
+    expect(onShare).toHaveBeenCalledWith('https://servidor.ejemplo:10000/u/SK3A26', 'SK3A26');
     await fireEvent.press(screen.getByText('PROYECTAR QR'));
     expect(screen.getByLabelText('Código QR ampliado para proyectar en clase')).toBeTruthy();
   });

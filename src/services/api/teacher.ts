@@ -15,7 +15,7 @@ export type SectionHeader = {
   sectionName: string;
   termName: string;
   joinCode: string;
-  /** memora.app/u/<CODE> (docs/01_producto.md). */
+  /** <address of the server>/u/<CODE>, with its https:// (docs/01_producto.md). */
   inviteLink: string;
   joinMode: JoinMode;
   capacity: number | null;

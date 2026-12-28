@@ -21,7 +21,7 @@ institución y profesora o administradora en otra.
 | Administrador de área | Solo las materias, unidades y secciones de su área (facultad, escuela o programa), incluido asignar el profesor de cada sección. No gestiona lapsos, usuarios, solicitudes de ingreso a la institución ni moderación. Arranca en Gestión académica (35) |
 | Profesor | Trabaja en las secciones que tiene asignadas: invita con código, enlace o QR, elige el modo de ingreso, aprueba solicitudes, crea y asigna mazos, avala mazos de estudiantes, crea evaluaciones, ve notas y el desempeño de cada estudiante, atiende reportes, concede tiempo extra o desbloquea unidades |
 | Estudiante | Se une a secciones (código, enlace o QR), repasa, presenta diagnóstico, Reto de dominio y evaluaciones, crea y comparte mazos, consulta su progreso |
-| Superadministrador de la plataforma | Equipo de Memora (`app_user.is_platform_admin`): suspende instituciones (`institution.status`) o bloquea cuentas (`app_user.is_active`) por abuso desde una herramienta interna del servidor, no desde la app; no ve datos académicos. Las denuncias llegan a soporte@memora.app |
+| Superadministrador de la plataforma | Equipo de Memora (`app_user.is_platform_admin`): suspende instituciones (`institution.status`) o bloquea cuentas (`app_user.is_active`) por abuso desde una herramienta interna del servidor, no desde la app; no ve datos académicos. Las denuncias llegan al correo de soporte del equipo (`SUPPORT_EMAIL` en el servidor) |
 | Planificador de repasos | Proceso automático: calcula con FSRS el próximo repaso, arma la cola del día, propone el Reto y envía recordatorios |
 
 Varias instituciones (universidades, institutos o cursos) usan Memora a la vez con sus datos separados. Un
@@ -62,7 +62,7 @@ Reglas de rol al usar un código:
 
 ## Ingreso a secciones e instituciones
 
-El código, el enlace (`memora.app/u/SK3A26`) y el QR son la misma llave; regenerar el código invalida los tres.
+El código, el enlace (`https://<servidor>/u/SK3A26`, con la dirección del servidor de Memora) y el QR son la misma llave; regenerar el código invalida los tres.
 Lo que impide que entren desconocidos es el **modo de ingreso** de cada sección (`section.join_mode`) y de cada
 institución (`institution.join_mode`):
 

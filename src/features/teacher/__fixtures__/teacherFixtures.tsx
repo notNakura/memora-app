@@ -16,7 +16,7 @@ export const header: SectionHeader = {
   sectionName: 'Sección 1',
   termName: '2026-II',
   joinCode: 'SK3A26',
-  inviteLink: 'memora.app/u/SK3A26',
+  inviteLink: 'https://servidor.ejemplo:10000/u/SK3A26',
   joinMode: 'roster',
   capacity: 40,
   codeExpiresOn: '2026-09-30',
@@ -102,7 +102,7 @@ export function fakeClient(over: Partial<TeacherClient> = {}): jest.Mocked<Teach
     sections: jest.fn(async () => [summary()]),
     section: jest.fn(async () => ({ section: header, students })),
     updateJoinSettings: jest.fn(async (_id, patch) => ({ ...header, ...patch })),
-    regenerateCode: jest.fn(async () => ({ ...header, joinCode: 'TQ7W9M', inviteLink: 'memora.app/u/TQ7W9M' })),
+    regenerateCode: jest.fn(async () => ({ ...header, joinCode: 'TQ7W9M', inviteLink: 'https://servidor.ejemplo:10000/u/TQ7W9M' })),
     requests: jest.fn(async () => ({
       section: header,
       summary: { pending: 3, onRoster: 1, notOnRoster: 2, active: 28 },
