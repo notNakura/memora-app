@@ -53,6 +53,7 @@ jest.mock('../../../services/sync', () => ({
   },
   isSyncing: () => false,
   requestSync: async () => undefined,
+  listDrafts: async () => [],
 }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockEmptyDb }));
 
