@@ -48,12 +48,12 @@ const fromCard = (card: FormCard | null) => {
 };
 type Draft = ReturnType<typeof fromCard>;
 
-function toCard(draft: Draft, key: string): FormCard {
+function toCard(draft: Draft, { key, cardId }: Pick<FormCard, 'key' | 'cardId'>): FormCard {
   const { type, unitId, front, answer, steps, wrong, correct } = draft;
   const back = type === 'ordering' ? trimmed(steps).join(' | ') : answer.trim();
   const others = type === 'ordering' ? [] : trimmed(wrong);
   const options = others.length ? [{ text: correct ?? back, isCorrect: true }, ...others.map((text) => ({ text, isCorrect: false }))] : [];
-  return { key, type, unitId, front: front.trim(), back, options };
+  return { key, cardId, type, unitId, front: front.trim(), back, options };
 }
 
 type Props = {
@@ -78,6 +78,8 @@ export function CardEditor({ card, number, units, error, onSave, onRemove, onClo
   const cursor = useRef<number | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const { type } = draft;
+  /** A copied deck may bring them; their editor has its own Issue. */
+  const isImage = card?.type === 'image_occlusion';
 
   const change = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -86,7 +88,7 @@ export function CardEditor({ card, number, units, error, onSave, onRemove, onClo
   };
   const close = () => (draft === start ? onClose() : setAsking('close'));
   const save = (another: boolean) => {
-    const next = toCard(draft, card?.key ?? newKey());
+    const next = toCard(draft, card ?? { key: newKey() });
     const found: CardErrors = checkCard(next);
     if (type === 'ordering' && draft.steps.some((s) => s.includes('|'))) found.back = 'Un paso no puede llevar el signo |.';
     setErrors(found);
@@ -114,68 +116,74 @@ export function CardEditor({ card, number, units, error, onSave, onRemove, onClo
               <ScreenHeader title={`Tarjeta ${number}`} onBack={close} />
               {error ? <Notice tone="error" message={error} /> : null}
               {justSaved ? <Notice message="Tarjeta guardada. Escribe la siguiente." /> : null}
-              <TabSwitch accessibilityLabel="Tipo de tarjeta" tabs={TYPES} value={type} onChange={(next) => change({ type: next })} />
-              <Text style={typography.secondary}>{TEXTS[type].hint}</Text>
-              {units.length > 0 ? (
-                <View style={styles.unit}>
-                  <SelectField
-                    label="Unidad"
-                    value={draft.unitId === null ? NO_UNIT : String(draft.unitId)}
-                    options={[
-                      { value: NO_UNIT, label: 'Sin unidad' },
-                      ...units.map((u) => ({ value: String(u.unitId), label: `${u.number} · ${u.name}` })),
-                    ]}
-                    onChange={(value) => change({ unitId: value === NO_UNIT ? null : Number(value) })}
-                  />
-                </View>
-              ) : null}
-              <TextField
-                label={TEXTS[type].front}
-                placeholder={TEXTS[type].placeholder}
-                value={draft.front}
-                onChangeText={(front) => change({ front })}
-                onSelectionChange={(e) => (cursor.current = e.nativeEvent.selection.start)}
-                error={errors.front}
-                multiline
-              />
-              {type === 'cloze' ? (
-                <Button3D
-                  label="Poner espacio en blanco"
-                  size="secondary"
-                  tone="dark"
-                  accessibilityHint={`Escribe ${GAP.length} guiones bajos donde está el cursor`}
-                  onPress={addGap}
-                />
-              ) : null}
-              {type === 'ordering' ? (
-                <Lines name="Paso" addLabel="Agregar paso" values={draft.steps} min={2} max={MAX_STEPS} error={errors.back} onChange={(steps) => change({ steps })} />
+              {isImage ? (
+                <Notice message="Las tarjetas de imagen todavía no se pueden corregir. Puedes dejarla como está o quitarla del mazo." />
               ) : (
                 <>
+                  <TabSwitch accessibilityLabel="Tipo de tarjeta" tabs={TYPES} value={type} onChange={(next) => change({ type: next })} />
+                  <Text style={typography.secondary}>{TEXTS[type].hint}</Text>
+                  {units.length > 0 ? (
+                    <View style={styles.unit}>
+                      <SelectField
+                        label="Unidad"
+                        value={draft.unitId === null ? NO_UNIT : String(draft.unitId)}
+                        options={[
+                          { value: NO_UNIT, label: 'Sin unidad' },
+                          ...units.map((u) => ({ value: String(u.unitId), label: `${u.number} · ${u.name}` })),
+                        ]}
+                        onChange={(value) => change({ unitId: value === NO_UNIT ? null : Number(value) })}
+                      />
+                    </View>
+                  ) : null}
                   <TextField
-                    label={type === 'cloze' ? 'Lo que va en el espacio' : 'Respuesta'}
-                    value={draft.answer}
-                    onChangeText={(answer) => change({ answer })}
-                    error={errors.back}
+                    label={TEXTS[type].front}
+                    placeholder={TEXTS[type].placeholder}
+                    value={draft.front}
+                    onChangeText={(front) => change({ front })}
+                    onSelectionChange={(e) => (cursor.current = e.nativeEvent.selection.start)}
+                    error={errors.front}
                     multiline
                   />
-                  <Text accessibilityRole="header" style={typography.heading}>
-                    Opciones incorrectas
-                  </Text>
-                  <Text style={typography.secondary}>
-                    Son opcionales: se usan en las preguntas de selección. Si faltan, se toman respuestas de otras tarjetas del mazo.
-                  </Text>
-                  {draft.correct !== null && draft.wrong.length > 0 ? (
-                    <TextField label="Opción correcta" value={draft.correct} onChangeText={(correct) => change({ correct })} />
+                  {type === 'cloze' ? (
+                    <Button3D
+                      label="Poner espacio en blanco"
+                      size="secondary"
+                      tone="dark"
+                      accessibilityHint={`Escribe ${GAP.length} guiones bajos donde está el cursor`}
+                      onPress={addGap}
+                    />
                   ) : null}
-                  <Lines
-                    name="Opción incorrecta"
-                    addLabel="Agregar opción incorrecta"
-                    values={draft.wrong}
-                    min={0}
-                    max={MAX_WRONG}
-                    error={errors.options}
-                    onChange={(wrong) => change({ wrong })}
-                  />
+                  {type === 'ordering' ? (
+                    <Lines name="Paso" addLabel="Agregar paso" values={draft.steps} min={2} max={MAX_STEPS} error={errors.back} onChange={(steps) => change({ steps })} />
+                  ) : (
+                    <>
+                      <TextField
+                        label={type === 'cloze' ? 'Lo que va en el espacio' : 'Respuesta'}
+                        value={draft.answer}
+                        onChangeText={(answer) => change({ answer })}
+                        error={errors.back}
+                        multiline
+                      />
+                      <Text accessibilityRole="header" style={typography.heading}>
+                        Opciones incorrectas
+                      </Text>
+                      <Text style={typography.secondary}>
+                        Son opcionales: se usan en las preguntas de selección. Si faltan, se toman respuestas de otras tarjetas del mazo.
+                      </Text>
+                      {draft.correct !== null && draft.wrong.length > 0 ? (
+                        <TextField label="Opción correcta" value={draft.correct} onChangeText={(correct) => change({ correct })} />
+                      ) : null}
+                      <Lines
+                        name="Opción incorrecta"
+                        addLabel="Agregar opción incorrecta"
+                        values={draft.wrong}
+                        min={0}
+                        max={MAX_WRONG}
+                        error={errors.options}
+                        onChange={(wrong) => change({ wrong })}
+                      />
+                    </>
+                  )}
                 </>
               )}
               <View style={styles.actions}>
@@ -200,7 +208,7 @@ export function CardEditor({ card, number, units, error, onSave, onRemove, onClo
                     ) : (
                       <Button3D label="Guardar y escribir otra" size="secondary" tone="dark" onPress={() => save(true)} />
                     )}
-                    <Button3D label="Guardar tarjeta" onPress={() => save(false)} />
+                    {isImage ? null : <Button3D label="Guardar tarjeta" onPress={() => save(false)} />}
                   </>
                 )}
               </View>

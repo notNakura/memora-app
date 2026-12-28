@@ -9,7 +9,7 @@ import { DeckDetailScreen } from './DeckDetailScreen';
 import type { DeckScope } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
 import { readHiddenDeckIds, type DeckRole } from './deckList';
-import { savedDeck } from './savedDeck';
+import { savedDeck, savedDeckHref } from './savedDeck';
 import type { LoadCatalog } from './useCatalog';
 import { useDeckDetail, type DeckClient } from './useDeckDetail';
 import { useDeckLists } from './useDeckLists';
@@ -88,14 +88,26 @@ function Deck(scope: DeckScope) {
     detail: async (id) => (await withDeadline(withAccess((token) => decksApi.detail(token, institutionId, id)))).deck,
     copy: async (id, clientId) =>
       (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
+    delete: (id) => withDeadline(withAccess((token) => decksApi.delete(token, institutionId, id))),
   };
   const deck = useDeckDetail(useSQLiteContext(), scope, client);
+  // Coming back from Editar mazo, the server's version shown is the previous one.
+  const { retry } = deck;
+  const opened = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (opened.current) void retry();
+      opened.current = true;
+    }, [retry]),
+  );
   return (
     <DeckDetailScreen
       role={role}
       deck={deck}
       onBack={() => (router.canGoBack() ? router.back() : router.replace(`/${role}/decks` as Href))}
       onOpenDeck={(id) => open(deckHref(id))}
+      onEdit={() => open(`/deck/${scope.deckId}/edit` as Href)}
+      onDeleted={() => router.dismissTo(savedDeckHref(role, 'deleted'))}
     />
   );
 }

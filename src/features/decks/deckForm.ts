@@ -1,6 +1,6 @@
 // Data and rules of Nuevo mazo (19): the same checks as memora-api src/decks/validation.ts, so what is missing is said
 // before sending anything (RF-05, RF-07, CU-05, CU-06).
-import type { CardInput, CatalogDeck, DeckInput } from '../../services/api/decks';
+import type { CardInput, CatalogDeck, DeckInput, DeckPatch } from '../../services/api/decks';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { CardType } from '../review/cardContent';
 import { type DeckRole, localDay, MY_SECTIONS } from './deckList';
@@ -10,8 +10,8 @@ export const GAP = '____';
 const MAX_TEXT = 2000;
 export const MAX_OPTION = 255;
 
-/** `key` identifies the card on the screen: a card not published yet has no id. */
-export type FormCard = Omit<CardInput, 'type'> & { key: string; type: CardType };
+/** `key` identifies the card on the screen; `cardId` is the one of the server, missing until it is published. */
+export type FormCard = Omit<CardInput, 'type'> & { key: string; cardId?: number; type: CardType };
 export type DeckForm = { name: string; subjectId: number | null; visibility: CatalogDeck['visibility']; cards: FormCard[] };
 
 let lastKey = 0;
@@ -109,4 +109,75 @@ export function splitErrors(fields: Record<string, string>, sent: FormCard[]) {
     }
   }
   return { deck, cards };
+}
+
+export type OwnDeck = { form: DeckForm; subject: FormSubject };
+
+/** An own deck as the form shows it, with every card; null when it is not on the phone. */
+export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: number): Promise<OwnDeck | null> {
+  const deck = await db.getFirstAsync<Omit<DeckForm, 'cards'> & { subjectId: number; subjectName: string }>(
+    `SELECT d.name, d.subject_id AS subjectId, d.visibility, s.name AS subjectName FROM deck d JOIN subject s ON s.subject_id = d.subject_id
+      WHERE d.deck_id = ? AND d.author_id = ? AND NOT d.is_deleted AND NOT d.is_hidden`,
+    [deckId, scope.userId],
+  );
+  if (!deck) return null;
+  const { subjectName, ...data } = deck;
+  const cards = await db.getAllAsync<Omit<FormCard, 'key' | 'options'> & { cardId: number }>(
+    `SELECT card_id AS cardId, type, unit_id AS unitId, front, back FROM card WHERE deck_id = ? AND is_active ORDER BY card_id`,
+    [deckId],
+  );
+  const options = await db.getAllAsync<{ cardId: number; text: string; isCorrect: number }>(
+    `SELECT card_id AS cardId, text, is_correct AS isCorrect FROM card_option
+      WHERE card_id IN (SELECT card_id FROM card WHERE deck_id = ?) ORDER BY option_id`,
+    [deckId],
+  );
+  const byCard = new Map<number, FormCard['options']>();
+  for (const { cardId, text, isCorrect } of options) byCard.set(cardId, [...(byCard.get(cardId) ?? []), { text, isCorrect: Boolean(isCorrect) }]);
+  const units = await db.getAllAsync<FormSubject['units'][number]>(
+    'SELECT unit_id AS unitId, number, name FROM unit WHERE subject_id = ? ORDER BY number',
+    [data.subjectId],
+  );
+  // The person may have left the section since: then the subject is not among the ones they can choose.
+  const subject = (await readFormSubjects(db, scope)).find((s) => s.subjectId === data.subjectId);
+  return {
+    form: { ...data, cards: cards.map((c) => ({ ...c, key: newKey(), options: byCard.get(c.cardId) ?? [] })) },
+    subject: subject ?? { subjectId: data.subjectId, name: subjectName, sections: [], units },
+  };
+}
+
+const contentOf = (card: FormCard) => JSON.stringify(toInput(card));
+
+/** What the edit sends: only what changed. `sent` are its cards, to match the errors of the server; null without changes. */
+export function deckChanges(base: DeckForm, form: DeckForm): { patch: DeckPatch; sent: FormCard[] } | null {
+  const before = new Map(base.cards.map((c) => [c.cardId, contentOf(c)]));
+  const sent = form.cards.filter((c) => c.cardId === undefined || before.get(c.cardId) !== contentOf(c));
+  const kept = new Set(form.cards.map((c) => c.cardId));
+  const deletedCardIds = base.cards.flatMap((c) => (kept.has(c.cardId) ? [] : [c.cardId as number]));
+  const patch: DeckPatch = {
+    ...(form.name.trim() !== base.name && { name: form.name.trim() }),
+    ...(form.visibility !== base.visibility && { visibility: form.visibility }),
+    ...(sent.length > 0 && { cards: sent.map((c) => ({ ...toInput(c), cardId: c.cardId })) }),
+    ...(deletedCardIds.length > 0 && { deletedCardIds }),
+  };
+  return Object.keys(patch).length > 0 ? { patch, sent } : null;
+}
+
+/** The server may have added options to a card, never removed them. */
+const isSameCard = (sent: FormCard, saved: FormCard) =>
+  contentOf({ ...sent, options: [] }) === contentOf({ ...saved, options: [] }) &&
+  sent.options.every((o) => saved.options.some((s) => s.text === o.text && s.isCorrect === o.isCorrect));
+
+/**
+ * The same edit over what the server has now, after a try whose answer was lost: the new cards that did arrive take the
+ * id they were given instead of being added again. Cards added from another phone are left alone.
+ */
+export function rebase(base: DeckForm, form: DeckForm, now: DeckForm): { base: DeckForm; form: DeckForm } {
+  const known = new Set(base.cards.map((c) => c.cardId));
+  const arrived = now.cards.filter((c) => !known.has(c.cardId));
+  const cards = form.cards.map((card) => {
+    const at = card.cardId === undefined ? arrived.findIndex((c) => isSameCard(card, c)) : -1;
+    return at < 0 ? card : { ...arrived.splice(at, 1)[0], key: card.key };
+  });
+  const adopted = new Set(cards.map((c) => c.cardId));
+  return { base: { ...now, cards: now.cards.filter((c) => known.has(c.cardId) || adopted.has(c.cardId)) }, form: { ...form, cards } };
 }

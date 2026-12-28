@@ -4,6 +4,7 @@ import type { DeckRole } from './deckList';
 
 const NOTICES = {
   published: 'Tu mazo quedó publicado.',
+  deleted: 'Tu mazo quedó eliminado.',
 };
 export type SavedDeck = keyof typeof NOTICES;
 
