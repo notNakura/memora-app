@@ -38,4 +38,7 @@ it('half a person is nobody', async () => {
   writesLeft = 2;
   await expect(store.set(user(50))).rejects.toThrow('closed');
   expect(await store.get()).toBeNull();
+  writesLeft = Infinity;
+  await store.clear();
+  expect([...items]).toEqual([]);
 });

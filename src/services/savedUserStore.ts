@@ -23,11 +23,15 @@ export function createSavedUserStore(itemOf: (key: string) => SecureItem = secur
     last = next.catch(() => undefined);
     return next;
   };
-  /** The head goes first: without it, the pieces count for nothing. */
-  const drop = async () => {
-    const count = Number(await head.get());
-    await head.clear();
+  /** Pieces kept, counted one by one: if the application closed halfway, the head does not know. */
+  const kept = async () => {
+    let count = 0;
+    while ((await piece(count).get()) !== null) count++;
     return count;
+  };
+  /** From the last one, so that what an interruption leaves can still be counted. */
+  const dropPieces = async (from: number, to: number) => {
+    for (let i = to - 1; i >= from; i--) await piece(i).clear();
   };
   return {
     get: () =>
@@ -40,16 +44,18 @@ export function createSavedUserStore(itemOf: (key: string) => SecureItem = secur
     set: (user) =>
       inOrder(async () => {
         const text = JSON.stringify(user);
-        const before = await drop();
         const count = Math.ceil(text.length / PIECE);
+        // The head goes first: without it, the pieces count for nothing.
+        await head.clear();
+        const before = await kept();
         for (let i = 0; i < count; i++) await piece(i).set(text.slice(i * PIECE, (i + 1) * PIECE));
-        for (let i = count; i < before; i++) await piece(i).clear();
+        await dropPieces(count, before);
         await head.set(String(count));
       }),
     clear: () =>
       inOrder(async () => {
-        const before = await drop();
-        for (let i = 0; i < before; i++) await piece(i).clear();
+        await head.clear();
+        await dropPieces(0, await kept());
       }),
   };
 }

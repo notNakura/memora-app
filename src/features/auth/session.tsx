@@ -282,14 +282,18 @@ export function SessionProvider({
         try {
           return await call(token);
         } catch (err) {
-          if (!(err instanceof ApiError) || err.status !== 401) throw err;
+          if (!(err instanceof ApiError)) throw err;
+          // Renewing would say the same, but only once the access token expires. With a 409 it is the account of someone
+          // else, whose password an administrator wants to reset.
+          if (err.status === 403 && err.code === 'ACCOUNT_DISABLED' && signedInId.current === owner) await endSession(true);
+          if (err.status !== 401) throw err;
         }
       }
       await renew(owner);
       assertSameSession();
       return call(accessToken.current as string);
     },
-    [renew],
+    [renew, endSession],
   );
 
   const value = useMemo<SessionContextValue>(

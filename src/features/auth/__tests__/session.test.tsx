@@ -193,6 +193,24 @@ describe('opening the application again', () => {
     expect([...items]).toEqual([]);
   });
 
+  it('blocking the account ends it at the first answer that says so, and not when it is about someone else', async () => {
+    const { items, users } = phone();
+    const store = memoryStore('refresh-1');
+    const api = fakeApi();
+    await mount(api, store, undefined, users);
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    const answer = (status: number, code: string) => act(async () => void (await ctx.withAccess(() => Promise.reject(new ApiError(status, code, 'x'))).catch(() => undefined)));
+    await answer(403, 'FORBIDDEN');
+    await answer(409, 'ACCOUNT_DISABLED');
+    expect(screen.getByText('in:ana@unerg.edu.ve:v')).toBeTruthy();
+    await answer(403, 'ACCOUNT_DISABLED');
+    expect(screen.getByText('signedOut')).toBeTruthy();
+    expect(ctx.ended).toEqual({ userId: 7 });
+    expect(store.value).toBeNull();
+    expect([...items]).toEqual([]);
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('signing out leaves nothing of the person to open with', async () => {
     const { items, open } = await closed();
     const view = await open(failing(offline));
