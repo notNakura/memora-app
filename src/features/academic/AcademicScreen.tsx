@@ -22,7 +22,7 @@ import type {
 import { ApiError } from '../../services/api/client';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
-import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { useOnReturn } from '../shell/useVisits';
 import type { AcademicClient } from './academicClient';
 import { SectionForm, SubjectForm, TermForm, UnitForm } from './forms';
@@ -442,9 +442,10 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
 }
 
 function Screen({ children }: { children: ReactNode }) {
+  const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -475,7 +476,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingTop: 20,
     paddingHorizontal: spacing.screenX,
-    paddingBottom: TAB_BAR_SPACE,
     gap: 20,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

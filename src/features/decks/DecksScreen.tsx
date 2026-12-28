@@ -12,7 +12,7 @@ import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
-import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { EmptyState, LoadGate, type Loaded } from '../teacher/parts';
 import { DeckCard } from './DeckCard';
 import type { DeckLists, DeckRole } from './deckList';
@@ -75,6 +75,7 @@ type Props = {
 };
 
 export function DecksScreen(props: Props) {
+  const paddingBottom = useTabBarSpace();
   const { role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, onOpenDraft, onDeleteDraft, saved, onReports, onJoinSection } = props;
   const [tab, setTab] = useState<DeckTab>('assigned');
   const savedAt = saved?.at;
@@ -86,7 +87,7 @@ export function DecksScreen(props: Props) {
     saved?.saved === 'queued' && state.status === 'ready' && !state.data.drafts.some((d) => d.status === 'queued' || d.status === 'sent');
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.header}>
             <ScreenHeader title="Mazos" fontSize={32} />
@@ -147,7 +148,7 @@ function JoinSectionRow({ onPress }: { onPress: () => void }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
-  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: TAB_BAR_SPACE, alignItems: 'center' },
+  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, alignItems: 'center' },
   column: { width: '100%', maxWidth: 560, gap: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   list: { gap: 12 },

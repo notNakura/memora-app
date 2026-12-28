@@ -10,7 +10,7 @@ import { Surface3D } from '../../components/Surface3D';
 import type { User } from '../../services/api/client';
 import type { PreferencesPatch } from '../../services/api/profile';
 import { colors, depth, fonts, radius, spacing } from '../../theme';
-import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import {
   EXTENDED_TIME_FACTOR,
   initialsOf,
@@ -35,6 +35,7 @@ type Props = {
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 
 export function ProfileScreen({ user, subtitle, sync, onSync, onSavePreferences, onOpenInstitutions, onOpenSettings }: Props) {
+  const paddingBottom = useTabBarSpace();
   const { preferences, save, error } = usePreferenceState(user, onSavePreferences);
   const name = [user.firstNames, user.lastNames].filter(Boolean).join(' ') || user.email;
   const syncText = syncStatusText(sync);
@@ -42,7 +43,7 @@ export function ProfileScreen({ user, subtitle, sync, onSync, onSavePreferences,
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]}>
         <View style={styles.person}>
           <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Text style={styles.avatarText}>{initialsOf(user)}</Text>
@@ -132,7 +133,7 @@ function RetentionOption({ label, selected, onPress }: { label: string; selected
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
-  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: TAB_BAR_SPACE, gap: 20 },
+  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, gap: 20 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   avatar: {
     width: 60,

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { JoinRequest, Member, RosterResult, StudentStats } from '../../../services/api/admin';
@@ -101,6 +101,25 @@ async function renderScreen(service = makeService(), canManageMembers = true) {
   await screen.findByText('José Ramírez');
   return service;
 }
+
+it('a filter chosen while the screen loads again keeps its own list', async () => {
+  const service = makeService();
+  const at = (visits: number) => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <UsersScreen institutionName="UNERG" service={service} canManageMembers visits={visits} now={() => NOW} />
+    </SafeAreaProvider>
+  );
+  const view = await render(at(0));
+  await screen.findByRole('button', { name: 'Reincorporar a Tomás Vera' });
+  let late: () => void = () => undefined;
+  service.members.mockImplementationOnce(() => new Promise((resolve) => (late = () => resolve({ members }))));
+  await view.rerender(at(1));
+  service.members.mockResolvedValueOnce({ members: [members[0]] });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Profesores' }));
+  await act(async () => late());
+  expect(screen.queryByRole('button', { name: 'Reincorporar a Tomás Vera' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Opciones de María Hernández' })).toBeTruthy();
+});
 
 describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', () => {
   it('shows the texts of design 36', async () => {

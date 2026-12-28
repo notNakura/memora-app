@@ -92,11 +92,14 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
     if (result) setRequests(result.requests);
   }, [run, service]);
 
+  /** Only the latest answer is shown: the filter may change while the screen is loaded again. */
+  const latestMembers = useRef(0);
   const loadMembers = useCallback(
     async (f: Filter, q: string) => {
       if (!canManageMembers) return;
+      const turn = ++latestMembers.current;
       const result = await run(() => service.members(filterQuery(f, q)));
-      if (result) setMembers(result.members);
+      if (result && turn === latestMembers.current) setMembers(result.members);
     },
     [run, service, canManageMembers],
   );
@@ -113,9 +116,11 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
     void loadLastImport();
   }, [loadRequests, loadMembers, loadLastImport]);
 
+  const shown = useRef({ filter, query });
+  shown.current = { filter, query };
   const reload = async () => {
     await loadRequests();
-    await loadMembers(filter, query);
+    await loadMembers(shown.current.filter, shown.current.query);
   };
   useOnReturn(visits, () => void reload());
 
