@@ -1,6 +1,5 @@
 // Pantalla 6 · Inicio del estudiante (CU-10, RF-13, RF-22, RF-59).
-// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png. Reto de dominio is not here yet: it comes with
-// its own Issue.
+// Visual reference: design/pantallas_png/06_Inicio_del_estudiante.png
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +13,8 @@ import { TextLink } from '../../components/TextLink';
 import type { User } from '../../services/api/client';
 import { forSex } from '../../services/genderedText';
 import { colors, depth, fonts, radius, sizes, spacing, typography } from '../../theme';
+import type { ChallengeOffer } from '../challenge/challenge';
+import { OfferCard } from '../challenge/OfferCard';
 import { plural } from '../review/reviewTexts';
 import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
 import { LoadGate, type Loaded } from '../teacher/parts';
@@ -24,9 +25,11 @@ import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, stre
 type Props = {
   user: Pick<User, 'firstNames' | 'sex'>;
   /** `at`: when it was read; the greeting follows it. */
-  state: Loaded<TodayData & { at: Date }>;
+  state: Loaded<TodayData & { at: Date; challenge: ChallengeOffer | null }>;
   onRetry: () => void;
   onStart: () => void;
+  onAcceptChallenge: () => void;
+  onPostponeChallenge: () => void;
   onJoinSection: () => void;
   onOpenDeck: (deckId: number) => void;
   onOpenDecks: () => void;
@@ -36,7 +39,7 @@ type Props = {
   footer?: ReactNode;
 };
 
-export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOpenDeck, onOpenDecks, action, footer }: Props) {
+export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, onPostponeChallenge, onJoinSection, onOpenDeck, onOpenDecks, action, footer }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -46,7 +49,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
             {action}
           </View>
           <LoadGate state={state} onRetry={onRetry}>
-            {({ at, exam, review, summary, decks, hasNoDecks }) => (
+            {({ at, exam, review, summary, decks, hasNoDecks, challenge }) => (
               <>
                 <View>
                   <Header
@@ -65,6 +68,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
                     <ReviewCard review={review} onStart={onStart} />
                   )}
                 </View>
+                {challenge ? <OfferCard offer={challenge} onAccept={onAcceptChallenge} onPostpone={onPostponeChallenge} /> : null}
                 {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
                 {hasNoDecks ? null : footer}
               </>

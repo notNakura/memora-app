@@ -117,12 +117,31 @@ reglas a sus datos para mostrar el logro sin conexión, y al sincronizar recibe 
 
 ## Reto de dominio
 
-- Lo propone el Planificador cada cierto tiempo o antes de una evaluación, no el estudiante.
-- Toma tarjetas `mastered` o con estabilidad alta; unos 2 minutos, 8 s por pregunta, 4 opciones.
-- Acierto a tiempo: `challenge_card.confirmed = true`, se registra como Bien y el intervalo crece.
-- Fallo o tiempo agotado: baja a `review`.
-- Pausar o pedir más tiempo: `challenge.pauses`, `challenge.extra_time_sec`. El tiempo se multiplica por
-  `app_user.time_factor`.
+Lo propone el Planificador, no el estudiante, y se puede dejar para después sin consecuencias.
+
+- **Qué tarjetas:** las de los mazos de la cola del día en estado `mastered`, o en `review` con estabilidad de más de 21 días.
+  No entran las que ya se repasaron hoy. Solo las que tienen cuatro opciones distintas y una sola correcta, igual que en las
+  evaluaciones: las de ordenar y las de imagen no las tienen. Las opciones son las que trae la tarjeta; el teléfono no inventa ninguna.
+- **Cuántas:** de 8 a 15. Si hay más, las de menor probabilidad de recuerdo. Con menos de 8 no se propone.
+- **Cuándo:** si pasaron 7 días desde que empezó el último reto en ese teléfono. Si un mazo tiene en los próximos 3 días un examen
+  o una evaluación sin presentar, bastan 3 días, y el reto lleva solo tarjetas de esos mazos (si reúnen 8).
+- **«Ahora no»:** no se vuelve a proponer en 3 días.
+- **Tiempo:** 8 s por pregunta × `app_user.time_factor`; el total es la suma, unos 2 minutos con 15 tarjetas. Con el lector de
+  pantalla activo se multiplica además por 5, para poder oír la pregunta y las opciones; con letra grande en el teléfono (más de
+  1,3 veces la normal), por 2, porque la pregunta y las opciones ya no caben juntas. Se guarda el tiempo que de verdad se dio.
+- **Acierto a tiempo:** `challenge_card.confirmed = true`, se registra como Bien y el próximo repaso se aleja. Pasa por la misma
+  corrección por tiempo que un repaso.
+- **Fallo o tiempo agotado:** se registra como Otra vez. La tarjeta pasa a `learning`, como con cualquier fallo, y vuelve al repaso
+  del día. Si se agotó el tiempo, no se guarda opción.
+- **Reloj:** corre solo mientras la pregunta está en pantalla y no usa la hora del teléfono, así que cambiarla no da ni quita
+  tiempo. Pausar, salir, bloquear el teléfono o cambiar de aplicación lo detienen, y sigue con los segundos que quedaban; cada vez
+  suma uno a `challenge.pauses`.
+- **Más tiempo:** cada vez que se pide, la pregunta en pantalla recibe el tiempo de otra pregunta y se suma a
+  `challenge.extra_time_sec`. No hay un máximo.
+- **A medias:** se puede seguir durante 24 horas, desde la misma pregunta. Después, o con «Ahora no», queda sin `finished_at`: lo
+  respondido cuenta, lo que faltaba no cuenta como fallo y no da la insignia.
+- **Tarjetas que ya no se pueden preguntar** (se quitó el mazo, se suspendió la institución o se repasaron entretanto): se
+  saltan sin contar como fallo.
 
 ## Evaluaciones
 

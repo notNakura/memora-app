@@ -111,7 +111,7 @@ async function load(db: SyncDatabase, studentId: number, attemptId: string): Pro
 }
 
 /** The same order every time the attempt is opened, and a different one for each person. */
-const orderKey = (attemptId: string, optionId: number) =>
+export const orderKey = (attemptId: string, optionId: number) =>
   [...`${attemptId}:${optionId}`].reduce((hash, c) => Math.imul(hash ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
 /** The card of the question may be inactive: it is the copy of how it was when it was asked. */

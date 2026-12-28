@@ -5,11 +5,11 @@ import { loadCardContext } from './cardMemory';
 import { applyReview, type CardMemory, elapsedDaysAt, type Rating, RATINGS, retrievabilityAt, type ReviewResult } from './fsrs';
 import { countStudyDay } from './streak';
 
-/** Challenges and assessments add their own rules and ids, so they do not go through here. */
-export type ReviewSource = 'review' | 'reinforcement' | 'practice';
+/** The answers of an assessment do not go through here: the server makes them reviews when it grades the attempt. */
+export type ReviewSource = 'review' | 'reinforcement' | 'practice' | 'challenge';
 
 type CardMoment = { studentId: number; cardId: number; now: Date };
-export type RecordReviewInput = CardMoment & { rating: Rating; responseTimeMs: number; source?: ReviewSource };
+export type RecordReviewInput = CardMoment & { rating: Rating; responseTimeMs: number; source?: ReviewSource; challengeId?: string };
 export type RecordedReview = {
   reviewId: string;
   appliedRating: Rating;
@@ -25,58 +25,61 @@ export type RecordedReview = {
  * Writes review_log, card_state, the streak (first review of the day) and their pending_change rows in one
  * transaction. Free practice only adds the review_log row. Throws ReadOnlyInstitutionError, writing nothing, when the institution is suspended.
  */
-export function recordReview(db: SyncDatabase, input: RecordReviewInput): Promise<RecordedReview> {
-  const { studentId, cardId, rating, now, source = 'review' } = input;
+export const recordReview = (db: SyncDatabase, input: RecordReviewInput): Promise<RecordedReview> =>
+  runExclusive(db, () => saveReview(db, input));
+
+/** recordReview inside a transaction of the caller, which already runs in runExclusive. */
+export async function saveReview(db: SyncDatabase, input: RecordReviewInput): Promise<RecordedReview> {
+  const { studentId, cardId, rating, now, source = 'review', challengeId } = input;
   const responseTimeMs = Math.max(0, Math.round(input.responseTimeMs));
-  return runExclusive(db, async () => {
-    await db.execAsync('SAVEPOINT record_review;');
-    try {
-      const { memory, retention } = await loadCardContext(db, studentId, cardId, now);
-      const result = applyReview(memory, { rating, responseTimeMs, at: now, retention });
-      const practice = source === 'practice';
-      const after = practice ? memory : result.memory;
-      const appliedRating = practice ? rating : result.appliedRating;
-      const reviewId = newRecordId();
-      // review_log goes first: the server accepts the card_state that matches its newest review.
-      await recordChange(db, 'review_log', reviewId, 'insert', {
-        review_id: reviewId,
+  await db.execAsync('SAVEPOINT record_review;');
+  try {
+    const { memory, retention } = await loadCardContext(db, studentId, cardId, now);
+    const result = applyReview(memory, { rating, responseTimeMs, at: now, retention });
+    const practice = source === 'practice';
+    const after = practice ? memory : result.memory;
+    const appliedRating = practice ? rating : result.appliedRating;
+    const reviewId = newRecordId();
+    // review_log goes first: the server accepts the card_state that matches its newest review.
+    await recordChange(db, 'review_log', reviewId, 'insert', {
+      review_id: reviewId,
+      student_id: studentId,
+      card_id: cardId,
+      occurred_at: now.toISOString(),
+      source,
+      rating,
+      applied_rating: appliedRating,
+      response_time_ms: responseTimeMs,
+      elapsed_days: result.elapsedDays,
+      retrievability: result.retrievability,
+      new_stability: practice ? null : after.stability,
+      new_difficulty: practice ? null : after.difficulty,
+      challenge_id: challengeId,
+      is_synced: false,
+    });
+    if (!practice) {
+      await recordChange(db, 'card_state', `${studentId}:${cardId}`, 'insert', {
         student_id: studentId,
         card_id: cardId,
-        occurred_at: now.toISOString(),
-        source,
-        rating,
-        applied_rating: appliedRating,
-        response_time_ms: responseTimeMs,
-        elapsed_days: result.elapsedDays,
-        retrievability: result.retrievability,
-        new_stability: practice ? null : after.stability,
-        new_difficulty: practice ? null : after.difficulty,
-        is_synced: false,
+        status: after.status,
+        stability: after.stability,
+        difficulty: after.difficulty,
+        format: after.format,
+        last_review_at: after.lastReviewAt!.toISOString(),
+        due_at: after.dueAt!.toISOString(),
+        lapses: after.lapses,
+        avg_response_ms: after.avgResponseMs,
+        is_leech: after.isLeech,
       });
-      if (!practice) {
-        await recordChange(db, 'card_state', `${studentId}:${cardId}`, 'insert', {
-          student_id: studentId,
-          card_id: cardId,
-          status: after.status,
-          stability: after.stability,
-          difficulty: after.difficulty,
-          format: after.format,
-          last_review_at: after.lastReviewAt!.toISOString(),
-          due_at: after.dueAt!.toISOString(),
-          lapses: after.lapses,
-          avg_response_ms: after.avgResponseMs,
-          is_leech: after.isLeech,
-        });
-        await countStudyDay(db, studentId, now);
-      }
-      await db.execAsync('RELEASE record_review;');
-      const justMastered = memory.status !== 'mastered' && after.status === 'mastered';
-      return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays, justMastered };
-    } catch (err) {
-      await db.execAsync('ROLLBACK TO record_review; RELEASE record_review;');
-      throw err;
+      await countStudyDay(db, studentId, now);
     }
-  });
+    await db.execAsync('RELEASE record_review;');
+    const justMastered = memory.status !== 'mastered' && after.status === 'mastered';
+    return { reviewId, appliedRating, memory: after, intervalDays: practice ? null : result.intervalDays, justMastered };
+  } catch (err) {
+    await db.execAsync('ROLLBACK TO record_review; RELEASE record_review;');
+    throw err;
+  }
 }
 
 export type RatingPreview = { rating: Rating; appliedRating: Rating; dueAt: Date; intervalDays: number };
