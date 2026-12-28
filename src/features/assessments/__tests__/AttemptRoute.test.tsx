@@ -27,6 +27,7 @@ jest.mock('expo-router', () => ({
 const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
+import { hourText } from '../assessmentTexts';
 import { AssessRoute, AttemptRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -111,18 +112,18 @@ it('goes from the first question to the end without telling the result, and a do
   await choose('Opción 11-1');
   await press('Siguiente');
   await choose('Opción 12-1');
+  expect(screen.queryByText(/correct|acert|fall|resultado/i)).toBeNull();
   await press('Terminar', 2);
-  expect(screen.getByText('Evaluación presentada')).toBeTruthy();
-  expect(screen.queryByText(/correct|acert|fall/i)).toBeNull();
+  expect(screen.getByRole('header', { name: 'Resultados' })).toBeTruthy();
   expect(mockHaptics.result).not.toHaveBeenCalled();
   // Once per answer, the last one with the end.
   expect(runSync).toHaveBeenCalledTimes(3);
-  await press('Volver a Evaluar');
+  await press('Volver');
   expect(mockRouter.back).toHaveBeenCalled();
   await screen.unmount();
   await show(<AssessRoute />);
-  expect(screen.getByRole('header', { name: 'Presentadas' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Unidad 2/ })).toBeNull();
+  expect(screen.getByRole('header', { name: 'Historial' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^(Empezar|Continuar)/ })).toBeNull();
 });
 
 it('moves on when the time of a question runs out, also in the background, and ends with the total', async () => {
@@ -140,7 +141,7 @@ it('moves on when the time of a question runs out, also in the background, and e
   expect(screen.getByText('Pregunta 3 de 3')).toBeTruthy();
   expect(screen.getByLabelText('Tiempo restante: 0:05')).toBeTruthy();
   await wait(5000);
-  expect(screen.getByText('Se acabó el tiempo')).toBeTruthy();
+  expect(screen.getByText(/^Se acabó el tiempo\. Las preguntas sin responder/)).toBeTruthy();
   expect(node.all('SELECT finished_at FROM attempt')).toEqual([{ finished_at: '2026-12-20T15:01:00.000Z' }]);
 });
 
@@ -202,11 +203,42 @@ it('an attempt in progress on another phone is shown, but cannot be continued no
   expect(answers()).toEqual([]);
   expect(node.all('SELECT * FROM pending_change')).toEqual([]);
 
-  // Its end arrives with a sync.
-  node.raw.exec("UPDATE attempt SET finished_at = '2026-12-20T15:01:00'");
+  // Its end arrives with a sync, already graded.
+  node.raw.exec("UPDATE attempt SET finished_at = '2026-12-20T15:01:00', mastery_pct = 66.67, grade = 13.33");
   await act(async () => appState('active'));
   await settle();
-  expect(screen.getByText('La presentaste en otro teléfono.')).toBeTruthy();
+  expect(screen.getByText('66,67\u00a0%')).toBeTruthy();
+  expect(screen.getByLabelText('2 tarjetas reforzadas, se alejan en tu calendario')).toBeTruthy();
+  expect(node.all('SELECT * FROM pending_change')).toEqual([]);
+});
+
+it('shows the results of the phone at once and changes them for the ones of the server', async () => {
+  await begin({});
+  node.raw.exec('UPDATE assessment SET show_grade = 1');
+  for (const option of ['Opción 10-1', 'Opción 11-1', 'Opción 12-2']) {
+    await choose(option);
+    await press(option.startsWith('Opción 12') ? 'Terminar' : 'Siguiente');
+  }
+  expect(screen.getByText('66,67\u00a0%')).toBeTruthy();
+  expect(screen.getByText('Meta: 80\u00a0%')).toBeTruthy();
+  expect(screen.getByText('Te faltan 13,33 puntos para la meta.')).toBeTruthy();
+  expect(screen.getByLabelText('1 tarjeta vuelve a Aprendiendo')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Plan de refuerzo de 3 días' })).toBeTruthy();
+  expect(screen.getByText('Nota de la evaluación: 13,33 / 20')).toBeTruthy();
+  expect(screen.getByText(/^Resultado calculado en el teléfono/)).toBeTruthy();
+
+  node.raw.exec('UPDATE attempt SET mastery_pct = 100, grade = 20');
+  await act(async () => appState('active'));
+  await settle();
+  expect(screen.getByRole('header', { name: '¡Meta alcanzada!' })).toBeTruthy();
+  expect(screen.getByLabelText('3 tarjetas reforzadas, se alejan en tu calendario')).toBeTruthy();
+  expect(screen.queryByText(/^Resultado calculado/)).toBeNull();
+  await screen.unmount();
+
+  await show(<AssessRoute />);
+  mockRouter.push.mockClear();
+  await press('Unidad 2. Intento 1 · 100\u00a0% de dominio. Presentada hoy a las ' + hourText(new Date()) + ' · cierra en 3 días. Nota 20 de 20');
+  expect(mockRouter.push).toHaveBeenCalledWith(`/attempt/${mockAttemptId}`);
 });
 
 it('an attempt whose time ran out in a suspended institution does not stop Evaluar from being read', async () => {

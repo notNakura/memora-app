@@ -1,4 +1,4 @@
-// Streak of Ajustes y cuenta (23), read again after freezing it, after every sync and when the
+// Streak of Ajustes y cuenta (23), read again after freezing it, after every sync, at midnight and when the
 // application returns to the foreground, maybe on another day. Null until the first review.
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
@@ -23,13 +23,27 @@ export function useStreakInfo(): { streak: Streak | null; freeze: () => Promise<
     const refresh = () => {
       if (current) reload().catch(() => undefined);
     };
+    let midnight: ReturnType<typeof setTimeout>;
+    const waitForTomorrow = () => {
+      const now = new Date();
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      clearTimeout(midnight);
+      midnight = setTimeout(() => {
+        refresh();
+        waitForTomorrow();
+      }, tomorrow.getTime() - now.getTime());
+    };
     refresh();
+    waitForTomorrow();
     const stop = onSyncFinished(refresh);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (state !== 'active') return;
+      refresh();
+      waitForTomorrow(); // The timer does not run in the background.
     });
     return () => {
       current = false;
+      clearTimeout(midnight);
       stop();
       subscription.remove();
     };

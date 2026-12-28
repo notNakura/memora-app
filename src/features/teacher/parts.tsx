@@ -94,14 +94,17 @@ export function LoadGate<T>({ state, onRetry, children }: { state: Loaded<T>; on
   return <>{children(state.data)}</>;
 }
 
-export const OUTDATED = 'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
+export const OUTDATED = 'No pudimos actualizar esta pantalla: puede que haya cambios que todavía no ves.';
+export const OUTDATED_ENDORSEMENTS =
+  'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
 
-/** What is shown could not be loaded again: a deck decided just now would still look as waiting. */
-export function OutdatedNotice({ reason, onRetry }: { reason: string | null; onRetry: () => void }) {
+/** What is shown could not be loaded again; `text` says what may be old. */
+type OutdatedProps = { reason: string | null; onRetry: () => void; text?: string };
+export function OutdatedNotice({ reason, onRetry, text = OUTDATED }: OutdatedProps) {
   if (reason === null) return null;
   return (
     <View style={styles.gap}>
-      <Notice tone="error" message={`${OUTDATED} ${reason}`} />
+      <Notice tone="error" message={`${text} ${reason}`} />
       <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onRetry} />
     </View>
   );
