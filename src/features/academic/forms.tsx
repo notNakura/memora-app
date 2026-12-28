@@ -19,6 +19,7 @@ import type {
   UnitInput,
 } from '../../services/api/academic';
 import { ApiError } from '../../services/api/client';
+import { localDay } from '../../services/review/dates';
 import { colors, fonts } from '../../theme';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
 
@@ -166,7 +167,8 @@ export function SectionForm({ subjects, teachers, termId, initial, onSubmit }: S
   const [teacherId, setTeacherId] = useState(initial?.teacherId ? String(initial.teacherId) : NO_TEACHER);
   const [joinMode, setJoinMode] = useState<JoinMode>(initial?.joinMode ?? 'roster');
   const [capacity, setCapacity] = useState(initial?.capacity ? String(initial.capacity) : '');
-  const [expires, setExpires] = useState(initial?.codeExpiresAt ? initial.codeExpiresAt.slice(0, 10) : '');
+  const savedExpires = initial?.codeExpiresAt ? initial.codeExpiresAt.slice(0, 10) : '';
+  const [expires, setExpires] = useState(savedExpires);
   const { errors, formError, busy, submit } = useSubmit();
 
   const teacherOptions = [
@@ -184,6 +186,10 @@ export function SectionForm({ subjects, teachers, termId, initial, onSubmit }: S
     if (!name.trim()) local.name = 'Escribe el nombre de la sección.';
     if (capacity.trim() && !/^[1-9]\d{0,4}$/.test(capacity.trim())) local.capacity = 'Escribe el cupo como un número entero.';
     if (expires.trim() && !DATE.test(expires.trim())) local.codeExpiresAt = 'Escribe la fecha de vencimiento como AAAA-MM-DD.';
+    // One already past stays when something else is edited.
+    else if (expires.trim() && expires.trim() !== savedExpires && expires.trim() < localDay(new Date())) {
+      local.codeExpiresAt = 'La fecha de vencimiento debe ser hoy o una fecha futura.';
+    }
     const input: SectionInput = {
       termId,
       name: name.trim(),

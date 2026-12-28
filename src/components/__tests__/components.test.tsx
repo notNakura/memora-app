@@ -68,6 +68,12 @@ describe('TabSwitch', () => {
 });
 
 describe('SelectField', () => {
+  it('shows a long value whole, in several lines', async () => {
+    const label = 'SI3 · Sistemas de Información III';
+    await render(<SelectField label="Materia" value="1" options={[{ value: '1', label }]} onChange={jest.fn()} />);
+    expect(screen.getByText(label).props.numberOfLines).toBeUndefined();
+  });
+
   it('keeps its options out of any other accessible element, so VoiceOver reaches them, and can be closed', async () => {
     const onChange = jest.fn();
     await render(<SelectField label="Materia" value={null} options={[{ value: '1', label: 'SI3' }]} onChange={onChange} />);

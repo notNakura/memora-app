@@ -77,7 +77,8 @@ function makeService() {
     importRoster: jest.fn(async () => ({ roster: { ...preview, fileName: 'inscritos_SI3_2026-II.csv', rows: [preview.rows[1]] } })),
     lastImport: jest.fn(async () => ({
       lastImport: {
-        occurredAt: '2026-11-20T09:00:00',
+        // As the server sends it: UTC.
+        occurredAt: new Date('2026-11-20T09:00:00').toISOString(),
         actorName: 'Pedro Gómez',
         fileName: 'inscritos_SI3_2026-II.csv',
         totalRows: 32,

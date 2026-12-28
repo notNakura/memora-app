@@ -18,7 +18,10 @@ type Props = { client: TeacherClient; sectionId: number; onBack: () => void };
 /** Rows shown before "Ver las N restantes" (mockup 27). */
 const FIRST_ROWS = 4;
 
-/** Mockup 27 sentence after the big number. */
+/**
+ * Mockup 27 sentence after the big number. The server does not tell who got in alone from who the teacher approved: only
+ * how many are in.
+ */
 export function summaryText(s: RequestsSummary): string {
   const parts: string[] = [];
   if (s.onRoster > 0) {
@@ -30,7 +33,7 @@ export function summaryText(s: RequestsSummary): string {
   }
   if (s.notOnRoster > 0) parts.push(s.notOnRoster === 1 ? '1 no está en la lista' : `${s.notOnRoster} no están en la lista`);
   const others =
-    s.active === 0 ? '' : s.active === 1 ? ' Otro 1 entró solo al verificar su correo.' : ` Otros ${s.active} entraron solos al verificar su correo.`;
+    s.active === 0 ? '' : s.active === 1 ? ' Ya hay 1 estudiante en la sección.' : ` Ya hay ${s.active} estudiantes en la sección.`;
   return `${s.pending === 1 ? 'solicitud' : 'solicitudes'}: ${parts.join(' y ')}.${others}`;
 }
 

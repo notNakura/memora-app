@@ -416,6 +416,21 @@ describe('SessionProvider · onboarding and joining', () => {
     expect(ctx.signupChoice).toBeNull();
   });
 
+  it('chooseSignup changes the stored choice; asking to join drops the one of registering an institution', async () => {
+    const choices = memoryChoice('institution');
+    await mountWith(fakeOnboarding(), choices);
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+
+    await act(async () => void (await ctx.joinSection('SK3A26')));
+    expect(choices.value).toBe('student');
+    expect(ctx.signupChoice).toBe('student');
+
+    await act(() => ctx.chooseSignup('teacher'));
+    expect(choices.value).toBe('teacher');
+    await act(async () => void (await ctx.joinSection('SK3A26')));
+    expect(ctx.signupChoice).toBe('teacher');
+  });
+
   it('registerInstitution posts the input, refreshes the user and makes the new institution active', async () => {
     const onboarding = fakeOnboarding();
     const active = memoryActive();

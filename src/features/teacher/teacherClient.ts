@@ -29,6 +29,8 @@ export type TeacherClient = {
   requests(sectionId: number): Promise<{ section: SectionHeader; summary: RequestsSummary; requests: JoinRequest[] }>;
   decide(sectionId: number, decision: 'approve' | 'reject', studentIds: number[]): Promise<number>;
   student(sectionId: number, studentId: number): Promise<StudentPerformance>;
+  /** RF-45: the student stops seeing the section; what they did is kept. */
+  removeStudent(sectionId: number, studentId: number): Promise<void>;
   unlockUnit(sectionId: number, studentId: number, unitId: number, reason: string): Promise<void>;
   previewRoster(sectionId: number, csv: string): Promise<RosterPreview>;
   importRoster(sectionId: number, csv: string): Promise<RosterImport>;
@@ -53,6 +55,7 @@ export function bindTeacherApi(run: AccessRunner, institutionId: number, api: Te
     requests: (sectionId) => run((t) => api.requests(t, i, sectionId)),
     decide: async (sectionId, decision, ids) => (await run((t) => api.decide(t, i, sectionId, decision, ids))).decided,
     student: (sectionId, studentId) => run((t) => api.student(t, i, sectionId, studentId)),
+    removeStudent: (sectionId, studentId) => run((t) => api.removeStudent(t, i, sectionId, studentId)),
     unlockUnit: async (sectionId, studentId, unitId, reason) => {
       await run((t) => api.unlockUnit(t, i, sectionId, studentId, unitId, reason));
     },

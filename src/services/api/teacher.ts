@@ -137,6 +137,8 @@ export const teacherApi = {
     }),
   student: (token: string, institutionId: number, sectionId: number, studentId: number) =>
     request<StudentPerformance>(`${sectionPath(institutionId, sectionId)}/students/${studentId}`, { token }),
+  removeStudent: (token: string, institutionId: number, sectionId: number, studentId: number) =>
+    request<void>(`${sectionPath(institutionId, sectionId)}/students/${studentId}`, { method: 'DELETE', token }),
   unlockUnit: (token: string, institutionId: number, sectionId: number, studentId: number, unitId: number, reason: string) =>
     request<{ unlock: { unitId: number; grantedAt: string } }>(
       `${sectionPath(institutionId, sectionId)}/students/${studentId}/unlocks`,

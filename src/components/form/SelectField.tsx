@@ -32,9 +32,9 @@ export function SelectField<V extends string>({ label, value, options, onChange,
         accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={() => setOpen(true)}
-        style={[fieldStyles.box, fieldStyles.row, error ? fieldStyles.focused : null, disabled && fieldStyles.disabled]}
+        style={[fieldStyles.box, fieldStyles.row, styles.value, error ? fieldStyles.focused : null, disabled && fieldStyles.disabled]}
       >
-        <Text numberOfLines={1} style={[fieldStyles.text, styles.flex, !current && fieldStyles.placeholder]}>
+        <Text style={[fieldStyles.text, styles.flex, !current && fieldStyles.placeholder]}>
           {current?.label ?? placeholder}
         </Text>
         <ChevronDownIcon color={colors.textOnDark} />
@@ -71,6 +71,8 @@ export function SelectField<V extends string>({ label, value, options, onChange,
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // Room for a value of several lines (large letter, long names).
+  value: { paddingVertical: 8 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(3,5,15,0.7)' },
   sheet: {
     maxHeight: '85%',

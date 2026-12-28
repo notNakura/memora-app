@@ -42,12 +42,19 @@ type Props = {
   action?: ReactNode;
 };
 
+type Form = 'join' | 'newArea' | 'rename';
+const AREA_NAME_REQUIRED = 'Escribe el nombre del área.';
+const DATE_FORMAT = 'Escribe la fecha como AAAA-MM-DD o deja el campo vacío.';
+
 /** Who is being named admin: an area (areaId) or the whole institution (null). */
 type Picking = { areaId: number | null } | null;
 
 export function AreasScreen({ institutionName, service, visits = 0, action }: Props) {
   const [data, setData] = useState<Overview | null>(null);
-  const { busy, error, run } = useAction();
+  const { busy, error, fields, run } = useAction();
+  /** The form sent last: its errors go under its fields. */
+  const [sent, setSent] = useState<Form | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [expiry, setExpiry] = useState('');
   const [newArea, setNewArea] = useState<string | null>(null);
@@ -77,13 +84,39 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
   });
 
   /** Runs a change and reloads the screen when it worked. */
-  const change = async (work: () => Promise<unknown>) => {
+  const change = async (work: () => Promise<unknown>, form: Form | null = null) => {
+    setSent(form);
+    setLocalError(null);
     const done = await run(async () => {
       await work();
       return true;
     });
     if (done) await load();
     return done === true;
+  };
+
+  /** Marks a field of the form without asking the server. */
+  const refuse = (form: Form, message: string) => {
+    setSent(form);
+    setLocalError(message);
+  };
+  const fieldError = (form: Form, field: string) => (sent === form ? (localError ?? fields[field]) : undefined);
+  const shownInField = sent !== null && Boolean(fieldError(sent, sent === 'join' ? 'codeExpiresOn' : 'name'));
+
+  const saveExpiry = () => {
+    const date = expiry.trim();
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return refuse('join', DATE_FORMAT);
+    void change(() => service.updateJoin({ codeExpiresOn: date || null }), 'join');
+  };
+  const saveNewArea = async () => {
+    const name = (newArea ?? '').trim();
+    if (!name) return refuse('newArea', AREA_NAME_REQUIRED);
+    if (await change(() => service.createArea(name), 'newArea')) setNewArea(null);
+  };
+  const saveRename = (areaId: number) => {
+    const name = rename.trim();
+    if (!name) return refuse('rename', AREA_NAME_REQUIRED);
+    void change(() => service.renameArea(areaId, name), 'rename');
   };
 
   const startPicking = async (areaId: number | null) => {
@@ -125,7 +158,7 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
 
   return (
     <AdminFrame overline="Administrador de la institución" title={institutionName} action={action}>
-      <ErrorNotice message={error} />
+      <ErrorNotice message={shownInField ? null : error} />
 
       {data ? (
         <>
@@ -162,12 +195,13 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                 onChangeText={setExpiry}
                 placeholder="Sin vencimiento"
                 keyboardType="numbers-and-punctuation"
+                error={fieldError('join', 'codeExpiresOn')}
               />
               <View style={adminStyles.actions}>
                 <PillButton
                   label="Guardar vencimiento"
                   disabled={busy}
-                  onPress={() => void change(() => service.updateJoin({ codeExpiresOn: expiry.trim() || null }))}
+                  onPress={saveExpiry}
                 />
                 <PillButton
                   label="Generar código nuevo"
@@ -181,18 +215,29 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
             </View>
           ) : null}
 
-          <SectionHeader title="Áreas" action="Nueva área" onAction={() => setNewArea('')} />
+          <SectionHeader
+            title="Áreas"
+            action="Nueva área"
+            onAction={() => {
+              setNewArea('');
+              setSent(null);
+            }}
+          />
           {newArea !== null ? (
             <View style={adminStyles.panel}>
-              <TextField label="Nombre del área" value={newArea} onChangeText={setNewArea} placeholder="Odontología" />
+              <TextField
+                label="Nombre del área"
+                value={newArea}
+                onChangeText={setNewArea}
+                placeholder="Odontología"
+                error={fieldError('newArea', 'name')}
+              />
               <Button3D
                 label="Guardar área"
                 size="secondary"
                 tone="amber"
                 disabled={busy}
-                onPress={async () => {
-                  if (await change(() => service.createArea(newArea.trim()))) setNewArea(null);
-                }}
+                onPress={() => void saveNewArea()}
               />
               <TextLink label="Cancelar" onPress={() => setNewArea(null)} />
             </View>
@@ -206,10 +251,11 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
             <View key={area.areaId} style={styles.list}>
               <Card3D
                 tone="white"
-                accessibilityLabel={`Abrir ${area.name}`}
+                accessibilityLabel={`Abrir ${area.name}. ${areaLine(area)}`}
                 onPress={() => {
                   setOpenArea(openArea === area.areaId ? null : area.areaId);
                   setRename(area.name);
+                  setSent(null);
                   setPicking(null);
                 }}
               >
@@ -225,12 +271,12 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                     onPress={() => void startPicking(area.areaId)}
                   />
                   {picking?.areaId === area.areaId ? picker : null}
-                  <TextField label="Nombre del área" value={rename} onChangeText={setRename} />
+                  <TextField label="Nombre del área" value={rename} onChangeText={setRename} error={fieldError('rename', 'name')} />
                   <View style={adminStyles.actions}>
                     <PillButton
                       label="Guardar nombre"
                       disabled={busy}
-                      onPress={() => void change(() => service.renameArea(area.areaId, rename.trim()))}
+                      onPress={() => saveRename(area.areaId)}
                     />
                     <PillButton
                       label="Eliminar área"

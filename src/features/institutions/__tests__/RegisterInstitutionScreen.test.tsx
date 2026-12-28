@@ -104,4 +104,13 @@ describe('RegisterInstitutionScreen (pantalla 33, RF-57, CU-33)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
     expect(onBack).toHaveBeenCalled();
   });
+
+  it('as the start screen it has ways out; opened from another one, only Volver', async () => {
+    const exits = { onChooseAgain: jest.fn(), onUseCode: jest.fn(), onSignOut: jest.fn() };
+    await renderScreen({ exits });
+    await fireEvent.press(screen.getByRole('link', { name: 'Volver a elegir cómo usar Memora' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'Unirme con un código' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    for (const exit of Object.values(exits)) expect(exit).toHaveBeenCalledTimes(1);
+  });
 });

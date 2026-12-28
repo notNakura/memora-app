@@ -87,6 +87,12 @@ describe('teacherApi', () => {
     ]);
   });
 
+  it('removeStudent deletes the student of the section and accepts the empty answer', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204 } as Response);
+    await expect(teacherApi.removeStudent('tok', 7, 3, 12)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(`${base}/sections/3/students/12`, { method: 'DELETE', headers: getHeaders, body: undefined });
+  });
+
   it('passes the server error through', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(404, { error: { code: 'SECTION_NOT_FOUND', message: 'No encontramos esta sección.' } }),

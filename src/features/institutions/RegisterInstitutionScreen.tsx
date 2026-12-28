@@ -9,6 +9,7 @@ import { Button3D } from '../../components/Button3D';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
+import { TextLink } from '../../components/TextLink';
 import { ApiError, type InstitutionType } from '../../services/api/client';
 import type { RegisterInstitutionInput } from '../../services/api/onboarding';
 import { colors, fonts, radius, spacing } from '../../theme';
@@ -28,9 +29,11 @@ type Props = {
   email: string;
   onRegister: (input: RegisterInstitutionInput) => Promise<void>;
   onBack?: () => void;
+  /** Ways out when it is the start screen, where there is nothing to go back to. */
+  exits?: { onChooseAgain: () => void; onUseCode: () => void; onSignOut: () => void };
 };
 
-export function RegisterInstitutionScreen({ email, onRegister, onBack }: Props) {
+export function RegisterInstitutionScreen({ email, onRegister, onBack, exits }: Props) {
   const [name, setName] = useState('');
   const [type, setType] = useState<InstitutionType>('university');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -135,6 +138,14 @@ export function RegisterInstitutionScreen({ email, onRegister, onBack }: Props) 
             onPress={() => submit(false)}
             disabled={busy || !!duplicate}
           />
+          {exits ? (
+            <View style={styles.exits}>
+              <Text style={styles.help}>¿No vas a registrar una institución?</Text>
+              <TextLink label="Unirme con un código" tone="primary" onPress={exits.onUseCode} />
+              <TextLink label="Volver a elegir cómo usar Memora" tone="primary" onPress={exits.onChooseAgain} />
+              <TextLink label="Cerrar sesión" onPress={exits.onSignOut} />
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -152,6 +163,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
+    alignContent: 'center',
     gap: 10,
     minHeight: 52,
     paddingHorizontal: 16,
@@ -174,4 +186,5 @@ const styles = StyleSheet.create({
   },
   help: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnDark },
   footer: { marginTop: 'auto', gap: 12 },
+  exits: { alignItems: 'center', marginTop: 4 },
 });

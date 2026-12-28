@@ -98,7 +98,7 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
 
   it('names an area admin from the active members (CU-34 steps 4-6)', async () => {
     const service = await renderScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Abrir Ciencias de la Salud' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Abrir Ciencias de la Salud/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Asignar administrador' }));
     await fireEvent.press(await screen.findByRole('radio', { name: 'Luis Pérez. luis@gmail.com' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Nombrar administrador' }));
@@ -134,5 +134,45 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ codeExpiresOn: '2027-01-31' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Generar código nuevo' }));
     await waitFor(() => expect(service.regenerateCode).toHaveBeenCalled());
+  });
+
+  it('the screen reader hears the subjects and the admin of each area', async () => {
+    await renderScreen();
+    expect(screen.getByRole('button', { name: 'Abrir Odontología. 9 materias · administra Ana Torres' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Abrir Ciencias de la Salud. Sin administrador de área' })).toBeTruthy();
+  });
+
+  it('an area without a name is marked in its own field and is not sent', async () => {
+    const service = await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Nueva área' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar área' }));
+    expect(screen.getByText('Escribe el nombre del área.')).toBeTruthy();
+    expect(screen.getByLabelText('Nombre del área').props['aria-invalid']).toBe(true);
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Abrir Odontología/ }));
+    expect(screen.queryByText('Escribe el nombre del área.')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Nombre del área'), ' ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar nombre' }));
+    expect(screen.getByText('Escribe el nombre del área.')).toBeTruthy();
+    expect(service.createArea).not.toHaveBeenCalled();
+    expect(service.renameArea).not.toHaveBeenCalled();
+  });
+
+  it('a past expiry date says what is wrong in the field, once', async () => {
+    const service = makeService();
+    const past = 'La fecha de vencimiento debe ser hoy o una fecha futura.';
+    service.updateJoin.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { codeExpiresOn: past }));
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Ingreso' }));
+    const field = screen.getByLabelText('Vence el (AAAA-MM-DD)');
+    await fireEvent.changeText(field, '31/01/2027');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
+    expect(screen.getByText('Escribe la fecha como AAAA-MM-DD o deja el campo vacío.')).toBeTruthy();
+    expect(service.updateJoin).not.toHaveBeenCalled();
+    await fireEvent.changeText(field, '2020-01-31');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
+    expect(await screen.findByText(past)).toBeTruthy();
+    expect(screen.queryByText('Revisa los datos marcados.')).toBeNull();
   });
 });

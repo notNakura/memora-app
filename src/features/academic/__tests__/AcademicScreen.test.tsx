@@ -182,7 +182,7 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'María Hernández' }));
     await fireEvent.press(screen.getByRole('radio', { name: /^Con aprobación/ }));
     await fireEvent.changeText(screen.getByLabelText('Cupo (opcional)'), '35');
-    await fireEvent.changeText(screen.getByLabelText('El código vence (opcional)'), '2026-12-15');
+    await fireEvent.changeText(screen.getByLabelText('El código vence (opcional)'), '2099-12-15');
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar sección' }));
     expect(client.createSection).toHaveBeenCalledWith(10, {
       termId: 3,
@@ -190,7 +190,7 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
       teacherId: 4,
       joinMode: 'approval',
       capacity: 35,
-      codeExpiresAt: '2026-12-15',
+      codeExpiresAt: '2099-12-15',
     });
   });
 
@@ -210,6 +210,20 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     expect(screen.getByText('Revisa los datos marcados.')).toBeTruthy();
   });
 
+  it('marks a past expiry date in its field, but keeps one that was already saved', async () => {
+    const client = fakeClient({ sections: jest.fn(async () => [...sections.slice(1), section({ codeExpiresAt: '2020-01-31T23:59:59' })]) });
+    await renderScreen({ client });
+    await fireEvent.press(screen.getByRole('button', { name: /^SI3 · Sección 1/ }));
+    const field = await screen.findByLabelText('El código vence (opcional)');
+    await fireEvent.changeText(field, '2020-02-01');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar sección' }));
+    expect(screen.getByText('La fecha de vencimiento debe ser hoy o una fecha futura.')).toBeTruthy();
+    expect(client.updateSection).not.toHaveBeenCalled();
+    await fireEvent.changeText(field, '2020-01-31');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar sección' }));
+    expect(client.updateSection).toHaveBeenCalledWith(1, expect.objectContaining({ codeExpiresAt: '2020-01-31' }));
+  });
+
   it('renews the code and archives a section from its sheet', async () => {
     const { client } = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: /^SI3 · Sección 1/ }));
@@ -225,6 +239,9 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Materias' }));
     expect(await screen.findByText('SI3 · Sistemas de Información III')).toBeTruthy();
     expect(screen.getByText('Unidad 1 · Fundamentos')).toBeTruthy();
+    // WCAG 2.5.8, rule 6: 44 px, also in width.
+    const target = StyleSheet.flatten(screen.getByRole('link', { name: 'Quitar' }).props.style);
+    expect([target.minWidth, target.minHeight]).toEqual([44, 44]);
     await fireEvent.press(screen.getByRole('button', { name: 'Nueva materia' }));
     await fireEvent.changeText(screen.getByLabelText('Código'), 'BD1');
     await fireEvent.changeText(screen.getByLabelText('Nombre de la materia'), 'Base de Datos');
