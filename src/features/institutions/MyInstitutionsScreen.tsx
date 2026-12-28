@@ -99,9 +99,14 @@ export function MyInstitutionsScreen({
   onBack,
 }: Props) {
   const rows = activeInstitutions(user.memberships);
-  const chosenRoleIsActive = rows.some((row) => row.id === activeInstitutionId && row.role === activeRole);
+  // Without one chosen, the open one is where the application starts: the widest role, in its first institution (startRoute).
+  const startRole = ROLE_ORDER.find((role) => rows.some((row) => row.role === role));
+  const openId = rows.some((row) => row.id === activeInstitutionId)
+    ? activeInstitutionId
+    : rows.find((row) => row.role === startRole)?.id;
+  const chosenRoleIsActive = rows.some((row) => row.id === openId && row.role === activeRole);
   const isSelected = (row: InstitutionRow) =>
-    row.id === activeInstitutionId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
+    row.id === openId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
   const pending = [
     ...user.memberships
       .filter((m) => m.status === 'pending')

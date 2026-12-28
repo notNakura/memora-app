@@ -2,6 +2,7 @@
 // before adding anything. Nothing changes in the form until "Agregar". Everything happens on the phone.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { FieldError } from '../../components/form/FieldError';
@@ -40,6 +41,7 @@ function limitText(limit: 'cards' | 'size', count: number, lastRow?: number) {
 }
 
 export function ImportCards({ units, countThatFit, onPickFile, onAdd, onClose }: Props) {
+  const reduceMotion = useReducedMotion();
   const [file, setFile] = useState<(CardFile & Pick<CsvFile, 'name'>) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export function ImportCards({ units, countThatFit, onPickFile, onAdd, onClose }:
     : [];
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.safe}>
           {/* A list: only the rows in view are drawn. */}
