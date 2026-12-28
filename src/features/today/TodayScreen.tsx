@@ -30,7 +30,7 @@ type Props = {
   onJoinSection: () => void;
   onOpenDeck: (deckId: number) => void;
   onOpenDecks: () => void;
-  /** At the right of the streak. */
+  /** At the right of the streak; also while it loads and when it fails. */
   action?: ReactNode;
 };
 
@@ -39,13 +39,13 @@ export function TodayScreen({ user, state, onRetry, onStart, onJoinSection, onOp
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.column}>
+          <View style={styles.top}>
+            {state.status === 'ready' ? <StreakChip days={state.data.streakDays} /> : <View />}
+            {action}
+          </View>
           <LoadGate state={state} onRetry={onRetry}>
-            {({ at, streakDays, exam, review, summary, decks, hasNoDecks }) => (
+            {({ at, exam, review, summary, decks, hasNoDecks }) => (
               <>
-                <View style={styles.top}>
-                  <StreakChip days={streakDays} />
-                  {action}
-                </View>
                 <View>
                   <Header
                     title={greeting(at, user.firstNames)}
