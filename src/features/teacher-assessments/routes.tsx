@@ -16,6 +16,7 @@ import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { teacherHrefs, toId, useVisits } from '../teacher/routes';
 import { teacherInstitutionFor } from '../teacher/teacherClient';
 import { AssessmentFormScreen } from './AssessmentFormScreen';
+import { ArchivedScreen } from './ArchivedScreen';
 import { AssessmentsScreen } from './AssessmentsScreen';
 import { type AssessmentsClient, bindAssessments } from './client';
 import { type AssessmentForm, changesOf, formOf, type FormSection, inputOf, isDraftOf, lockedFields, newForm, readSections } from './form';
@@ -25,12 +26,14 @@ import { useAssessmentForm } from './useAssessmentForm';
 import { useReview } from './useReview';
 
 const reviewHref = (assessmentId: number, created = '') => `/teacher-assessment/${assessmentId}${created}` as Href;
-const editHref = (assessmentId: number) => `/teacher-assessment/${assessmentId}/edit` as Href;
+export const editHref = (assessmentId: number) => `/teacher-assessment/${assessmentId}/edit` as Href;
+const gradesHref = (assessmentId: number) => `/teacher-assessment/${assessmentId}/grades` as Href;
+const archivedHref = '/teacher-assessment/archived' as Href;
 
 type Scope = { userId: number; institutionId: number; client: AssessmentsClient };
 
 /** The teacher and their active institution, or null while there is none. */
-function useScope(): Scope | null {
+export function useScope(): Scope | null {
   const { user, activeInstitutionId, withAccess } = useSession();
   const institutionId = user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null;
   const userId = user?.id;
@@ -63,11 +66,21 @@ export function AssessmentsRoute() {
       visits={visits}
       onNew={() => open(teacherHrefs.newAssessment())}
       onOpen={(id) => open(reviewHref(id))}
+      onGrades={(id) => open(gradesHref(id))}
+      onArchived={() => open(archivedHref)}
     />
   );
 }
 
-function useGoBack() {
+/** Assessments of the archived sections. */
+export function ArchivedAssessmentsRoute() {
+  const scope = useScope();
+  const open = useOpenOnce();
+  const goBack = useGoBack();
+  return scope ? <ArchivedScreen key={scope.institutionId} client={scope.client} onBack={goBack} onGrades={(id) => open(gradesHref(id))} /> : null;
+}
+
+export function useGoBack() {
   const router = useRouter();
   return () => (router.canGoBack() ? router.back() : router.replace(teacherHrefs.evaluations));
 }
@@ -254,7 +267,7 @@ function GuardedForm({ onSaved, ...form }: GuardedProps) {
   );
 }
 
-function LeaveSheet({ visible, onStay, onLeave }: { visible: boolean; onStay: () => void; onLeave: () => void }) {
+export function LeaveSheet({ visible, onStay, onLeave }: { visible: boolean; onStay: () => void; onLeave: () => void }) {
   return (
     <Sheet visible={visible} title="No has guardado los cambios" onClose={onStay}>
       <Text style={typography.body}>Si sales ahora, se pierde lo que cambiaste y no guardaste.</Text>

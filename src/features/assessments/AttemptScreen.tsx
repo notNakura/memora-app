@@ -141,27 +141,11 @@ function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }
   );
 }
 
-/** Refused, finished, of another phone, suspended or paused. The question is hidden in a pause: its time is not running. */
+/** Refused, of another phone, suspended or paused; a finished one shows its results (14). The question is hidden in a pause: its time is not running. */
 function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onResume: () => void; onExit: () => void }) {
   const back = <Button3D label="Volver a Evaluar" onPress={onExit} />;
   if (attempt.refusal !== null) return <Message title="Este intento no cuenta" text={refusalText(attempt.refusal)}>{back}</Message>;
-  if (!attempt.startedHere) {
-    return attempt.isFinished ? (
-      <Message title="Evaluación presentada" text="La presentaste en otro teléfono.">{back}</Message>
-    ) : (
-      <Message title="Evaluación en curso" text={ELSEWHERE}>{back}</Message>
-    );
-  }
-  if (attempt.isFinished) {
-    return (
-      <Message
-        title={attempt.answered < attempt.total ? 'Se acabó el tiempo' : 'Evaluación presentada'}
-        text="Tus respuestas están guardadas en el teléfono. Se envían solas cuando hay conexión."
-      >
-        {back}
-      </Message>
-    );
-  }
+  if (!attempt.startedHere) return <Message title="Evaluación en curso" text={ELSEWHERE}>{back}</Message>;
   if (attempt.isSuspended) return <Message title="Evaluación en curso" text={READ_ONLY_MESSAGE}>{back}</Message>;
   return (
     <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra.">

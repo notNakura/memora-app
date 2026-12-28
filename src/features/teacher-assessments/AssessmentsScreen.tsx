@@ -23,9 +23,12 @@ type Props = {
   onNew: () => void;
   /** Revisar preguntas (31), or the assessment once it is published. */
   onOpen: (assessmentId: number) => void;
+  /** Notas de la evaluación (32), once it is published. */
+  onGrades: (assessmentId: number) => void;
+  onArchived: () => void;
 };
 
-export function AssessmentsScreen({ client, notice, visits, onNew, onOpen }: Props) {
+export function AssessmentsScreen({ client, notice, visits, onNew, onOpen, onGrades, onArchived }: Props) {
   const { state, outdated, reload, setData } = useLoad(() => client.list(), visits);
   const [asked, setAsked] = useState<AssessmentSummary | null>(null);
   const [deleted, setDeleted] = useState<{ text: string; visits: number } | null>(null);
@@ -75,10 +78,19 @@ export function AssessmentsScreen({ client, notice, visits, onNew, onOpen }: Pro
           assessments.length === 0 ? (
             <EmptyState title="Aún no tienes evaluaciones" message="Crea una con las tarjetas de un mazo asignado a tu sección." />
           ) : (
-            assessments.map((a) => <AssessmentCard key={a.assessmentId} assessment={a} onOpen={() => onOpen(a.assessmentId)} onDelete={() => ask(a)} />)
+            assessments.map((a) => (
+              <AssessmentCard
+                key={a.assessmentId}
+                assessment={a}
+                onOpen={() => onOpen(a.assessmentId)}
+                onGrades={() => onGrades(a.assessmentId)}
+                onDelete={() => ask(a)}
+              />
+            ))
           )
         }
       </LoadGate>
+      {state.status === 'ready' ? <Button3D label="Secciones archivadas" size="secondary" tone="dark" onPress={onArchived} /> : null}
       <Sheet visible={asked !== null} title="¿Eliminar este borrador?" onClose={() => ask(null)}>
         <Text style={typography.body}>{`Se eliminará «${asked?.title}» con sus preguntas y no se puede recuperar. Ningún estudiante la ha visto.`}</Text>
         {problem ? <Notice tone="error" message={problem} /> : null}
@@ -97,7 +109,15 @@ export function AssessmentsScreen({ client, notice, visits, onNew, onOpen }: Pro
 
 const TAG_COLORS = { draft: colors.amber, scheduled: colors.mint, open: colors.teal, closed: colors.lilac };
 
-function AssessmentCard({ assessment, onOpen, onDelete }: { assessment: AssessmentSummary; onOpen: () => void; onDelete: () => void }) {
+type CardProps = {
+  assessment: AssessmentSummary;
+  /** Without it, only its grades can be read. */
+  onOpen?: () => void;
+  onGrades: () => void;
+  onDelete?: () => void;
+};
+
+export function AssessmentCard({ assessment, onOpen, onGrades, onDelete }: CardProps) {
   const { title, phase, sectionName, subjectName, deckName, questionCount, minMastery, studentCount, submittedCount } = assessment;
   const open = phase === 'draft' ? 'Continuar' : 'Ver';
   return (
@@ -114,8 +134,20 @@ function AssessmentCard({ assessment, onOpen, onDelete }: { assessment: Assessme
           <Text style={t.onLight}>{`${submittedCount} de ${plural(studentCount, 'estudiante la presentó', 'estudiantes la presentaron')}`}</Text>
         ) : null}
         <View style={styles.actions}>
-          <Button3D label={open} accessibilityLabel={`${open} ${title}`} size="secondary" tone="ink" onPress={onOpen} style={styles.action} />
-          {phase === 'draft' ? (
+          {phase === 'draft' ? null : (
+            <Button3D label="Notas" accessibilityLabel={`Notas de ${title}`} size="secondary" tone="ink" onPress={onGrades} style={styles.action} />
+          )}
+          {onOpen ? (
+            <Button3D
+              label={open}
+              accessibilityLabel={`${open} ${title}`}
+              size="secondary"
+              tone={phase === 'draft' ? 'ink' : 'dark'}
+              onPress={onOpen}
+              style={styles.action}
+            />
+          ) : null}
+          {phase === 'draft' && onDelete ? (
             <Button3D
               label="Eliminar"
               accessibilityLabel={`Eliminar el borrador ${title}`}

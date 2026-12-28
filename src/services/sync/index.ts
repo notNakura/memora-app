@@ -5,7 +5,8 @@ export { recordChange, isInstitutionReadOnly, ReadOnlyInstitutionError, READ_ONL
 export { countPending } from './pending';
 export { syncNow, isSyncing, lastSyncOutcome, onSyncFinished, type SyncOutcome, type SyncDeps } from './syncNow';
 export {
-  deleteDraft, type Draft, type DraftDeck, type DraftOwner, type DraftSummary, holdDraft, listDrafts, readDraft, releaseDraft, saveDraft,
+  deleteDraft, deleteEdit, type Draft, type DraftDeck, type DraftOwner, type DraftSummary, holdDraft, listDrafts, readDraft, readEdit,
+  releaseDraft, saveDraft, saveEdit,
 } from './deckDrafts';
 export { requestSync } from './requestSync';
 export { startAutoSync } from './scheduler';

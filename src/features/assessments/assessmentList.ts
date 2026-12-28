@@ -3,6 +3,7 @@ import { parseUtc } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { refusalOf } from '../../services/sync/refusedAttempts';
 import { MY_SECTIONS } from '../decks/deckList';
+import type { AttemptResult } from './attemptResults';
 import { type TimeLimits, timeLimits } from './timeLimits';
 
 /** upcoming: not open yet. open: can start now. closed: closed without an attempt of the person. */
@@ -28,7 +29,9 @@ export type AssessmentSummary = {
   isPaused: boolean;
   /** The attempt in progress started on another phone, the only one that can go on with it. */
   isElsewhere: boolean;
-  /** Why the server refused the attempt of this phone, which does not count. */
+  /** Its second attempt can start. */
+  isRetake: boolean;
+  /** Why the server refused an attempt of this phone, which does not count. */
   refusal: string | null;
 };
 
@@ -60,7 +63,9 @@ my_section AS (${MY_SECTIONS.student})
 SELECT a.assessment_id, a.title, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
        a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, x.assessment_id IS NOT NULL AS has_exception,
        (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at,
-       t.paused_at, t.started_here, ${refusalOf('t.attempt_id')} AS refusal
+       t.paused_at, t.started_here,
+       (SELECT ${refusalOf('n.attempt_id')} FROM attempt n WHERE n.assessment_id = a.assessment_id AND n.student_id = me.user_id
+           AND ${refusalOf('n.attempt_id')} IS NOT NULL ORDER BY n.attempt_number LIMIT 1) AS refusal
   FROM me
   JOIN app_user u ON u.user_id = me.user_id
   JOIN area ar ON ar.institution_id = me.institution_id
@@ -70,7 +75,8 @@ SELECT a.assessment_id, a.title, s.name AS subject_name, a.opens_at, a.closes_at
   LEFT JOIN assessment_exception x ON x.assessment_id = a.assessment_id AND x.student_id = me.user_id
   LEFT JOIN attempt t ON t.assessment_id = a.assessment_id AND t.student_id = me.user_id
        AND t.attempt_number = (SELECT MAX(n.attempt_number) FROM attempt n
-                                WHERE n.assessment_id = a.assessment_id AND n.student_id = me.user_id)
+                                WHERE n.assessment_id = a.assessment_id AND n.student_id = me.user_id
+                                  AND ${refusalOf('n.attempt_id')} IS NULL)
  WHERE a.type = 'teacher' AND a.status <> 'draft' AND a.section_id IN (SELECT section_id FROM my_section)`;
 
 /** Same rule as the server (memora-api, src/sync/attempts.ts): the later date, whatever the status says. */
@@ -89,7 +95,7 @@ export function phaseWithoutAttempt(opensAt: Date | null, closesAt: Date | null,
 function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
   const opensAt = parseUtc(row.opens_at);
   const closesAt = closingDate(row);
-  const attempted = row.refusal !== null ? null : row.finished_at ? 'presented' : row.started_at ? 'in_progress' : null;
+  const attempted = row.finished_at ? 'presented' : row.started_at ? 'in_progress' : null;
   return {
     assessmentId: row.assessment_id,
     title: row.title,
@@ -104,6 +110,7 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
     finishedAt: parseUtc(row.finished_at),
     isPaused: row.paused_at !== null,
     isElsewhere: attempted === 'in_progress' && !row.started_here,
+    isRetake: false,
     refusal: row.refusal,
   };
 }
@@ -126,3 +133,11 @@ export async function readAssessments(db: SyncDatabase, { userId, institutionId,
   const rows = await runExclusive(db, () => db.getAllAsync<AssessmentRow>(ASSESSMENTS, [userId, institutionId]));
   return rows.map((row) => toSummary(row, now)).sort(byUrgency);
 }
+
+/** With the second attempts that can start now, which are pending again. */
+export const withRetakes = (assessments: AssessmentSummary[], results: AttemptResult[]): AssessmentSummary[] => {
+  const ready = new Set(results.filter((r) => r.retake === 'ready').map((r) => r.assessmentId));
+  return assessments
+    .map((a) => (a.phase === 'presented' && ready.has(a.assessmentId) ? { ...a, phase: 'open' as const, isRetake: true } : a))
+    .sort(byUrgency);
+};

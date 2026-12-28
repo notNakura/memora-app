@@ -242,8 +242,9 @@ describe('Solicitudes de ingreso (27)', () => {
 });
 
 describe('Desempeño del estudiante (28)', () => {
+  const onExtraTime = jest.fn();
   const renderStudent = async (client = fakeClient()) => {
-    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} />);
+    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} />);
     return client;
   };
 
@@ -301,10 +302,9 @@ describe('Desempeño del estudiante (28)', () => {
     expect(await screen.findByText('Desbloqueaste la Unidad 2.')).toBeTruthy();
   });
 
-  it('tells that extra time comes with the assessments', async () => {
+  it('opens the extra time of the student', async () => {
     await renderStudent();
     await fireEvent.press(await screen.findByText('DAR TIEMPO EXTRA'));
-    expect(screen.getByText('Dar tiempo extra estará disponible pronto, con las evaluaciones.')).toBeTruthy();
+    expect(onExtraTime).toHaveBeenCalledTimes(1);
   });
-
 });

@@ -1,7 +1,7 @@
-// The assessments API bound to one institution and to the session, for screens 30 and 31.
+// The assessments API bound to one institution and to the session, for screens 30, 31 and 32.
 import { ApiError } from '../../services/api/client';
 import { withDeadline } from '../../services/api/decks';
-import { type AssessmentSettings, type NewAssessment, teacherAssessmentsApi as api } from '../../services/api/teacherAssessments';
+import { type AssessmentSettings, type ExceptionInput, type NewAssessment, teacherAssessmentsApi as api } from '../../services/api/teacherAssessments';
 import type { AccessRunner } from '../teacher/teacherClient';
 
 export const OFFLINE =
@@ -18,6 +18,8 @@ export function bindAssessments(withAccess: AccessRunner, institutionId: number)
   const i = institutionId;
   return {
     list: async () => (await run((t) => api.list(t, i))).assessments,
+    /** Those with grades to read: a draft of an archived section has none and can no longer be published. */
+    listArchived: async () => (await run((t) => api.list(t, i, true))).assessments.filter((a) => a.phase !== 'draft'),
     detail: async (id: number) => (await run((t) => api.detail(t, i, id))).assessment,
     create: async (input: NewAssessment) => (await run((t) => api.create(t, i, input))).assessment,
     update: async (id: number, patch: Partial<AssessmentSettings>) => (await run((t) => api.update(t, i, id, patch))).assessment,
@@ -30,6 +32,9 @@ export function bindAssessments(withAccess: AccessRunner, institutionId: number)
     publish: async (id: number) => (await run((t) => api.publish(t, i, id))).assessment,
     close: async (id: number) => (await run((t) => api.close(t, i, id))).assessment,
     reopen: async (id: number, closesAt: string) => (await run((t) => api.reopen(t, i, id, closesAt))).assessment,
+    grades: (id: number) => run((t) => api.grades(t, i, id)),
+    gradesCsv: (id: number) => run((t) => api.gradesCsv(t, i, id)),
+    grant: async (id: number, studentId: number, input: ExceptionInput) => (await run((t) => api.grant(t, i, id, studentId, input))).exception,
   };
 }
 export type AssessmentsClient = ReturnType<typeof bindAssessments>;

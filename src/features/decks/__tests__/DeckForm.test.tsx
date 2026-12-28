@@ -3,6 +3,7 @@
  */
 // Nuevo mazo (19) with the real local schema; only the server and the router are fake.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
@@ -35,7 +36,8 @@ jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institut
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
 import { decksApi } from '../../../services/api/decks';
-import { listDrafts } from '../../../services/sync/deckDrafts';
+import { runExclusive } from '../../../services/sync/database';
+import { listDrafts, saveDraft } from '../../../services/sync/deckDrafts';
 import { syncNow } from '../../../services/sync/syncNow';
 import { DRAFT_TEXTS, NewDeckRoute } from '../formRoutes';
 
@@ -59,7 +61,10 @@ const pull = async () => {
 const sync = () => syncNow({ db: mockFixture.db, api: { push: jest.fn(), pull }, call: (fn) => fn('tok'), userId: 3, device: 'Web' });
 
 let create: jest.SpyInstance;
+let background: () => Promise<void>;
 beforeEach(async () => {
+  const listen = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() } as never);
+  background = () => settle(() => listen.mock.calls.at(-1)![1]('background'));
   mockFixture = await openNodeDb();
   seedTwoInstitutions(mockFixture.raw);
   mockFixture.raw.exec(`PRAGMA foreign_keys = OFF;
@@ -160,6 +165,11 @@ it('nothing can be changed while it is being published: it would be lost when th
   expect(button('Publicando…')).toBeTruthy();
   const name = screen.getByLabelText('Nombre del mazo');
   expect(name.props.editable).toBe(false);
+  await press(/^Materia/);
+  expect(button(/^Materia/).props.accessibilityState).toEqual({ disabled: true });
+  expect(screen.queryByRole('radio', { name: 'SI III' })).toBeNull();
+  expect(button('Escribir tarjetas').props.accessibilityState).toEqual({ disabled: true });
+  for (const option of screen.getAllByRole('radio')) expect(option.props.accessibilityState).toMatchObject({ disabled: true });
   await settle(() => name.props.onChangeText?.('Corregido'));
   await settle(() => fireEvent.press(screen.getByRole('radio', { name: /^Toda la institución/ })));
   await press('Escribir tarjetas');
@@ -271,6 +281,134 @@ it('leaving can keep it as a draft, which is not published by itself', async () 
   await settle(sync);
   expect(create).not.toHaveBeenCalled();
   expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'A medias', status: 'draft', cardCount: 0 }]);
+});
+
+it('what was written when the app went to the background is a draft, with the card half written', async () => {
+  const first = await show();
+  await background();
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  await write('Nombre del mazo', 'Redes');
+  await writeCard('a', 'b');
+  await press('Escribir tarjetas');
+  await write('Pregunta', 'a medias');
+  await background();
+  // The phone closes the app: nothing else runs.
+  await first.unmount();
+  await settle(sync);
+  expect(create).not.toHaveBeenCalled();
+  const [saved] = await listDrafts(mockFixture.db, LUIS);
+  expect(saved).toMatchObject({ name: 'Redes', status: 'draft', cardCount: 2 });
+
+  mockParams = { draft: saved.draftId };
+  await show();
+  await press('Publicar mazo');
+  expect(screen.getByLabelText('Falta completar la tarjeta 2.')).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+  await press('Corregir la tarjeta 2');
+  expect(screen.getByLabelText('Pregunta').props.value).toBe('a medias');
+  await write('Respuesta', 'c');
+  await press('Guardar tarjeta');
+  await background();
+  await press('Publicar mazo');
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+});
+
+it('leaving without saving after coming back from the background leaves the phone as it was', async () => {
+  const leave = async () => {
+    await settle(() => mockLeave({ data: { action: { type: 'GO_BACK' } } }));
+    await press('Salir sin guardar');
+  };
+  const first = await show();
+  await write('Nombre del mazo', 'Nuevo');
+  await background();
+  await leave();
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  await first.unmount();
+
+  // One that was waiting for the connection goes back to it, and is published when the form closes.
+  const deck = { name: 'En cola', subjectId: 1, visibility: 'private' as const, cards: [{ type: 'basic' as const, unitId: null, front: 'a', back: 'b', options: [] }] };
+  await saveDraft(mockFixture.db, LUIS, 'd1', { deck, publish: true, newId: () => 'client-1' });
+  mockParams = { draft: 'd1' };
+  const second = await show();
+  await write('Nombre del mazo', 'Otro nombre');
+  await background();
+  expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'Otro nombre', status: 'draft' }]);
+  await leave();
+  expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'En cola', status: 'queued' }]);
+  await second.unmount();
+  await settle();
+  expect(create.mock.calls.map(([, , body]) => body.name)).toEqual(['En cola']);
+});
+
+describe('a card half written, given up after coming back from the background', () => {
+  const card = { type: 'basic' as const, unitId: null, front: 'a', back: 'b', options: [] };
+  const giveUpCard = async () => {
+    await press('Escribir tarjetas');
+    await write('Pregunta', 'a medias');
+    await background();
+    await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+    await press('Salir sin guardarla');
+  };
+
+  it('leaves no draft of a new deck', async () => {
+    const view = await show();
+    await giveUpCard();
+    expect(mockUnsaved).toBe(false); // Nothing asks when leaving.
+    await view.unmount();
+    await settle();
+    expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  });
+
+  it('leaves in the queue the draft that was there, and it is published', async () => {
+    await saveDraft(mockFixture.db, LUIS, 'd1', { deck: { name: 'En cola', subjectId: 1, visibility: 'private', cards: [card] }, publish: true, newId: () => 'client-1' });
+    mockParams = { draft: 'd1' };
+    const view = await show();
+    await giveUpCard();
+    expect(mockUnsaved).toBe(false);
+    expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'En cola', status: 'queued', cardCount: 1 }]);
+    await view.unmount();
+    await settle();
+    expect(create.mock.calls.map(([, , body]) => body)).toEqual([expect.objectContaining({ clientId: 'client-1', name: 'En cola', cards: [card] })]);
+    expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  });
+
+  it('is published too when the form closes before the draft is back in the queue', async () => {
+    await saveDraft(mockFixture.db, LUIS, 'd1', { deck: { name: 'En cola', subjectId: 1, visibility: 'private', cards: [card] }, publish: true, newId: () => 'client-1' });
+    mockParams = { draft: 'd1' };
+    const view = await show();
+    // The phone is slow to write: the turn of the database is taken.
+    let free: () => void = () => undefined;
+    await press('Escribir tarjetas');
+    await write('Pregunta', 'a medias');
+    await background();
+    await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+    void runExclusive(mockFixture.db, () => new Promise<void>((resolve) => (free = resolve)));
+    await press('Salir sin guardarla');
+    await view.unmount();
+    await settle(() => free());
+    expect(create.mock.calls.map(([, , body]) => body.cards)).toEqual([[card]]);
+  });
+
+  it('is not in the copy of the other changes', async () => {
+    await show();
+    await write('Nombre del mazo', 'Redes');
+    await giveUpCard();
+    expect(await listDrafts(mockFixture.db, LUIS)).toMatchObject([{ name: 'Redes', cardCount: 0 }]);
+  });
+});
+
+it('going to the background right when leaving without saving does not bring the draft back', async () => {
+  await show();
+  await write('Nombre del mazo', 'Nuevo');
+  await background();
+  await settle(() => mockLeave({ data: { action: { type: 'GO_BACK' } } }));
+  await settle(() => {
+    fireEvent.press(button('Salir sin guardar'));
+    void background();
+  });
+  await background();
+  expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
 });
 
 it('without a section there is no subject to choose, and it says what to do', async () => {

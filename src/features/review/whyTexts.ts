@@ -16,6 +16,7 @@ export function lastReviewText(elapsedDays: number | null): string {
 const dateText = (day: string) => day.slice(0, 10).split('-').reverse().join('/');
 
 function reasonText({ reason, retrievability, targetRetention, examDate }: CardExplanation): string {
+  if (reason === 'plan') return 'La fallaste en una evaluación: es parte de tu plan de refuerzo.';
   if (reason === 'new') return 'Es una tarjeta nueva: entra hoy dentro de tu límite diario de tarjetas nuevas.';
   if (reason === 'learning') return 'Todavía la estás aprendiendo, por eso vuelve pronto hasta que la recuerdes.';
   const goal = reason === 'exam' && examDate ? `Tu examen es el ${dateText(examDate)}, así que tu meta en este mazo subió a ${percent(targetRetention)} %. ` : '';

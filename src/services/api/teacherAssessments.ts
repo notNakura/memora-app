@@ -23,6 +23,8 @@ export type NewAssessment = AssessmentSettings & { sectionId: number; deckId: nu
 export type AssessmentSummary = NewAssessment & {
   assessmentId: number;
   sectionName: string;
+  /** Then only its grades can be read. */
+  isSectionArchived: boolean;
   subjectName: string;
   deckName: string;
   status: 'draft' | 'published' | 'closed';
@@ -48,15 +50,52 @@ export type Question = {
 /** `questions` come in order. */
 export type Assessment = AssessmentSummary & { questions: Question[] };
 export type AvailableCard = { cardId: number; front: string; back: string };
+
+export type GradedAttempt = {
+  attemptNumber: number;
+  /** Percentage. */
+  masteryPct: number;
+  /** Over 20. */
+  grade: number;
+  finishedAt: string;
+  /** It arrived after the closing date and counts, because it started before (RNF-11). */
+  isLateSync: boolean;
+};
+export type StudentGrade = {
+  studentId: number;
+  name: string;
+  /** False when they presented it and are no longer in the section. */
+  isEnrolled: boolean;
+  /** The finished ones, in order. */
+  attempts: GradedAttempt[];
+  /** The attempt number that counts; null when they have not presented it. */
+  countingAttempt: number | null;
+  reachedMinimum: boolean;
+  hasPendingPlan: boolean;
+  /** Granted by the teacher; 0 and null when there is no exception. */
+  extraTimeSec: number;
+  newClosesAt: string | null;
+};
+export type Grades = {
+  assessment: AssessmentSummary;
+  /** The average is over 20, and null until somebody presents it. */
+  summary: { studentCount: number; submittedCount: number; reachedCount: number; averageGrade: number | null };
+  students: StudentGrade[];
+};
+
+/** Dates in ISO with their zone. What is left out stays as it was granted before. */
+export type ExceptionInput = { extraTimeSec?: number; newClosesAt?: string; reason: string };
+export type AssessmentException = Pick<StudentGrade, 'studentId' | 'name' | 'extraTimeSec' | 'newClosesAt'> & { reason: string; grantedAt: string };
+
 type Answer = Promise<{ assessment: Assessment }>;
 
 const base = (institutionId: number) => `/institutions/${institutionId}/assessments`;
 const one = (institutionId: number, assessmentId: number) => `${base(institutionId)}/${assessmentId}`;
 
 export const teacherAssessmentsApi = {
-  /** Newest first, of the sections that are not archived. */
-  list: (token: string, institutionId: number) =>
-    request<{ assessments: AssessmentSummary[] }>(base(institutionId), { token }),
+  /** Newest first, of the current sections or of the archived ones. */
+  list: (token: string, institutionId: number, archived = false) =>
+    request<{ assessments: AssessmentSummary[] }>(`${base(institutionId)}${archived ? '?archived=true' : ''}`, { token }),
   detail: (token: string, institutionId: number, assessmentId: number) =>
     request<{ assessment: Assessment }>(one(institutionId, assessmentId), { token }),
   /** `questionCount` of the answer is lower than the one sent when the deck did not have enough cards. */
@@ -89,4 +128,13 @@ export const teacherAssessmentsApi = {
     request(`${one(institutionId, assessmentId)}/close`, { method: 'POST', token }),
   reopen: (token: string, institutionId: number, assessmentId: number, closesAt: string): Answer =>
     request(`${one(institutionId, assessmentId)}/reopen`, { method: 'POST', body: { closesAt }, token }),
+  /** Not of a draft. */
+  grades: (token: string, institutionId: number, assessmentId: number) =>
+    request<Grades>(`${one(institutionId, assessmentId)}/grades`, { token }),
+  /** The CSV file: cédula, name, grade, mastery and attempt of each student. */
+  gradesCsv: (token: string, institutionId: number, assessmentId: number) =>
+    request<string>(`${one(institutionId, assessmentId)}/grades.csv`, { token, as: 'text' }),
+  /** Extra time or a closing date of their own (RF-42). Repeating it leaves the same. */
+  grant: (token: string, institutionId: number, assessmentId: number, studentId: number, body: ExceptionInput) =>
+    request<{ exception: AssessmentException }>(`${one(institutionId, assessmentId)}/exceptions/${studentId}`, { method: 'PUT', body, token }),
 };

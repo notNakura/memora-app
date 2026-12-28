@@ -6,8 +6,9 @@ import { decksApi } from '../../api/decks';
 import type { PullResponse } from '../../api/sync';
 import { openNodeDb, seedTwoInstitutions } from '../__fixtures__/nodeDb';
 import {
-  deleteDraft, type DraftDeck, holdDraft, listDrafts, readDraft, releaseDraft, saveDraft, SPENT_ID,
+  deleteDraft, type DraftDeck, holdDraft, listDrafts, readDraft, releaseDraft, saveDraft, saveEdit, SPENT_ID,
 } from '../deckDrafts';
+import { countPending } from '../pending';
 import { ReadOnlyInstitutionError, recordChange } from '../recordChange';
 import { syncNow } from '../syncNow';
 
@@ -108,6 +109,8 @@ it('rejected: kept with its reason, told, not sent again until it is corrected',
   expect(outcome).toMatchObject({ result: 'partial', sent: 1, rejected: 1 });
   expect(outcome.notices).toEqual(['No se publicó el mazo «Normalización». Ábrelo en Mazos, en Míos, para ver el motivo y corregirlo.']);
   expect(await readDraft(fixture.db, LUIS, 'd1')).toMatchObject({ sent: false, rejected: { reason: 'Revisa los datos marcados.', fields } });
+  // Míos says which card it is.
+  expect((await listDrafts(fixture.db, LUIS)).map((d) => d.reason)).toEqual(['Tarjeta 1: falta el reverso.']);
   await sync();
   expect(create).toHaveBeenCalledTimes(2);
   await save('d1');
@@ -130,8 +133,31 @@ it('a failure of the server leaves it in the queue and does not stop the others'
   await save('d1');
   await save('d2');
   create.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'Ocurrió un error inesperado.'));
-  await sync();
+  expect(await sync()).toMatchObject({ offline: false, retry: true });
   expect(await statuses()).toEqual(['d1:queued']);
+  pull.mockRejectedValueOnce(new ApiError(503, 'UNKNOWN', 'x'));
+  expect(await sync()).toMatchObject({ offline: false, retry: true });
+  expect((await sync()).retry).toBeFalsy();
+  expect(await statuses()).toEqual([]);
+});
+
+it('with many problems, Míos says the first ones and how many are left', async () => {
+  await save('d1');
+  const fields = Object.fromEntries([1, 2, 3, 4].map((n) => [`cards.${n - 1}.back`, `Tarjeta ${n}: falta el reverso.`]));
+  create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', fields));
+  await sync();
+  expect((await listDrafts(fixture.db, LUIS))[0].reason).toBe('Tarjeta 1: falta el reverso. Tarjeta 2: falta el reverso. Hay 2 datos más por corregir.');
+});
+
+it('signing out counts the drafts that are waiting to be published, not the others', async () => {
+  await save('d1');
+  await save('d2', false);
+  await save('d3', true, ANA);
+  await saveEdit(fixture.db, LUIS, 6, { base: {}, form: {} });
+  expect(await countPending(fixture.db, 3)).toEqual({ total: 0, unsent: 1 });
+  create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'x'));
+  await sync();
+  expect(await countPending(fixture.db, 3)).toEqual({ total: 0, unsent: 0 });
 });
 
 it('one being written is skipped until its screen closes', async () => {

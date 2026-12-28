@@ -2,6 +2,7 @@ import { dayNumber, localDay } from '../../services/review/dates';
 import { plural, secondsText } from '../review/reviewTexts';
 import { shortDate } from '../teacher/texts';
 import type { AssessmentSummary } from './assessmentList';
+import type { ReinforcementPlan } from './attemptResults';
 
 /** "6:05 p. m." */
 export function hourText(at: Date): string {
@@ -17,21 +18,36 @@ export function momentText(at: Date, now: Date): string {
   return `${days === 0 ? 'hoy' : 'mañana'} a las ${hourText(at)}`;
 }
 
-const closingText = ({ closesAt }: AssessmentSummary, now: Date) =>
+const closingText = ({ closesAt }: { closesAt: Date | null }, now: Date) =>
   closesAt === null ? 'sin fecha de cierre' : `${closesAt <= now ? 'cerró' : 'cierra'} ${momentText(closesAt, now)}`;
+
+/** "Presentada el 19 dic · cierra en 3 días" */
+export const presentedText = ({ finishedAt, closesAt }: { finishedAt: Date; closesAt: Date | null }, now: Date) =>
+  `Presentada ${momentText(finishedAt, now)} · ${closingText({ closesAt }, now)}`;
+
+/** "66,67" */
+export const decimalText = (value: number) => String(value).replace('.', ',');
+export const percentText = (value: number) => `${decimalText(value)}\u00a0%`;
+
+/** "Te faltan 13,33 puntos para la meta." */
+export function goalText({ masteryPct, minMastery }: { masteryPct: number; minMastery: number }): string {
+  const missing = Math.round((minMastery - masteryPct) * 100) / 100;
+  if (missing <= 0) return 'Alcanzaste la meta de esta evaluación.';
+  return `Te ${missing === 1 ? 'falta 1 punto' : `faltan ${decimalText(missing)} puntos`} para la meta.`;
+}
 
 /** "Pendiente · cierra en 3 días" */
 export function phaseText(assessment: AssessmentSummary, now: Date): string {
   const closing = closingText(assessment, now);
   switch (assessment.phase) {
     case 'open':
-      return `Pendiente · ${closing}`;
+      return `${assessment.isRetake ? 'Segunda oportunidad' : 'Pendiente'} · ${closing}`;
     case 'upcoming':
       return `Pendiente · abre ${momentText(assessment.opensAt!, now)} · ${closing}`;
     case 'in_progress':
       return `${assessment.isPaused ? 'En pausa' : 'En curso'} · ${closing}`;
     case 'presented':
-      return `Presentada ${momentText(assessment.finishedAt!, now)} · ${closing}`;
+      return presentedText({ finishedAt: assessment.finishedAt!, closesAt: assessment.closesAt }, now);
     case 'closed':
       return `Sin presentar · ${closing}`;
   }
@@ -56,3 +72,19 @@ export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
 export const ELSEWHERE = 'La empezaste en otro teléfono. Termínala allí.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;
+
+export const RETAKE_AFTER_PLAN = 'Al completarlo se habilita tu segunda oportunidad.';
+export const retakeAfterSync = (title: string) => `Conéctate a internet para habilitar tu segunda oportunidad en ${title}.`;
+
+export const planProgressText = ({ done, total }: ReinforcementPlan) => `${done} de ${plural(total, 'tarjeta repasada', 'tarjetas repasadas')}`;
+
+/** The last day whose cards a session of the plan takes: today or, when nothing is left for today, the next one with cards. */
+export const sessionDay = ({ day, pending }: ReinforcementPlan) => Math.max(day, pending[0]?.day ?? day);
+
+/** What the button of the plan does and, when today's cards are done, when the next ones are due. */
+export function planAction(plan: ReinforcementPlan): { label: string; note: string | null } {
+  const next = sessionDay(plan);
+  if (next === plan.day) return { label: 'Empezar refuerzo', note: null };
+  const wait = next - plan.day;
+  return { label: `Adelantar el día ${next}`, note: `Por hoy terminaste. Las siguientes tocan ${wait === 1 ? 'mañana' : `en ${wait} días`}.` };
+}
