@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [test, main]
+  push:
+    branches: [test, main]
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels its previous run; pushes to test and main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tipos, pruebas y exportación web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Generates .expo/types (not committed) so the type check also rejects links to routes that do not exist.
+      - run: npx expo customize tsconfig.json
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx expo export --platform web
