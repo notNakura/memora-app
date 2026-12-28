@@ -1,4 +1,5 @@
 // End of the review: what was done today and what comes next. Also the message when nothing is due.
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Memo } from '../../components/Memo';
@@ -11,28 +12,59 @@ type Props = { summary: DaySummary; finished: boolean; onExit: () => void };
 export function SummaryView({ summary, finished, onExit }: Props) {
   const { reviewed, fresh, failed, tomorrow } = summary;
   return (
+    <SessionEnd
+      finished={finished}
+      title={finished ? '¡Repaso de hoy completo!' : 'No tienes tarjetas por repasar'}
+      text={
+        finished || reviewed > 0 || tomorrow > 0
+          ? tomorrowText(tomorrow)
+          : 'Aquí aparecerán las tarjetas de los mazos que agregues o que te asignen.'
+      }
+      stats={
+        reviewed > 0
+          ? [
+              { value: reviewed, label: reviewed === 1 ? 'repasada' : 'repasadas' },
+              { value: fresh, label: fresh === 1 ? 'nueva' : 'nuevas' },
+              { value: failed, label: 'con Otra vez' },
+            ]
+          : []
+      }
+    >
+      <Button3D label={finished ? 'Listo' : 'Volver'} onPress={onExit} />
+    </SessionEnd>
+  );
+}
+
+type SessionEndProps = {
+  finished: boolean;
+  title: string;
+  text: string;
+  stats: { value: number; label: string }[];
+  /** The buttons. */
+  children: ReactNode;
+};
+
+/** How a session ends, also the one of free practice. */
+export function SessionEnd({ finished, title, text, stats, children }: SessionEndProps) {
+  return (
     <View style={styles.box}>
       <View style={styles.center}>
         <View style={styles.memo}>
           <Memo pose={finished ? 'celebrating' : 'resting'} size={150} />
         </View>
         <Text accessibilityRole="header" style={styles.title}>
-          {finished ? '¡Repaso de hoy completo!' : 'No tienes tarjetas por repasar'}
+          {title}
         </Text>
-        <Text style={styles.next}>
-          {finished || reviewed > 0 || tomorrow > 0
-            ? tomorrowText(tomorrow)
-            : 'Aquí aparecerán las tarjetas de los mazos que agregues o que te asignen.'}
-        </Text>
-        {reviewed > 0 ? (
+        <Text style={styles.next}>{text}</Text>
+        {stats.length > 0 ? (
           <View style={styles.stats}>
-            <Stat value={reviewed} label={reviewed === 1 ? 'repasada' : 'repasadas'} />
-            <Stat value={fresh} label={fresh === 1 ? 'nueva' : 'nuevas'} />
-            <Stat value={failed} label="con Otra vez" />
+            {stats.map((stat) => (
+              <Stat key={stat.label} {...stat} />
+            ))}
           </View>
         ) : null}
       </View>
-      <Button3D label={finished ? 'Listo' : 'Volver'} onPress={onExit} />
+      {children}
     </View>
   );
 }

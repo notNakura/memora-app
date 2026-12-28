@@ -72,7 +72,8 @@ async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMaste
   );
   const has = (code: string) => received.some((b) => b.code === code);
   const unsent = await db.getFirstAsync(
-    "SELECT 1 FROM pending_change WHERE user_id = ? AND table_name = 'review_log' AND rejected_reason IS NULL LIMIT 1",
+    `SELECT 1 FROM pending_change WHERE user_id = ? AND table_name = 'review_log' AND rejected_reason IS NULL
+        AND json_extract(payload_json, '$.source') IS NOT 'practice' LIMIT 1`,
     [userId],
   );
   // The server gives the badges; until the next sync, the phone applies the same rules to what it has. The server counts
