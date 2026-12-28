@@ -1,7 +1,7 @@
 // Teacher panel routes of memora-api (memora-api src/teacher/teacher.routes.ts). The active institution goes in the
 // path (/institutions/:id/teacher/...), so `request` needs no extra header. Birth date and sex never come back.
 import { postCsv, request } from './client';
-import type { CatalogDeck } from './decks';
+import type { CatalogDeck, Pictured } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type AttentionReason = 'below_minimum' | 'inactive' | 'plan_incomplete' | 'assessment_missing';
@@ -100,9 +100,8 @@ export type TeacherCard = {
   type: 'basic' | 'cloze' | 'image_occlusion' | 'ordering';
   front: string;
   back: string;
-  imageUrl: string | null;
   options: { optionId: number; text: string; isCorrect: boolean }[];
-};
+} & Pictured;
 
 /** Days as YYYY-MM-DD. */
 export type Assignment = { deckId: number; sectionId: number; assignedAt: string; examDate: string | null };

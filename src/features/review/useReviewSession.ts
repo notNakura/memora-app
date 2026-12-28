@@ -11,6 +11,8 @@ import { type DaySummary, isRightAnswer, loadDaySummary, loadSessionCard, type S
 import { afterAnswer, EMPTY_QUEUE, nextCard, totalCards, withoutCard } from './sessionQueue';
 import { useActiveTimer } from './useActiveTimer';
 
+const LEFT_FOR_LATER = 'Dejaste una tarjeta para después porque falta su imagen. Volverá la próxima vez que repases.';
+
 export type ShownCard = { card: SessionCard; position: number; total: number };
 export type AnsweredCard = {
   /** The review is saved with this moment, so the interval of each button is the one that gets scheduled. */
@@ -129,6 +131,26 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     [db, studentId],
   );
 
+  /** Goes on without a card whose image is missing: rating it without seeing it would spoil its schedule. */
+  const skip = useCallback(async () => {
+    if (tappedTooSoon()) return;
+    return run(async () => {
+      const current = latest.current;
+      if (current.phase !== 'question') return;
+      const { cardId } = current.shown.card;
+      skipped.current.add(cardId);
+      queue.current = withoutCard(queue.current, cardId);
+      setNotice(LEFT_FOR_LATER);
+      ignoreNextTap(); // The next card may have the same button in the same place.
+      await advance();
+    });
+  }, [run, advance, ignoreNextTap, tappedTooSoon]);
+
+  /** The time counts from when the image is seen: its download is not part of the answer. */
+  const imageReady = useCallback(() => {
+    if (latest.current.phase === 'question') restart();
+  }, [restart]);
+
   const flip = useCallback(
     async (answer: string | null) => {
       if (tappedTooSoon()) return;
@@ -222,7 +244,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
     };
   }, [db, studentId, retry, show]);
 
-  return { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn };
+  return { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn };
 }
 
 export type ReviewSession = ReturnType<typeof useReviewSession>;

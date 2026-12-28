@@ -11,6 +11,7 @@ import { ChevronLeftIcon, ShieldCheckIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { Sheet } from '../academic/parts';
+import { CardImage, ZoneList } from '../cardImages/CardImage';
 import { EmptyState } from '../teacher/parts';
 import { plural } from '../teacher/texts';
 import { lockedText } from './DeckCard';
@@ -141,10 +142,18 @@ function Preview({ content, report }: { content: DeckContent } & Pick<Props, 're
       </Text>
       {cards.map((card) => (
         <View key={card.cardId} style={styles.previewCard}>
-          <View accessible>
+          {/* A single element, except with an image: it may have a button to download it. */}
+          <View accessible={!card.picture}>
             <Card3D contentStyle={styles.card}>
               <Text style={styles.front}>{card.front}</Text>
-              <Text style={styles.backText}>{card.back}</Text>
+              {card.picture ? (
+                <View style={styles.picture}>
+                  <CardImage picture={card.picture} revealed />
+                  <ZoneList zones={card.picture.zones} />
+                </View>
+              ) : (
+                <Text style={styles.backText}>{card.back}</Text>
+              )}
             </Card3D>
           </View>
           {content.isOwn ? null : report?.(card, content)}
@@ -268,6 +277,7 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 14, paddingHorizontal: 16, gap: 4 },
   front: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   backText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnLight },
+  picture: { gap: 12, paddingTop: 8 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   half: { flexGrow: 1 },
   actions: { marginTop: 'auto', gap: 12 },

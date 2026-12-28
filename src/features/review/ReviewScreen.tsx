@@ -11,6 +11,7 @@ import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { ProgressBar } from '../../components/ProgressBar';
 import { colors, fonts, spacing } from '../../theme';
+import { pictureLabel } from '../cardImages/zones';
 import { ReportReviewedCard } from '../reports/routes';
 import { spokenFront } from './cardContent';
 import { CardFace } from './CardFace';
@@ -24,6 +25,10 @@ import { WhyCard } from './WhyCard';
 const LOAD_FAILED = 'No pudimos abrir tu repaso. Lo que ya respondiste está guardado.';
 const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 
+const spokenAnswer = ({ picture, back }: SessionCard) => (picture ? picture.zones.map((z) => z.text).join(', ') : back.replaceAll('|', ', '));
+const spokenQuestion = ({ picture, front }: SessionCard) =>
+  [spokenFront(front), ...(picture ? [pictureLabel(picture.zones.length, false)] : [])].join('. ');
+
 type Props = {
   session: ReviewSession;
   onExit: () => void;
@@ -32,7 +37,7 @@ type Props = {
 };
 
 export function ReviewScreen({ session, onExit, end }: Props) {
-  const { state, notice, flip, rate, explain, ignoreNextTap, retry, goOn } = session;
+  const { state, notice, flip, rate, skip, imageReady, explain, ignoreNextTap, retry, goOn } = session;
   const shown = 'shown' in state ? state.shown : null;
   const turned = state.phase === 'answer';
 
@@ -40,7 +45,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
     if (!shown) return;
     const { card, position, total } = shown;
     AccessibilityInfo.announceForAccessibility(
-      turned ? `Respuesta: ${card.back.replaceAll('|', ', ')}` : `Tarjeta ${position} de ${total}. ${spokenFront(card.front)}`,
+      turned ? `Respuesta: ${spokenAnswer(card)}` : `Tarjeta ${position} de ${total}. ${spokenQuestion(card)}`,
     );
   }, [shown, turned]);
 
@@ -76,7 +81,7 @@ export function ReviewScreen({ session, onExit, end }: Props) {
               <Button3D label="Intentar de nuevo" onPress={retry} />
             </>
           ) : null}
-          {state.phase === 'question' ? <Question card={state.shown.card} onFlip={flip} /> : null}
+          {state.phase === 'question' ? <Question card={state.shown.card} onFlip={flip} onSkip={skip} onImageReady={imageReady} /> : null}
           {state.phase === 'answer' ? (
             <>
               <CardFace card={state.shown.card} answered={state.answered} />
@@ -96,13 +101,15 @@ export function ReviewScreen({ session, onExit, end }: Props) {
   );
 }
 
-function Question({ card, onFlip }: { card: SessionCard; onFlip: (answer: string | null) => void }) {
+type QuestionProps = { card: SessionCard; onFlip: (answer: string | null) => void; onSkip: () => void; onImageReady: () => void };
+
+function Question({ card, onFlip, onSkip, onImageReady }: QuestionProps) {
   const [answer, setAnswer] = useState('');
   const given = answer.trim();
   const steps = card.type === 'ordering';
   return (
     <>
-      <CardFace card={card} />
+      <CardFace card={card} onSkip={onSkip} onImageReady={onImageReady} />
       {card.mode === 'choice' ? (
         <View style={styles.options}>
           {card.options.map((option) => (

@@ -102,7 +102,10 @@ export const NO_STORE = { 'Cache-Control': 'no-store' };
 
 const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null);
 
-export async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string; as?: 'json' | 'text' } = {}): Promise<T> {
+/** With `as: 'file'`: the body as it came. */
+export type DownloadedFile = { bytes: Uint8Array<ArrayBuffer>; type: string };
+
+export async function request<T>(path: string, init: { method?: string; body?: unknown; token?: string; as?: 'json' | 'text' | 'file' } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -119,8 +122,12 @@ export async function request<T>(path: string, init: { method?: string; body?: u
     throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
   }
   if (res.status === 204) return undefined as T;
-  if (res.ok && init.as === 'text') {
-    return (await res.text().catch(() => {
+  if (res.ok && (init.as === 'text' || init.as === 'file')) {
+    const body: Promise<string | DownloadedFile> =
+      init.as === 'text'
+        ? res.text()
+        : res.arrayBuffer().then((buffer) => ({ bytes: new Uint8Array(buffer), type: res.headers.get('Content-Type') ?? '' }));
+    return (await body.catch(() => {
       throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
     })) as T;
   }

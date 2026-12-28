@@ -13,8 +13,9 @@ export const DATABASE_NAME = 'memora.db';
  * 5: pending_change.user_id and institution_id: several accounts can use the same phone.
  * 6: attempt.paused_at and started_here, which only the phone knows: a paused attempt stays paused when the application
  *    closes, and only the phone where an attempt started ends it when its time is over.
+ * 7: card.image_id and image_zones, instead of image_url, which nothing ever wrote. The files are in services/cardImages.
  */
-export const DATABASE_VERSION = 6;
+export const DATABASE_VERSION = 7;
 
 /**
  * Whose is each change queued before version 5: what the change says, then its key, then the local record it belongs
@@ -48,6 +49,9 @@ ALTER TABLE pending_change ADD COLUMN institution_id INT;
 ${ASSIGN_OWNERS}`,
   6: `ALTER TABLE attempt ADD COLUMN paused_at TEXT;
 ALTER TABLE attempt ADD COLUMN started_here INTEGER NOT NULL DEFAULT 0;`,
+  7: `ALTER TABLE card DROP COLUMN image_url;
+ALTER TABLE card ADD COLUMN image_id TEXT;
+ALTER TABLE card ADD COLUMN image_zones TEXT;`,
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */

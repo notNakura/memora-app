@@ -1,6 +1,6 @@
 # Diccionario de datos (PostgreSQL)
 
-Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `sync_log.cursor` y `deck.author_name`). Son 35 tablas.
+Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log`, `card_image` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `sync_log.cursor` y `deck.author_name`). Son 36 tablas.
 
 ## institution
 
@@ -221,6 +221,21 @@ Mazos que un estudiante agregó para estudiar, con su fecha de examen personal.
 | subscribed_at | TIMESTAMP | No |  | Fecha en que lo agregó. |
 | exam_date | DATE | Sí |  | Fecha de examen personal; activa el modo examen propio. |
 
+## card_image
+
+Imágenes de las tarjetas con zonas tapadas. No cambian: otra imagen es otra fila, y las copias de una tarjeta comparten la suya. Solo está en el servidor.
+
+| Campo | Tipo | Nulo | Clave | Descripción |
+|---|---|---|---|---|
+| image_id | UUID | No | PK | Identificador único. |
+| owner_id | INT | No | FK → app_user | Quien la subió. |
+| mime_type | VARCHAR(10) | No |  | image/jpeg o image/png. |
+| width | INT | No |  | Ancho en píxeles como se ve, ya girada; hasta 2560. |
+| height | INT | No |  | Alto en píxeles como se ve, ya girada; hasta 2560. |
+| sha256 | BYTEA | No |  | Huella del archivo; única por persona, para no guardar dos veces la misma imagen. |
+| data | BYTEA | No |  | Archivo sin los datos ocultos de la foto. |
+| uploaded_at | TIMESTAMP | No |  | Fecha en que se subió. |
+
 ## card
 
 Tarjeta de memoria. Se corrige sin perder el progreso (mazos vivos).
@@ -232,8 +247,9 @@ Tarjeta de memoria. Se corrige sin perder el progreso (mazos vivos).
 | unit_id | INT | Sí | FK → unit | Unidad a la que pertenece (permite el intercalado y el desbloqueo). |
 | type | VARCHAR(20) | No |  | basic (pregunta y respuesta), cloze (completar), image_occlusion (imagen con zonas tapadas) u ordering (ordenar pasos). |
 | front | TEXT | No |  | Pregunta o enunciado. |
-| back | TEXT | No |  | Respuesta. |
-| image_url | VARCHAR(255) | Sí |  | Ruta de la imagen (tarjetas con zonas tapadas). |
+| back | TEXT | No |  | Respuesta. En las tarjetas de imagen la arma el servidor con los textos de las zonas. |
+| image_id | UUID | Sí | FK → card_image | Imagen; solo en las tarjetas con zonas tapadas. En el teléfono es texto y el archivo se guarda aparte. |
+| image_zones | JSONB | Sí |  | Zonas tapadas, de 1 a 20: `[{x, y, width, height, text}]`. Las medidas van de 0 a 1 en proporción a la imagen como se ve, desde la esquina superior izquierda. Obligatorio en las tarjetas de imagen y nulo en las demás. En el teléfono es texto. |
 | version | INT | No |  | Versión; sube cuando se corrige un error. |
 | is_active | BOOLEAN | No |  | Indica si la tarjeta está en uso. |
 | updated_at | TIMESTAMP | No |  | Última modificación. |

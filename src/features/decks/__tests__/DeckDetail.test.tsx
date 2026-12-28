@@ -14,6 +14,9 @@ import { registerSyncRunner } from '../../../services/sync/requestSync';
 import { syncAfterChange } from '../../../services/sync/syncNow';
 
 jest.mock('expo-sqlite', () => ({}));
+jest.mock('expo-file-system', () => jest.requireActual('../../../services/cardImages/__fixtures__/phoneFiles'));
+const mockCall = jest.fn(async () => ({ bytes: new Uint8Array([1]), type: 'image/jpeg' }));
+jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3 }, withAccess: mockCall }) }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID() }));
 let mockPickDate: (event: { type: 'set' }, date: Date) => void;
@@ -155,6 +158,23 @@ it('someone else’s deck: author, endorsement, units and preview; adding it dow
   expect(fixture.all('SELECT deck_id FROM deck WHERE deck_id = 5')).toEqual([]);
   expect(fixture.all('SELECT status FROM card_state WHERE card_id = 50')).toEqual([{ status: 'mastered' }]);
   expect(button('Agregar a mis mazos')).toBeTruthy();
+});
+
+it('the preview shows the image of a card and its zones: of the catalog when there is a connection, and of the phone without it', async () => {
+  const zones = [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2, text: 'Núcleo' }, { x: 0.5, y: 0.5, width: 0.2, height: 0.2, text: 'Membrana' }];
+  const card = { cardId: 90, type: 'image_occlusion', front: 'La célula', back: 'Núcleo · Membrana', imageId: 'img', zones };
+  client.detail.mockResolvedValue(detail(5, { preview: [card] }));
+  const view = await show(5);
+  expect(screen.getByRole('image', { name: 'Imagen con 2 zonas destapadas' })).toBeTruthy();
+  expect(screen.getByLabelText('Zona 2: Membrana')).toBeTruthy();
+  await view.unmount();
+
+  mockCall.mockClear();
+  fixture.raw.prepare("UPDATE card SET type = 'image_occlusion', image_id = 'img', image_zones = ? WHERE card_id = 10").run(JSON.stringify(zones.slice(0, 1)));
+  client.detail.mockRejectedValue(offline());
+  await show(1);
+  expect(screen.getByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeTruthy();
+  expect(mockCall).not.toHaveBeenCalled();
 });
 
 it('if the connection drops while adding, it says when the cards will arrive', async () => {

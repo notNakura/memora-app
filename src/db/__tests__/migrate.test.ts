@@ -23,7 +23,9 @@ const tableNames = (raw: DatabaseSync) =>
     .all() as { name: string }[]).map((r) => r.name);
 
 /** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_5 = `ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
+const TO_VERSION_6 = `ALTER TABLE card DROP COLUMN image_id; ALTER TABLE card DROP COLUMN image_zones;
+ALTER TABLE card ADD COLUMN image_url VARCHAR(255); PRAGMA user_version = 6;`;
+const TO_VERSION_5 = `${TO_VERSION_6} ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
 PRAGMA user_version = 5;`;
 const TO_VERSION_4 = `${TO_VERSION_5} ALTER TABLE pending_change DROP COLUMN user_id; ALTER TABLE pending_change DROP COLUMN institution_id;
 PRAGMA user_version = 4;`;
@@ -42,7 +44,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(6);
+    expect(DATABASE_VERSION).toBe(7);
     expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
@@ -137,6 +139,25 @@ describe('migrateDbIfNeeded', () => {
       INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('a1', 1, 4, '2026-11-20')`);
     await migrateDbIfNeeded(db);
     expect({ ...raw.prepare('SELECT attempt_id, paused_at, started_here FROM attempt').get() }).toEqual({ attempt_id: 'a1', paused_at: null, started_here: 0 });
+  });
+
+  it('upgrades a version-6 phone keeping its cards and its progress, and leaves the table as a new one', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    const columns = () => (raw.prepare('PRAGMA table_info(card)').all() as { name: string; type: string }[]).map((c) => `${c.name} ${c.type}`).sort();
+    const asNew = columns();
+    raw.exec(`${TO_VERSION_6} PRAGMA foreign_keys = OFF;
+      INSERT INTO card (card_id, deck_id, type, front, back, version) VALUES (10, 1, 'basic', 'a', 'b', 3), (11, 1, 'image_occlusion', 'Célula', 'Núcleo', 1);
+      INSERT INTO card_state (student_id, card_id, status, stability, difficulty) VALUES (3, 11, 'review', 9, 5);
+      INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id) VALUES ('deck', 'draft', 'insert', '{"deck":{}}', 3);`);
+    await migrateDbIfNeeded(db);
+    expect(columns()).toEqual(asNew);
+    expect(raw.prepare('SELECT card_id, front, version, image_id, image_zones FROM card').all().map((r) => ({ ...r }))).toEqual([
+      { card_id: 10, front: 'a', version: 3, image_id: null, image_zones: null },
+      { card_id: 11, front: 'Célula', version: 1, image_id: null, image_zones: null },
+    ]);
+    expect(raw.prepare('SELECT status FROM card_state').all().map((r) => ({ ...r }))).toEqual([{ status: 'review' }]);
+    expect(queue(raw)).toEqual([{ record_id: 'draft', user_id: 3, rejected_reason: null }]);
   });
 
   it('gives a change that does not say whose it is to the only account that used the phone', async () => {

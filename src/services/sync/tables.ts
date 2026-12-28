@@ -17,7 +17,7 @@ export const UPLOAD_TABLES = [
 export const ONLINE_ONLY_TABLES = ['deck', 'card', 'card_option'] as const;
 
 /** Nunca están en el teléfono. */
-export const NEVER_ON_PHONE = ['email_code', 'audit_log'] as const;
+export const NEVER_ON_PHONE = ['email_code', 'audit_log', 'card_image'] as const;
 
 export const PRIMARY_KEYS: Record<string, string[]> = {
   app_user: ['user_id'],
