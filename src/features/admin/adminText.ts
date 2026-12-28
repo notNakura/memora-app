@@ -132,6 +132,7 @@ export const AUDIT_ACTIONS: { value: string; label: string }[] = [
   { value: 'deck_hidden', label: 'Mazos ocultados' },
   { value: 'deck_restored', label: 'Mazos restaurados' },
   { value: 'card_hidden', label: 'Tarjetas ocultadas' },
+  { value: 'attempt_voided', label: 'Intentos anulados' },
 ];
 
 /** What the person did, after the name: "importó 30 usuarios", "ocultó el mazo Física I – fórmulas". */
@@ -182,6 +183,8 @@ export function auditDescription(entry: AuditEntry): string {
       return 'ocultó una tarjeta reportada';
     case 'card_restored':
       return 'restauró una tarjeta';
+    case 'attempt_voided':
+      return 'anuló un intento de evaluación sin terminar';
     default:
       return `hizo un cambio en ${entry.tableName}`;
   }
