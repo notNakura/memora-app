@@ -12,6 +12,8 @@ export type AssessmentPhase = 'upcoming' | 'open' | 'in_progress' | 'presented' 
 export type AssessmentSummary = {
   assessmentId: number;
   title: string;
+  /** The latest one, without the ones the server refused. */
+  attemptId: string | null;
   subjectName: string;
   phase: AssessmentPhase;
   opensAt: Date | null;
@@ -38,6 +40,7 @@ export type AssessmentSummary = {
 type AssessmentRow = {
   assessment_id: number;
   title: string;
+  attempt_id: string | null;
   subject_name: string;
   opens_at: string | null;
   closes_at: string | null;
@@ -60,7 +63,7 @@ type AssessmentRow = {
 const ASSESSMENTS = `
 WITH me (user_id, institution_id) AS (VALUES (?, ?)),
 my_section AS (${MY_SECTIONS.student})
-SELECT a.assessment_id, a.title, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
+SELECT a.assessment_id, a.title, t.attempt_id, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
        a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, x.assessment_id IS NOT NULL AS has_exception,
        (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at,
        t.paused_at, t.started_here,
@@ -99,6 +102,7 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
   return {
     assessmentId: row.assessment_id,
     title: row.title,
+    attemptId: row.attempt_id,
     subjectName: row.subject_name,
     phase: attempted ?? phaseWithoutAttempt(opensAt, closesAt, now),
     opensAt,
@@ -124,6 +128,13 @@ function byUrgency(a: AssessmentSummary, b: AssessmentSummary): number {
   if (a.phase === 'presented') return time(b.finishedAt, 0) - time(a.finishedAt, 0);
   if (a.phase === 'closed') return time(b.closesAt, 0) - time(a.closesAt, 0);
   return time(a.closesAt, Infinity) - time(b.closesAt, Infinity) || a.assessmentId - b.assessmentId;
+}
+
+/** When Evaluar has something else to say: the next opening or closing or, before them, the next day. */
+export function nextChange(assessments: AssessmentSummary[], now: Date): Date {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const moments = assessments.flatMap((a) => [a.opensAt, a.closesAt]).filter((m) => m !== null && m > now) as Date[];
+  return new Date(Math.min(tomorrow.getTime(), ...moments.map((m) => m.getTime())));
 }
 
 type Input = { userId: number; institutionId: number; now: Date };

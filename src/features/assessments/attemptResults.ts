@@ -2,7 +2,7 @@
 // them out from its own answers until the server grades the attempt; from then on, what the server says counts.
 import { dayNumber, localDay, parseUtc } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
-import { refusalOf } from '../../services/sync/refusedAttempts';
+import { isRejected, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
 import { countingAttempt, gradeQuestions, PLAN_DAYS, planDays } from './grading';
 
@@ -31,7 +31,7 @@ export type AttemptResult = {
   minMastery: number;
   masteryPct: number;
   reached: boolean;
-  /** Over 20; null unless the teacher shows it. */
+  /** Over 20; null unless the teacher shows it, or when the server rejected the end and will not grade it. */
   grade: number | null;
   /** The server has not graded it yet. */
   isEstimate: boolean;
@@ -44,12 +44,12 @@ export type AttemptResult = {
   plan: ReinforcementPlan | null;
   /**
    * The second attempt while it is possible. ready: can start; after_plan: when the plan is complete; after_sync: only
-   * the server knows whether the plan has more cards.
+   * the server knows whether the plan has more cards. Null in a suspended institution.
    */
   retake: 'ready' | 'after_plan' | 'after_sync' | null;
   /** Its institution is suspended: it is only shown. */
   isSuspended: boolean;
-  /** There is another attempt and this is the one that counts for the grade. */
+  /** There is another attempt and this is the one that counts for the grade the person sees. */
   counts: boolean;
 };
 
@@ -70,6 +70,7 @@ type AttemptRow = {
   creates_plan: number;
   allows_retake: number;
   has_second: number;
+  end_rejected: number;
   suspended: number;
 };
 type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; is_active: number };
@@ -78,7 +79,7 @@ type QuestionRow = { card_id: number; points: number; is_right: number; is_answe
 const FINISHED = `
 SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, a.closes_at, x.new_closes_at, t.mastery_pct, t.grade,
        t.started_here, a.min_mastery, a.show_grade, a.updates_cards, a.creates_plan, a.allows_retake,
-       i.status = 'suspended' AS suspended,
+       i.status = 'suspended' AS suspended, ${isRejected('attempt', 't.attempt_id')} AS end_rejected,
        EXISTS (SELECT 1 FROM attempt n WHERE n.assessment_id = t.assessment_id AND n.student_id = t.student_id
                   AND n.attempt_number = 2 AND ${refusalOf('n.attempt_id')} IS NULL) AS has_second
   FROM attempt t
@@ -93,8 +94,9 @@ SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, 
    AND (t.mastery_pct IS NOT NULL OR t.started_here = 1) AND ${refusalOf('t.attempt_id')} IS NULL
  ORDER BY t.attempt_number`;
 
+// An answer the server rejected is wrong, as it is for the server.
 const QUESTIONS = `
-SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AS is_right, r.attempt_id IS NOT NULL AS is_answered, COALESCE(c.is_active, 0) AS is_active
+SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AND NOT ${isRejected('answer', "r.attempt_id || ':' || r.question_id")} AS is_right, r.attempt_id IS NOT NULL AS is_answered, COALESCE(c.is_active, 0) AS is_active
   FROM attempt t
   JOIN question q ON q.assessment_id = t.assessment_id
   LEFT JOIN card c ON c.card_id = q.card_id
@@ -119,13 +121,14 @@ SELECT p.days, x.card_id, x.day, x.is_completed OR p.is_completed AS is_done, CO
   FROM reinforcement_plan p JOIN plan_card x ON x.plan_id = p.plan_id LEFT JOIN card c ON c.card_id = x.card_id
  WHERE p.attempt_id = ? ORDER BY x.day, x.card_id`;
 
-// Same rule as the server: recalled in a review of the plan after the attempt. The ones it refused do not count.
+// Same rule as the server: recalled in a review of the plan after the attempt. The ones it refused do not count, nor
+// the ones a suspension discarded, which are neither sent nor waiting.
 const MOMENT = (column: string) => `strftime('%Y-%m-%d %H:%M:%f', ${column})`;
 const RECALLED = `
 SELECT DISTINCT l.card_id FROM attempt t JOIN review_log l ON l.student_id = t.student_id
  WHERE t.attempt_id = ? AND l.source = 'reinforcement' AND l.rating > 1 AND ${MOMENT('l.occurred_at')} >= ${MOMENT('t.finished_at')}
-   AND NOT EXISTS (SELECT 1 FROM pending_change p
-                    WHERE p.table_name = 'review_log' AND p.record_id = l.review_id AND p.rejected_reason IS NOT NULL)`;
+   AND (l.is_synced OR EXISTS (SELECT 1 FROM pending_change p
+                    WHERE p.table_name = 'review_log' AND p.record_id = l.review_id AND p.rejected_reason IS NULL))`;
 
 /**
  * The plan of the server or, until it grades the attempt, the one it will make: the failed cards that still exist. Its
@@ -160,7 +163,7 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
   const plan = await readPlan(db, row, questions, reached, now);
   // An inactive card may be the copy of one its author corrected: the phone does not know which one is reviewed instead.
   const isUnsure = isEstimate && row.creates_plan === 1 && questions.some((q) => !q.is_right && !q.is_active);
-  const canRetake = row.attempt_number === 1 && row.allows_retake && !reached && !row.has_second && phaseWithoutAttempt(null, closesAt, now) === 'open';
+  const canRetake = !row.suspended && row.attempt_number === 1 && row.allows_retake && !reached && !row.has_second && phaseWithoutAttempt(null, closesAt, now) === 'open';
   return {
     attemptId: row.attempt_id,
     assessmentId: row.assessment_id,
@@ -171,7 +174,7 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
     minMastery,
     masteryPct,
     reached,
-    grade: row.show_grade ? (isEstimate ? own.grade : row.grade) : null,
+    grade: row.show_grade && !(isEstimate && row.end_rejected) ? (isEstimate ? own.grade : row.grade) : null,
     isEstimate,
     ranOutOfTime: row.started_here === 1 && questions.some((q) => !q.is_answered),
     cards: countCards(questions, own.masteryPct, masteryPct),
@@ -192,7 +195,7 @@ export async function loadResults(db: SyncDatabase, scope: Scope): Promise<Attem
   for (const row of await db.getAllAsync<AttemptRow>(FINISHED, [scope.userId, ...filter])) results.push(await toResult(db, row, scope.now));
   for (const result of results) {
     const attempts = results.filter((r) => r.assessmentId === result.assessmentId);
-    result.counts = attempts.length > 1 && countingAttempt(attempts) === result;
+    result.counts = result.grade !== null && attempts.length > 1 && countingAttempt(attempts) === result;
   }
   return results.sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
 }

@@ -237,7 +237,7 @@ it('shows the results of the phone at once and changes them for the ones of the 
 
   await show(<AssessRoute />);
   mockRouter.push.mockClear();
-  await press('Unidad 2. Intento 1 · 100\u00a0% de dominio. Presentada hoy a las ' + hourText(new Date()) + ' · cierra en 3 días. Nota 20 de 20');
+  await press('Unidad 2. Intento 1 · 100\u00a0% de dominio. Presentada hoy a las ' + hourText(new Date()) + ' · cierra en 3 días, el 23 dic a las ' + hourText(new Date('2026-12-23T22:00:00Z')) + '. Nota 20 de 20');
   expect(mockRouter.push).toHaveBeenCalledWith(`/attempt/${mockAttemptId}`);
 });
 

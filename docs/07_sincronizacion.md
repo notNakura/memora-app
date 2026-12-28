@@ -27,7 +27,13 @@
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
   Un intento de evaluación cuyo inicio se descarta así también se borra: el servidor nunca lo conoció, y la persona
-  puede empezar de nuevo si la evaluación sigue abierta.
+  puede empezar de nuevo si la evaluación sigue abierta. Si el servidor ya tiene el intento, las respuestas y el cierre
+  guardados mientras llegaba la suspensión no se descartan: esperan en el teléfono y se envían cuando la institución se
+  reactiva.
+- **Intento agotado con la aplicación cerrada:** termina al abrirla, en cualquier pantalla, después de la descarga (que puede
+  traer tiempo extra) o también sin conexión, y su cierre se envía de inmediato.
+- **Respuestas o cierre rechazados:** si el servidor tiene el intento pero rechaza una respuesta o su cierre, no se reenvían y
+  Evaluar lo dice con el motivo en ese intento.
 - **Intento en curso:** solo se continúa y se termina en el teléfono donde empezó, que es el que tiene las respuestas.
   Los demás lo muestran en curso, pero no escriben nada de él.
 - **Unirse o salir:** al entrar a una sección o institución y al salir de una sección se sincroniza de inmediato,
@@ -43,6 +49,14 @@
   `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
   sincronización al llegar como notificación push.
+
+## Reintentos
+
+- Se sincroniza al abrir la aplicación, al volver a ella y cuando una acción lo pide (salir de un repaso, responder).
+- **Sin conexión** se reintenta a los 5 s, 15 s, 1 min y luego cada 5 minutos.
+- **Si el servidor falla** (429 o 5xx) se usan las mismas esperas y, si aún quedan repasos, intentos u otros cambios por
+  enviar, después 15 min, 30 min y cada hora hasta que se envíen. Si solo quedan borradores de mazos o nada, se deja de
+  insistir hasta que se abra la aplicación o se pida otra sincronización.
 
 ## Borradores de mazos
 
@@ -103,12 +117,14 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
   teléfono muestra el resultado y el plan que calcula con las mismas reglas (`docs/05_logica_fsrs.md`), sin guardarlos.
   Al sincronizar vale lo del servidor.
 - **Avance del plan:** es la suma de lo que dice el servidor (`plan_card.is_completed`) y los repasos del plan hechos en
-  este teléfono, enviados o no, salvo los que el servidor rechazó.
+  este teléfono, enviados o no, salvo los que el servidor rechazó y los que se descartaron por una suspensión.
 - **Segundo intento sin conexión:** el teléfono lo habilita con las mismas condiciones y el servidor las comprueba al
   recibirlo. Si una pregunta fallada muestra una tarjeta inactiva y el intento no se ha calificado, el teléfono no sabe
   qué tarjeta se repasa en su lugar: esa tarjeta llega al plan al sincronizar y el segundo intento espera hasta entonces.
 - **Otro teléfono:** un intento solo se continúa y se termina en el teléfono donde empezó. Los demás no escriben nada de
   él. Sus respuestas no se descargan, pero sí su resultado y su plan, que se puede completar en cualquier teléfono.
+  Al salir de una sección con un intento en curso en otro teléfono, la aplicación sincroniza, lo avisa y pide confirmar.
+  Solo puede saberlo si ese teléfono ya envió el inicio del intento.
 - **Excepciones:** se descargan con la evaluación. Un intento es válido si empezó antes del cierre que vale para esa
   persona, aunque se envíe después (regla 2).
 - **Institución suspendida:** los resultados se consultan, pero no se empieza ni se repasa nada.

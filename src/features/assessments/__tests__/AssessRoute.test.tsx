@@ -30,6 +30,33 @@ import { AssessRoute } from '../routes';
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const fromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
+it('tells what the server rejected of an attempt: some answers or its end', async () => {
+  const node = await openNodeDb();
+  mockDb = node.db;
+  seedTwoInstitutions(node.raw);
+  seedSection(node.raw);
+  addAssessment(node.raw, 1, { title: 'Unidad 1', opensAt: fromNow(-1), closesAt: fromNow(3), totalMin: null });
+  addAssessment(node.raw, 2, { title: 'Unidad 2', opensAt: fromNow(-1), closesAt: fromNow(3) });
+  node.raw.exec(`INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at, finished_at, started_here)
+      VALUES ('going', 1, 3, '${fromNow(-0.1)}', NULL, 1), ('ended', 2, 3, '${fromNow(-0.2)}', '${fromNow(-0.1)}', 1);
+    INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason, user_id) VALUES
+      ('answer', 'going:101', 'insert', '{}', 'No válida.', 3), ('answer', 'ended:201', 'insert', '{}', 'No válida.', 3),
+      ('answer', 'ended:202', 'insert', '{}', 'No válida.', 3), ('attempt', 'ended', 'update', '{"finished_at":"x"}', 'No encontrado.', 3),
+      ('answer', 'ended:203', 'insert', '{}', 'De otra cuenta.', 4)`);
+  await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <AssessRoute />
+    </SafeAreaProvider>,
+  );
+  expect(await screen.findByText('No se aceptó 1 de tus respuestas: cuenta como fallada. No válida.')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'No se aceptaron 2 de tus respuestas: cuentan como falladas. No se aceptó el cierre de tu intento, así que no se calificó. Avisa a tu profesor. No válida. No encontrado.',
+    ),
+  ).toBeTruthy();
+  await screen.unmount();
+});
+
 it('shows the assessments of the phone without a connection, and reads them again with the focus', async () => {
   const node = await openNodeDb();
   mockDb = node.db;
@@ -47,7 +74,7 @@ it('shows the assessments of the phone without a connection, and reads them agai
   node.raw.exec("INSERT INTO assessment_exception (assessment_id, student_id, granted_by, extra_time_sec, reason) VALUES (1, 3, 2, 300, 'Reposo')");
   await act(async () => mockFocus());
   expect(await screen.findByRole('header', { name: 'Unidad 2' })).toBeTruthy();
-  expect(screen.getByText('Pendiente · cierra en 3 días')).toBeTruthy();
+  expect(screen.getByText(/^Pendiente · cierra en 3 días, el /)).toBeTruthy();
   expect(screen.getByText('3 preguntas · 25 minutos · dominio mínimo 80 %')).toBeTruthy();
   expect(screen.getByText('La fecha o el tiempo están ajustados para ti.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Cerradas' })).toBeTruthy();

@@ -18,6 +18,7 @@ let mockParams: { draft?: string };
 let mockUnsaved: boolean;
 let mockLeave: (event: object) => void;
 const mockDispatch = jest.fn();
+const mockPickCsv = jest.fn();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID() }));
@@ -32,13 +33,16 @@ jest.mock('expo-router', () => ({
   },
 }));
 jest.mock('../../../services/sync/requestSync', () => ({ requestSync: () => mockSync() }));
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
 import { decksApi } from '../../../services/api/decks';
+import { FILE_TEXTS } from '../../../services/csvFile';
 import { runExclusive } from '../../../services/sync/database';
 import { listDrafts, saveDraft } from '../../../services/sync/deckDrafts';
 import { syncNow } from '../../../services/sync/syncNow';
+import { CSV_TEXTS } from '../cardCsv';
 import { DRAFT_TEXTS, NewDeckRoute } from '../formRoutes';
 
 const settle = (work: () => unknown = () => undefined) =>
@@ -430,4 +434,106 @@ it('a long deck draws only the cards in view', async () => {
   await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
   expect(screen.getByText('40 tarjetas')).toBeTruthy();
   expect(screen.getAllByRole('button', { name: /^Tarjeta \d+\. / }).length).toBeLessThan(40);
+});
+
+describe('importing a file', () => {
+  const CSV = 'tipo;unidad;anverso;reverso\n;1;¿Qué es 2FN?;Una forma normal\n;7;¿Qué es 4FN?;Otra\ncompletar;;La ____ es única;clave\n';
+  const importFile = async (text: string) => {
+    mockPickCsv.mockResolvedValue({ name: 'tarjetas.csv', text });
+    await press('Importar archivo');
+    await press('Elegir archivo');
+  };
+
+  it('shows what the file has and adds only the valid rows after the written cards, without a connection', async () => {
+    online = false;
+    await show();
+    await write('Nombre del mazo', 'Normalización');
+    await writeCard('Escrita', 'A mano');
+    await importFile(CSV);
+    expect(screen.getByText('2 tarjetas válidas')).toBeTruthy();
+    expect(screen.getByText('Fila 3')).toBeTruthy();
+    expect(screen.getByText('La unidad «7» no existe en la materia.')).toBeTruthy();
+    await press('Agregar 2 tarjetas');
+    expect(screen.getByText('Se agregaron 2 tarjetas del archivo.')).toBeTruthy();
+    expect(screen.getByText('3 tarjetas')).toBeTruthy();
+
+    // As the rest of the form: the phone may close the app now.
+    await background();
+    const [{ draftId }] = await listDrafts(mockFixture.db, LUIS);
+    await screen.unmount();
+    mockParams = { draft: draftId };
+    await show();
+    await press('Publicar mazo');
+    online = true;
+    await settle(() => void sync());
+    expect(create.mock.calls.at(-1)![2].cards).toEqual([
+      { type: 'basic', unitId: null, front: 'Escrita', back: 'A mano', options: [] },
+      { type: 'basic', unitId: 11, front: '¿Qué es 2FN?', back: 'Una forma normal', options: [] },
+      { type: 'cloze', unitId: null, front: 'La ____ es única', back: 'clave', options: [] },
+    ]);
+  });
+
+  it('changes nothing when it is cancelled, in the files of the phone or in the preview', async () => {
+    await show();
+    mockPickCsv.mockResolvedValue(null);
+    await press('Importar archivo');
+    // The columns are explained before choosing.
+    expect(screen.getByText('incorrecta_1, incorrecta_2, incorrecta_3')).toBeTruthy();
+    await press('Elegir archivo');
+    expect(button('Elegir archivo')).toBeTruthy();
+    mockPickCsv.mockResolvedValue({ name: 'tarjetas.csv', text: CSV });
+    await press('Elegir archivo');
+    // Choosing none the second time leaves the preview as it was.
+    mockPickCsv.mockResolvedValue(null);
+    await press('Elegir otro archivo');
+    expect(screen.getByText('2 tarjetas válidas')).toBeTruthy();
+    await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+    expect(screen.queryByText('tarjetas.csv')).toBeNull();
+    expect(screen.queryByText(/^\d+ tarjetas?$/)).toBeNull();
+    expect(mockUnsaved).toBe(false);
+    expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  });
+
+  it('keeps what is written before showing the files of the phone, and takes it off when the person gives it up', async () => {
+    await show();
+    await writeCard('Escrita', 'A mano');
+    let kept: unknown;
+    mockPickCsv.mockImplementation(async () => {
+      kept = await listDrafts(mockFixture.db, LUIS);
+      return null;
+    });
+    await press('Importar archivo');
+    await press('Elegir archivo');
+    expect(kept).toMatchObject([{ status: 'draft', cardCount: 1 }]);
+    await settle(() => fireEvent.press(screen.getAllByRole('button', { name: 'Volver' }).at(-1)!));
+    expect(screen.getByText('1 tarjeta')).toBeTruthy();
+    await settle(() => mockLeave({ data: { action: {} } }));
+    await press('Salir sin guardar');
+    expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
+  });
+
+  it('explains a file that cannot be used and lets the person choose another', async () => {
+    await show();
+    await importFile('solo texto');
+    expect(screen.getByRole('alert')).toHaveProp('accessibilityLabel', CSV_TEXTS.columns);
+    mockPickCsv.mockRejectedValue(new Error('EIO'));
+    await press('Elegir archivo');
+    expect(screen.getByRole('alert')).toHaveProp('accessibilityLabel', FILE_TEXTS.unreadable);
+    mockPickCsv.mockResolvedValue({ name: 'x.csv', text: 'A;' + 'B\nC;' });
+    await press('Elegir archivo');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Agregar/ })).toBeTruthy();
+  });
+
+  it('opens the files of the phone once in spite of a double tap', async () => {
+    await show();
+    mockPickCsv.mockClear().mockResolvedValue(null);
+    await press('Importar archivo');
+    const choose = button('Elegir archivo');
+    await settle(() => {
+      fireEvent.press(choose);
+      fireEvent.press(choose);
+    });
+    expect(mockPickCsv).toHaveBeenCalledTimes(1);
+  });
 });

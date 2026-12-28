@@ -12,6 +12,8 @@ jest.mock('../syncNow', () => ({
   },
 }));
 
+jest.mock('../../../features/assessments/attempts', () => ({ settleAttempts: jest.fn() }));
+
 const mockWithAccess = jest.fn();
 let mockSessionUser: { id: number } | null = { id: 7 };
 jest.mock('../../../features/auth/session', () => ({
@@ -40,13 +42,13 @@ beforeEach(() => {
 
 it('starts automatic sync for the signed-in user with the session access helper', async () => {
   await render(<SyncRunner />);
-  expect(mockUseAutoSync).toHaveBeenCalledWith({ userId: 7, call: mockWithAccess });
+  expect(mockUseAutoSync).toHaveBeenCalledWith({ userId: 7, call: mockWithAccess, settle: expect.any(Function) });
 });
 
 it('passes no user when nobody is signed in', async () => {
   mockSessionUser = null;
   await render(<SyncRunner />);
-  expect(mockUseAutoSync).toHaveBeenCalledWith({ userId: null, call: mockWithAccess });
+  expect(mockUseAutoSync).toHaveBeenCalledWith({ userId: null, call: mockWithAccess, settle: expect.any(Function) });
 });
 
 it('shows the notices of a finished sync (suspended or removed institutions)', async () => {

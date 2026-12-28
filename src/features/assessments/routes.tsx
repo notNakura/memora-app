@@ -4,13 +4,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
+import { readRejections } from '../../services/sync/refusedAttempts';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
 import { useInstitutionData } from '../shell/useInstitutionData';
-import { readAssessments, withRetakes } from './assessmentList';
+import { nextChange, readAssessments, withRetakes } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
 import { settleAttempts, startAttempt } from './attempts';
 import { readResults } from './attemptResults';
@@ -45,11 +46,17 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
       if (await settleAttempts(database, userId, now)) void requestSync();
       const assessments = await readAssessments(database, { userId, institutionId, now });
       const results = await readResults(database, { userId, institutionId, now });
-      return { assessments: withRetakes(assessments, results), results };
+      return { assessments: withRetakes(assessments, results), results, rejections: await readRejections(database, userId) };
     },
     [userId, institutionId],
   );
   const { state, retry, reload } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus evaluaciones. Intenta de nuevo.' });
+  useEffect(() => {
+    if (state.status !== 'ready') return;
+    const { assessments, at } = state.data;
+    const timer = setTimeout(() => void reload(), Math.max(0, nextChange(assessments, at).getTime() - Date.now()));
+    return () => clearTimeout(timer);
+  }, [state, reload]);
 
   const start = async (assessmentId: number) => {
     try {
@@ -103,7 +110,7 @@ function Results({ userId, institutionId, attemptId, onExit }: AttemptProps & { 
   const read = useCallback(
     async (database: SyncDatabase, now: Date) => {
       const results = await readResults(database, { userId, institutionId, now });
-      return { result: results.find((r) => r.attemptId === attemptId) ?? null };
+      return { result: results.find((r) => r.attemptId === attemptId) ?? null, rejection: (await readRejections(database, userId)).get(attemptId) };
     },
     [userId, institutionId, attemptId],
   );
@@ -139,11 +146,18 @@ function Reinforcement({ userId, institutionId, attemptId }: AttemptProps) {
       lastDay ??= sessionDay(current);
       return current.pending.filter((card) => card.day <= lastDay!).map((card) => card.cardId);
     };
-    return { source: 'reinforcement' as const, load, read };
+    const startToday = () => {
+      lastDay = null;
+    };
+    return { source: 'reinforcement' as const, load, read, startToday };
   }, [db, userId, institutionId, attemptId]);
   const session = useReviewSession(db, userId, plan);
   // Every answer is already on the phone; leaving sends them without waiting for the next automatic sync.
   useEffect(() => () => void requestSync(), []);
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
-  return <ReviewScreen session={session} onExit={exit} end={<PlanEnd read={plan.read} onExit={exit} />} />;
+  const goOn = () => {
+    plan.startToday();
+    void session.retry();
+  };
+  return <ReviewScreen session={session} onExit={exit} end={<PlanEnd read={plan.read} onContinue={goOn} onExit={exit} />} />;
 }

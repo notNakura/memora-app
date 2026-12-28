@@ -149,6 +149,18 @@ describe('syncNow', () => {
     expect(all('SELECT result, cursor FROM sync_log')).toEqual([{ result: 'failed', cursor: null }]);
   });
 
+  it('when the server fails, says whether there is something to send besides drafts', async () => {
+    const { raw, db } = await openNodeDb();
+    seedTwoInstitutions(raw);
+    const { api } = fakeApi({});
+    api.push = api.pull = async () => {
+      throw new ApiError(503, 'UNAVAILABLE', 'x');
+    };
+    expect(await syncNow(deps(db, api))).toMatchObject({ retry: true, unsent: false });
+    await recordChange(db, 'review_log', 'r1', 'insert', review('r1', 10));
+    expect(await syncNow(deps(db, api))).toMatchObject({ retry: true, unsent: true });
+  });
+
   it('leaves a suspended institution read-only and tells the user', async () => {
     const { raw, db } = await openNodeDb();
     seedTwoInstitutions(raw);

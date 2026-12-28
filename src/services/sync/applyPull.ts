@@ -3,6 +3,7 @@ import type { PullResponse, SyncRow } from '../api/sync';
 import { localDay } from '../review/dates';
 import { mergeStreaks, type StreakRow, withoutFuture } from '../review/streakRules';
 import { type SyncDatabase, tableColumns, toBindValue, withForeignKeysOff } from './database';
+import { OF_SENT_ATTEMPT } from './pending';
 import { institutionOfChange } from './recordChange';
 import { discardAttempt } from './refusedAttempts';
 import { LOCAL_COLUMNS, NEVER_ON_PHONE, PRIMARY_KEYS, recordIdOf, SNAPSHOT_TABLES } from './tables';
@@ -125,7 +126,7 @@ async function applyStreak(db: SyncDatabase, server: StreakRow) {
   );
 }
 
-type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string; institution_id: number | null };
+type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string; institution_id: number | null; of_sent_attempt: number };
 
 /** Applies what the server sent to `userId`. What other accounts of this phone have not sent is not touched. */
 export async function applyPull(
@@ -158,12 +159,15 @@ export async function applyPull(
     const discarded = new Map<number, number>();
     if (affected.size) {
       const pending = await db.getAllAsync<PendingRow>(
-        'SELECT change_id, table_name, record_id, operation, payload_json, institution_id FROM pending_change WHERE user_id = ?', [userId],
+        `SELECT p.change_id, p.table_name, p.record_id, p.operation, p.payload_json, p.institution_id, ${OF_SENT_ATTEMPT} AS of_sent_attempt
+           FROM pending_change p WHERE p.user_id = ?`, [userId],
       );
       const neverStarted: string[] = [];
       for (const p of pending) {
         const inst = p.institution_id ?? await institutionOfChange(db, p.table_name, p.record_id, JSON.parse(p.payload_json));
         if (inst === null || !affected.has(inst)) continue;
+        // Answered while the suspension was on its way: the server has the attempt and gets the rest when it comes back.
+        if (p.of_sent_attempt && !removed.has(inst)) continue;
         await db.runAsync('DELETE FROM pending_change WHERE change_id = ?', [p.change_id]);
         discarded.set(inst, (discarded.get(inst) ?? 0) + 1);
         if (p.table_name === 'attempt' && p.operation === 'insert') neverStarted.push(p.record_id);
