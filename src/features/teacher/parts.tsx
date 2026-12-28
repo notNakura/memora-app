@@ -8,11 +8,10 @@ import { AnimatedMemo } from '../../components/Memo/AnimatedMemo';
 import { Notice } from '../../components/Notice';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { encodeQr } from './qr';
 import { errorMessage } from './texts';
 
-/** Room for the floating tab bar on tab screens (same as ShellPlaceholder). */
-const TAB_BAR_SPACE = 120;
 /** Content keeps a phone width on wide screens until the wide web layout exists. */
 const MAX_CONTENT_WIDTH = 560;
 
@@ -22,19 +21,27 @@ type FrameProps = {
   onBack?: () => void;
   /** Tab screens leave room for the floating tab bar. */
   inTabs?: boolean;
+  /** At the right of the title. */
+  action?: ReactNode;
   children: ReactNode;
 };
 
-export function TeacherFrame({ title, subtitle, onBack, inTabs, children }: FrameProps) {
+export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children }: FrameProps) {
+  const tabBarSpace = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ['top'] : ['top', 'bottom']}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: inTabs ? TAB_BAR_SPACE : 28 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: inTabs ? tabBarSpace : 28 }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.column}>
-          <ScreenHeader title={title} onBack={onBack} fontSize={28} />
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          <View style={styles.header}>
+            <View style={styles.titles}>
+              <ScreenHeader title={title} onBack={onBack} fontSize={28} />
+              {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
+            </View>
+            {action}
+          </View>
           {children}
         </View>
       </ScrollView>
@@ -47,25 +54,40 @@ export type Loaded<T> =
   | { status: 'error'; message: string }
   | { status: 'ready'; data: T };
 
-/** Loads once and on reload(); keeps only the answer of the latest load. */
-export function useLoad<T>(load: () => Promise<T>) {
+/**
+ * Loads once and on reload(); keeps only the answer of the latest load. It also loads again when `visits` changes (the
+ * person is back on the screen) and on refresh(): if one of those fails, what was shown stays and `outdated` says why it
+ * may be old. setData() shows what a change left: a load that was on its way is older than it and is dropped.
+ */
+export function useLoad<T>(load: () => Promise<T>, visits = 0) {
   const [state, setState] = useState<Loaded<T>>({ status: 'loading' });
+  const [outdated, setOutdated] = useState<string | null>(null);
   const latest = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
-  const reload = useCallback(async () => {
+  const run = useCallback(async (keepShown: boolean) => {
     const id = ++latest.current;
     try {
       const data = await loadRef.current();
-      if (id === latest.current) setState({ status: 'ready', data });
+      if (id !== latest.current) return;
+      setOutdated(null);
+      setState({ status: 'ready', data });
     } catch (err) {
-      if (id === latest.current) setState({ status: 'error', message: errorMessage(err) });
+      if (id !== latest.current) return;
+      const failed = { status: 'error' as const, message: errorMessage(err) };
+      setOutdated(keepShown ? failed.message : null);
+      setState((shown) => (keepShown && shown.status === 'ready' ? shown : failed));
     }
   }, []);
-  useEffect(() => {
-    reload();
-  }, [reload]);
-  return { state, reload, setData: (data: T) => setState({ status: 'ready', data }) };
+  const reload = useCallback(() => run(false), [run]);
+  const refresh = useCallback(() => run(true), [run]);
+  useEffect(() => void run(visits > 0), [run, visits]);
+  const setData = (data: T) => {
+    latest.current += 1;
+    setOutdated(null);
+    setState({ status: 'ready', data });
+  };
+  return { state, outdated, reload, refresh, setData };
 }
 
 /** Loading spinner or the error with "Reintentar"; renders children only when the data is ready. */
@@ -82,6 +104,22 @@ export function LoadGate<T>({ state, onRetry, children }: { state: Loaded<T>; on
     );
   }
   return <>{children(state.data)}</>;
+}
+
+export const OUTDATED = 'No pudimos actualizar esta pantalla: puede que haya cambios que todavía no ves.';
+export const OUTDATED_ENDORSEMENTS =
+  'No pudimos actualizar esta pantalla: si acabas de decidir sobre un mazo, puede que aún aparezca como pendiente.';
+
+/** What is shown could not be loaded again; `text` says what may be old. */
+type OutdatedProps = { reason: string | null; onRetry: () => void; text?: string };
+export function OutdatedNotice({ reason, onRetry, text = OUTDATED }: OutdatedProps) {
+  if (reason === null) return null;
+  return (
+    <View style={styles.gap}>
+      <Notice tone="error" message={`${text} ${reason}`} />
+      <Button3D label="Actualizar" size="secondary" tone="dark" onPress={onRetry} />
+    </View>
+  );
 }
 
 /** Empty state with Memo (no section yet, no data yet). */
@@ -152,10 +190,11 @@ export const teacherStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  titles: { flex: 1, gap: 8 },
   safe: { flex: 1, backgroundColor: colors.appBackground },
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, alignItems: 'center' },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: 16 },
-  subtitle: { ...typography.secondary, marginTop: -8 },
   loading: { marginTop: 40 },
   gap: { gap: 12 },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 24 },

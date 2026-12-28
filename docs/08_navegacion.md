@@ -31,9 +31,46 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 ## Otras reglas
 
 - **Registrar una institución:** 1 → 2 → 3 → 33. La institución exige una cuenta verificada (`created_by`).
+  Cuando 33 es la pantalla de inicio ofrece unirse con un código (22), volver a elegir cómo usar Memora o cerrar sesión.
+  Quien no tiene una membresía activa también puede cerrar sesión desde 22.
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
-- **Avisos (7):** cada aviso abre la pantalla de su campo `notification.link` (por ejemplo, una solicitud de ingreso
-  abre Solicitudes de ingreso (27)).
+- **Practicar (CU-20):** Detalle del mazo (18) → Practicar ahora pregunta si todo el mazo o una unidad y abre las tarjetas como en
+  la Sesión de repaso (9), con el aviso de que no cambia los próximos repasos. Al terminar o salir vuelve al Detalle. No tiene
+  maqueta propia, solo la ve el estudiante y funciona sin conexión.
+- **Evaluación diagnóstica (8):** se ofrece al tocar Empezar en Hoy (6), antes de la Sesión de repaso (9), si ese repaso empieza un
+  mazo que la tiene, y en Detalle del mazo (18) mientras no se haya empezado. Al terminar o salir vuelve a donde se abrió. Salir
+  a la mitad pide confirmar, porque se presenta una sola vez.
+- **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
+  abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
+- **Anular un intento:** Notas de la evaluación (32) → Intentos sin terminar muestra quién tiene uno, desde cuándo y si se le
+  acabó el tiempo → Anular pide confirmar y avisa que las respuestas que un teléfono no haya enviado se pierden. Requiere
+  conexión y no se ofrece en una sección archivada. Queda en la bitácora (37).
+- **Invitación a una sección (RF-04):** el QR de Invitar a la sección (26) se lee desde Unirse a una sección (5), y el enlace
+  `memora://u/CODIGO` abre esa pantalla con el código puesto; en los dos casos falta confirmar con Unirme. Si la persona aún no
+  ha entrado, el enlace espera en el teléfono hasta un día, y durante una evaluación o el Reto pregunta antes de salir. Que
+  `https://memora.app/u/CODIGO` abra la aplicación depende de publicar ese dominio.
+- **Avisos (7):** se abre con la campana de la primera pantalla de cada rol (6, 24, 34 y, el administrador de área, 35), que
+  muestra cuántos hay sin leer. Cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
+  `pantalla`, `pantalla/ID`, `pantalla/seccion/ID`, `pantalla/institucion/ID` o `pantalla?dato=valor`:
+
+  | `link` | Abre | Lo usan |
+  |---|---|---|
+  | `evaluacion/ID` | Evaluar (12) | `new_assessment` (también «Intento anulado»), `assessment_closing` |
+  | `resultados/ID` | Resultados (14) de ese intento | `grade_published` |
+  | `mazo/ID` | Detalle del mazo (18) | `endorsement_update` |
+  | `solicitudes/seccion/ID` | Solicitudes de ingreso (27) | `join_request` al profesor |
+  | `usuarios/institucion/ID`, `moderacion/institucion/ID` | Usuarios (36), Moderación (37) | `join_request` y `report_update` al administrador |
+  | `inicio/institucion/ID` | Inicio (6) | `membership_update` |
+  | `instituciones` | Mis instituciones (22) | `membership_update` |
+  | `reportes?tarjeta=ID` | Reportes (29) en esa tarjeta | `leech_alert`, `report_update` al autor |
+
+  Sin `link`, el aviso solo se marca como leído. El teléfono deduce la institución del destino y la activa si hace falta.
+  Con el ID se va directo, si la persona conserva ahí el rol que hace falta. Los avisos anteriores no traen el ID de la
+  sección ni de la institución: se compara el nombre completo que trae el texto y solo se abren si hay una única
+  coincidencia. Si hay dudas, el destino ya no existe o la persona perdió el acceso, se explica debajo del aviso y no se
+  cambia de institución.
+- **Intento en otro teléfono:** Evaluar (12) no lo abre: dice que se termina allí o, si ese teléfono se perdió, que el profesor
+  puede anularlo. Si lo anulan con Presentar evaluación (13) abierta, la pantalla lo explica y vuelve a Evaluar (12).
 - **Sin conexión:** todo lo del estudiante funciona salvo el registro, unirse a una sección o institución, publicar
   mazos y descargar mazos nuevos.
 
@@ -66,6 +103,7 @@ flowchart TB
     HOY -->|"pestaña"| MZ
     HOY -->|"pestaña"| PF
     MZ["17 Mazos"]:::est --> P18["18 Detalle del mazo"]:::est --> P20["20 Reportar error"]:::est
+    P9 --> P20
     MZ --> P19["19 Subir mazo"]:::est
     PF["21 Perfil"]:::est --> P22["22 Mis instituciones"]:::est
     PF --> P23["23 Ajustes y cuenta"]:::est
@@ -76,6 +114,8 @@ flowchart TB
     MS --> INV["26 Invitar a la sección"]:::prof
     MS --> SOL["27 Solicitudes de ingreso"]:::prof
     MS --> DE["28 Desempeño del estudiante"]:::prof
+    MZ -->|"su autor"| RP
+    RP -->|"Corregir tarjeta"| P19
     PD --> RP["29 Reportes y tarjetas problemáticas"]:::prof
     PD -->|"pestaña Evaluaciones"| CE["30 Crear evaluación"]:::prof --> RV["31 Revisar preguntas"]:::prof
     PD --> NT["32 Notas de la evaluación"]:::prof

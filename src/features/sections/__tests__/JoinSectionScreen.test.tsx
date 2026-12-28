@@ -1,10 +1,34 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, type User } from '../../../services/api/client';
 import type { JoinOutcome, SectionPreview } from '../../../services/api/onboarding';
 import { JoinSectionScreen } from '../JoinSectionScreen';
+import { QR_TEXTS } from '../QrScanner';
 
-jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock('expo-haptics', () => ({
+  selectionAsync: async () => undefined,
+  notificationAsync: async () => undefined,
+  NotificationFeedbackType: {},
+}));
+
+jest.mock('expo-secure-store', () => ({}));
+
+type CameraProps = { onBarcodeScanned: (result: { data: string }) => void; onMountError: () => void };
+const mockCamera = {
+  props: null as CameraProps | null,
+  permission: { granted: true, canAskAgain: true },
+  request: jest.fn(async () => undefined),
+  check: jest.fn(async () => undefined),
+};
+jest.mock('expo-camera', () => ({
+  useCameraPermissions: () => [mockCamera.permission, mockCamera.request, mockCamera.check],
+  CameraView: (props: CameraProps) => {
+    const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+    mockCamera.props = props;
+    return <View accessibilityLabel="Cámara" />;
+  },
+}));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
@@ -76,10 +100,68 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('the QR scanner shows the "disponible pronto" notice', async () => {
-    await renderScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Escanear código QR' }));
-    expect(screen.getByText('Escanear el código QR estará disponible pronto en Memora.')).toBeTruthy();
+  describe('Escanear código QR', () => {
+    const scan = () => fireEvent.press(screen.getByRole('button', { name: 'Escanear código QR' }));
+    const read = (data: string) => act(async () => mockCamera.props!.onBarcodeScanned({ data }));
+    const permission = (granted: boolean, canAskAgain = true) => {
+      mockCamera.permission = { granted, canAskAgain };
+    };
+    beforeEach(() => {
+      mockCamera.props = null;
+      mockCamera.request.mockClear();
+      permission(true);
+    });
+
+    it('fills the code of the invitation in, turns the camera off and still waits for Unirme', async () => {
+      const { onPreview, onJoin } = await renderScreen();
+      expect(mockCamera.props).toBeNull();
+      await scan();
+      const { onBarcodeScanned } = mockCamera.props!;
+      await act(async () => {
+        onBarcodeScanned({ data: 'https://memora.app/u/SK3A26' });
+        onBarcodeScanned({ data: 'https://memora.app/u/SK3A26' });
+      });
+      expect(screen.queryByLabelText('Cámara')).toBeNull();
+      expect(await screen.findByText('Sistemas de Información III')).toBeTruthy();
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      expect(onPreview).toHaveBeenCalledWith('SK3A26');
+      expect(onJoin).not.toHaveBeenCalled();
+    });
+
+    it('says that another QR is not of Memora and goes on reading', async () => {
+      const { onPreview } = await renderScreen();
+      await scan();
+      await read('https://example.com/u/SK3A26');
+      expect(screen.getByText(QR_TEXTS.other)).toBeTruthy();
+      expect(onPreview).not.toHaveBeenCalled();
+      await read('https://memora.app/u/SK3A26');
+      expect(onPreview).toHaveBeenCalledWith('SK3A26');
+    });
+
+    it('asks for the permission once, and without it leads to the settings or back to writing the code', async () => {
+      permission(false);
+      await renderScreen();
+      await scan();
+      expect(mockCamera.request).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(QR_TEXTS.why)).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Escribir el código' }));
+      expect(screen.queryByText(QR_TEXTS.why)).toBeNull();
+
+      permission(false, false);
+      const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+      await scan();
+      expect(screen.getByText(QR_TEXTS.denied)).toBeTruthy();
+      expect(mockCamera.props).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: 'Abrir ajustes del teléfono' }));
+      expect(openSettings).toHaveBeenCalled();
+    });
+
+    it('says when the camera does not open', async () => {
+      await renderScreen();
+      await scan();
+      await act(async () => mockCamera.props!.onMountError());
+      expect(screen.getByText(QR_TEXTS.broken)).toBeTruthy();
+    });
   });
 
   it('loads the preview when the 6th character is typed (upper-cased)', async () => {

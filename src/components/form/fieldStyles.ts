@@ -12,6 +12,8 @@ export const fieldStyles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: 16,
   },
+  multiline: { minHeight: 84, paddingVertical: 14, textAlignVertical: 'top' },
+  disabled: { opacity: 0.5 },
   focused: { borderColor: colors.amber },
   text: { fontFamily: fonts.body, fontSize: 16, color: colors.textOnDark },
   placeholder: { color: colors.textSecondaryOnDark },

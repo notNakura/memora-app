@@ -1,9 +1,9 @@
-// Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-64, RF-67). Members search, roster import
+// Pantalla 36 · Usuarios (CU-02, CU-37, RF-02, RF-48, RF-50, RF-56, RF-64, RF-67). Members search, roster import
 // from CSV, requests to confirm (one by one or in bulk) and options per member. Area admins only see the
-// requests that name their area. Password reset waits for RF-36 recovery (shown as "disponible pronto").
-// The CSV is pasted as text until a file picker is installed.
+// requests that name their area. The password reset (RF-50) emails a code to the member; the admin never sees it.
+// The CSV is a file of the phone or pasted text.
 // Visual reference: design/pantallas_png/36_Usuarios.png
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -11,14 +11,16 @@ import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
 import { TextLink } from '../../components/TextLink';
+import type { CsvFile } from '../../services/csvFile';
 import type { JoinRequest, LastImport, Member, MemberFilters, RosterResult } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
+import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
+import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { agoText, importSummary, memberLine, requestLine } from './adminText';
+import { StudentStats } from './StudentStats';
 import { useAction } from './useAction';
-
-export const RESET_SOON = 'Restablecer contraseña estará disponible pronto.';
 
 type Service = Pick<
   AdminService,
@@ -29,9 +31,11 @@ type Service = Pick<
   | 'removeMember'
   | 'reinstateMember'
   | 'correctEmail'
+  | 'resetMemberPassword'
   | 'previewRoster'
   | 'importRoster'
   | 'lastImport'
+  | 'studentStats'
 >;
 
 type Props = {
@@ -39,6 +43,8 @@ type Props = {
   service: Service;
   /** Institution admins manage members; area admins only handle the requests of their areas. */
   canManageMembers: boolean;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
   now?: () => Date;
 };
 
@@ -57,7 +63,7 @@ const filterQuery = (filter: Filter, q: string): MemberFilters => ({
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function UsersScreen({ institutionName, service, canManageMembers, now = () => new Date() }: Props) {
+export function UsersScreen({ institutionName, service, canManageMembers, visits = 0, now = () => new Date() }: Props) {
   const { busy, error, run } = useAction();
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -69,9 +75,16 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
   const [openMember, setOpenMember] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
+  /** The open member is being asked to confirm the password reset. */
+  const [resetting, setResetting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
+  /** Used instead of the pasted text, which stays as it was. */
+  const [file, setFile] = useState<CsvFile | null>(null);
+  const source = file?.text ?? csv;
+  const latest = useRef(source);
+  latest.current = source;
   const [preview, setPreview] = useState<RosterResult | null>(null);
 
   const loadRequests = useCallback(async () => {
@@ -79,11 +92,14 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
     if (result) setRequests(result.requests);
   }, [run, service]);
 
+  /** Only the latest answer is shown: the filter may change while the screen is loaded again. */
+  const latestMembers = useRef(0);
   const loadMembers = useCallback(
     async (f: Filter, q: string) => {
       if (!canManageMembers) return;
+      const turn = ++latestMembers.current;
       const result = await run(() => service.members(filterQuery(f, q)));
-      if (result) setMembers(result.members);
+      if (result && turn === latestMembers.current) setMembers(result.members);
     },
     [run, service, canManageMembers],
   );
@@ -100,10 +116,13 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
     void loadLastImport();
   }, [loadRequests, loadMembers, loadLastImport]);
 
+  const shown = useRef({ filter, query });
+  shown.current = { filter, query };
   const reload = async () => {
     await loadRequests();
-    await loadMembers(filter, query);
+    await loadMembers(shown.current.filter, shown.current.query);
   };
+  useOnReturn(visits, () => void reload());
 
   /** Runs a change; on success closes the open options and reloads. */
   const change = async (work: () => Promise<unknown>) => {
@@ -148,30 +167,44 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                 Columnas: cedula, nombres, apellidos, correo y, si quieres, rol (estudiante o profesor) y seccion.
                 Hasta 2000 filas.
               </Text>
-              <TextField
-                label="Contenido del archivo CSV"
-                value={csv}
-                onChangeText={(t) => {
-                  setCsv(t);
+              <RosterFile
+                file={file}
+                disabled={busy}
+                onChange={(f) => {
+                  setFile(f);
                   setPreview(null);
                 }}
-                multiline
-                placeholder="cedula;nombres;apellidos;correo;rol;seccion"
-                autoCapitalize="none"
               />
-              <TextField
-                label="Nombre del archivo"
-                value={fileName}
-                onChangeText={setFileName}
-                placeholder="inscritos_SI3_2026-II.csv"
-                autoCapitalize="none"
-              />
+              {file ? null : (
+                <>
+                  <Text style={adminStyles.muted}>También puedes pegar aquí el contenido del archivo.</Text>
+                  <TextField
+                    label="Contenido del archivo CSV"
+                    value={csv}
+                    onChangeText={(t) => {
+                      setCsv(t);
+                      setPreview(null);
+                    }}
+                    multiline
+                    placeholder="cedula;nombres;apellidos;correo;rol;seccion"
+                    autoCapitalize="none"
+                  />
+                  <TextField
+                    label="Nombre del archivo"
+                    value={fileName}
+                    onChangeText={setFileName}
+                    placeholder="inscritos_SI3_2026-II.csv"
+                    autoCapitalize="none"
+                  />
+                </>
+              )}
               <PillButton
                 label="Vista previa"
-                disabled={busy || !csv.trim()}
+                disabled={busy || !source.trim()}
                 onPress={async () => {
-                  const result = await run(() => service.previewRoster(csv));
-                  if (result) setPreview(result.roster);
+                  const result = await run(() => service.previewRoster(source));
+                  // It is of what was sent, not of a text changed meanwhile.
+                  if (result && latest.current === source) setPreview(result.roster);
                 }}
               />
               {preview ? (
@@ -181,9 +214,11 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                   </Text>
                   {preview.rows
                     .filter((r) => r.error)
+                    .slice(0, MAX_ERRORS)
                     .map((r) => (
-                      <Text key={r.line} style={adminStyles.muted}>{`Fila ${r.line} (${r.nationalId}): ${r.error}`}</Text>
+                      <Text key={r.line} style={adminStyles.muted}>{`Fila ${r.line}${r.nationalId ? ` (${r.nationalId})` : ''}: ${r.error}`}</Text>
                     ))}
+                  {moreErrors(preview.errorCount) ? <Text style={adminStyles.muted}>{moreErrors(preview.errorCount)}</Text> : null}
                   {validRows > 0 ? (
                     <Button3D
                       label={`Importar ${plural(validRows, 'fila válida', 'filas válidas')}`}
@@ -191,11 +226,12 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                       tone="amber"
                       disabled={busy}
                       onPress={async () => {
-                        const result = await run(() => service.importRoster(csv, fileName.trim() || null));
+                        const result = await run(() => service.importRoster(source, file ? file.name : fileName.trim() || null));
                         if (result) {
                           setImporting(false);
                           setPreview(null);
                           setCsv('');
+                          setFile(null);
                           setNotice(
                             importSummary({
                               fileName: result.roster.fileName,
@@ -240,6 +276,8 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                 : null}
             </Card3D>
           ) : null}
+
+          <StudentStats service={service} />
         </>
       ) : null}
 
@@ -321,6 +359,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                     onPress={() => {
                       setNotice(null);
                       setEmailDraft(m.email);
+                      setResetting(false);
                       setOpenMember(openMember === m.membershipId ? null : m.membershipId);
                     }}
                   />
@@ -341,13 +380,20 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
                         }
                       />
                     ) : null}
-                    <PillButton label="Restablecer contraseña" onPress={() => setNotice(RESET_SOON)} />
+                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => setResetting(true)} />
                     <PillButton
                       label="Retirar de la institución"
                       disabled={busy}
                       onPress={() => void change(() => service.removeMember(m.membershipId))}
                     />
                   </View>
+                  {resetting ? (
+                    <PasswordReset
+                      member={m}
+                      onSend={() => service.resetMemberPassword(m.membershipId)}
+                      onClose={() => setResetting(false)}
+                    />
+                  ) : null}
                   {m.emailEditable ? (
                     <>
                       <TextField
@@ -371,6 +417,49 @@ export function UsersScreen({ institutionName, service, canManageMembers, now = 
         </>
       ) : null}
     </AdminFrame>
+  );
+}
+
+/**
+ * Confirmation of "Restablecer contraseña" (RF-50), inside the member's options so its result is read next to
+ * the button. The code goes only to the member's email.
+ */
+function PasswordReset({ member, onSend, onClose }: { member: Member; onSend: () => Promise<void>; onClose: () => void }) {
+  const { busy, error, run } = useAction();
+  const [sent, setSent] = useState(false);
+
+  const send = async () => {
+    const done = await run(async () => {
+      await onSend();
+      return true;
+    });
+    if (done) setSent(true);
+  };
+
+  if (sent) {
+    return (
+      <View style={styles.list} accessibilityLiveRegion="polite">
+        <Notice
+          message={`Enviamos un código a ${member.email}. Vence en 15 minutos. ${member.name} debe tocar «¿Olvidaste tu contraseña?» en Ingreso y luego «Ya tengo un código».`}
+        />
+        <PillButton label="Entendido" onPress={onClose} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.list} accessibilityLiveRegion="polite">
+      <Text accessibilityRole="header" style={adminStyles.strong}>
+        {`¿Restablecer la contraseña de ${member.name}?`}
+      </Text>
+      <Text style={adminStyles.muted}>
+        {`Enviaremos un código a su correo, ${member.email}, para que elija una contraseña nueva. Tú no verás el código. Su contraseña actual sirve hasta que la cambie.`}
+      </Text>
+      <ErrorNotice message={error} />
+      <View style={adminStyles.actions}>
+        <PillButton label={busy ? 'Enviando código…' : 'Enviar código'} tone="amber" disabled={busy} onPress={() => void send()} />
+        <PillButton label="Cancelar" disabled={busy} onPress={onClose} />
+      </View>
+    </View>
   );
 }
 

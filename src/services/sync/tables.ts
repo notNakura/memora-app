@@ -17,7 +17,7 @@ export const UPLOAD_TABLES = [
 export const ONLINE_ONLY_TABLES = ['deck', 'card', 'card_option'] as const;
 
 /** Nunca están en el teléfono. */
-export const NEVER_ON_PHONE = ['email_code', 'audit_log'] as const;
+export const NEVER_ON_PHONE = ['email_code', 'audit_log', 'card_image'] as const;
 
 export const PRIMARY_KEYS: Record<string, string[]> = {
   app_user: ['user_id'],
@@ -54,13 +54,33 @@ export const PRIMARY_KEYS: Record<string, string[]> = {
   notification: ['notification_id'],
 };
 
+/** Column with the account a queued change belongs to. */
+export const OWNER_COLUMNS: Record<string, string> = {
+  review_log: 'student_id',
+  challenge: 'student_id',
+  attempt: 'student_id',
+  card_state: 'student_id',
+  streak: 'student_id',
+  deck_subscription: 'student_id',
+  error_report: 'reporter_id',
+  deck: 'author_id',
+  card: 'author_id',
+  card_option: 'author_id',
+};
+
+/** Tables whose owner is the student of their parent. */
+export const OWNER_PARENTS: Record<string, { table: string; key: string }> = {
+  answer: { table: 'attempt', key: 'attempt_id' },
+  challenge_card: { table: 'challenge', key: 'challenge_id' },
+};
+
 /**
  * Tables the server sends in full on every pull (see memora-api src/sync/pull.ts): rows missing from the
- * snapshot no longer belong on the phone and are deleted.
+ * snapshot no longer belong on the phone and are deleted, except those with a change still to send.
  */
 export const SNAPSHOT_TABLES = new Set([
   'app_user', 'institution', 'membership', 'area', 'academic_term', 'subject', 'unit', 'section', 'enrollment',
-  'unit_unlock', 'deck', 'card', 'card_option', 'deck_endorsement', 'deck_assignment', 'assessment', 'question',
+  'unit_unlock', 'deck', 'card', 'card_option', 'deck_endorsement', 'deck_assignment', 'deck_subscription', 'assessment', 'question',
   'assessment_exception', 'reinforcement_plan', 'plan_card', 'badge', 'user_badge',
 ]);
 

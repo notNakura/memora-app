@@ -15,7 +15,8 @@ deben romper; el detalle está en `docs/`, `design/` y `database/`.
 4. **Sin conexión primero.** Todo lo del estudiante funciona offline con SQLite y se sincroniza después
    (`docs/07_sincronizacion.md`).
 5. **Datos personales mínimos.** Fecha de nacimiento y sexo son opcionales; el sexo solo adapta el
-   género de los textos y el profesor no los ve.
+   género de los textos y el profesor no los ve. El administrador solo ve cuántas personas hay por sexo y
+   edad, nunca los grupos pequeños (`docs/05_logica_fsrs.md`).
 6. **Accesibilidad WCAG 2.2 AA.** Texto ≥ 4.5:1, controles ≥ 3:1, áreas táctiles ≥ 44 px, respetar el
    tamaño de letra del sistema operativo del teléfono y la opción de reducir movimiento, todo límite de
    tiempo se puede pausar o extender. Los diseños actuales ya pasan la medición (mínimo 4.82:1).
@@ -37,8 +38,9 @@ deben romper; el detalle está en `docs/`, `design/` y `database/`.
 - **App:** Expo (React Native) con TypeScript.
   - Navegación: Expo Router (pestañas Hoy, Mazos, Evaluar, Perfil para el estudiante).
   - Datos locales: `expo-sqlite` con el esquema `database/memora_sqlite.sql`.
-  - Otros: `expo-notifications`, `expo-document-picker` (importar CSV), `expo-crypto` (UUID),
-    `react-native-svg` (mascota y gráficos), `expo-haptics` (vibración leve), `expo-secure-store` (elección del registro y sesión).
+  - Otros: `expo-notifications`, `expo-document-picker` (importar CSV), `expo-image-picker` y `expo-image-manipulator` (elegir y reducir la foto de una tarjeta), `expo-crypto` (UUID),
+    `react-native-svg` (mascota y gráficos), `expo-haptics` (vibración leve), `expo-secure-store` (elección del registro y sesión),
+    `expo-file-system` y `expo-sharing` (guardar o compartir el CSV de notas).
   - Algoritmo: `ts-fsrs` con parámetros por defecto y retención deseada por usuario.
 - **Servidor:** PostgreSQL con el esquema `database/memora_postgresql.sql` (API a elección del equipo,
   por ejemplo Supabase o Node con Express).

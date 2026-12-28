@@ -1,7 +1,8 @@
 // Institution administration routes (memora-api src/admin/admin.routes.ts):
 // screens 34, 36 and 37. The institution goes in the path, so the shared request helper is enough; only
 // the roster CSV goes as text/csv (it can be larger than the server's JSON limit).
-import { API_URL, ApiError, NETWORK_ERROR_MESSAGE, request, type MembershipRole } from './client';
+import { postCsv, request, type MembershipRole } from './client';
+import type { Pictured } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type MemberStatus = 'invited' | 'pending' | 'active' | 'rejected' | 'removed';
@@ -80,6 +81,12 @@ export type LastImport = {
   errors: { line: number; nationalId: string; message: string }[];
 };
 
+export type SexGroup = 'female' | 'male' | 'not_given';
+export type AgeGroup = 'under_18' | '18_20' | '21_23' | '24_26' | '27_plus' | 'not_given';
+/** `count` is null when the server hides it: the group is small, or it would give away one that is. */
+export type StatGroup<G extends string> = { group: G; count: number | null };
+export type StudentStats = { total: number; sex: StatGroup<SexGroup>[]; age: StatGroup<AgeGroup>[] };
+
 export type ReportedDeck = {
   deckId: number;
   name: string;
@@ -90,7 +97,8 @@ export type ReportedDeck = {
   reportCount: number;
   isHidden: boolean;
 };
-export type ReportedCard = { cardId: number; deckId: number; deckName: string; front: string; reportCount: number; isHidden: boolean };
+/** An image card brings its image while the administrator can see it: until the report is settled. */
+export type ReportedCard = Pictured & { cardId: number; deckId: number; deckName: string; front: string; reportCount: number; isHidden: boolean };
 
 export type AuditEntry = {
   auditId: string;
@@ -115,31 +123,6 @@ const query = (params: Record<string, string | number | undefined>) => {
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
   return parts.length ? `?${parts.join('&')}` : '';
 };
-
-/** POST of the roster file as text/csv, with the same error handling as request(). */
-async function postCsv<T>(path: string, token: string, csv: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'text/csv', Authorization: `Bearer ${token}` },
-      body: csv,
-    });
-  } catch {
-    throw new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
-  }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const err = data?.error;
-    throw new ApiError(
-      res.status,
-      err?.code ?? 'UNKNOWN',
-      err?.message ?? 'Ocurrió un error inesperado. Intenta de nuevo.',
-      err?.fields ?? {},
-    );
-  }
-  return data as T;
-}
 
 export const adminApi = {
   // Áreas y administradores (34)
@@ -168,6 +151,8 @@ export const adminApi = {
   // Usuarios (36)
   members: (token: string, institutionId: number, filters: MemberFilters = {}) =>
     request<{ members: Member[] }>(`${base(institutionId)}/members${query(filters)}`, { token }),
+  studentStats: (token: string, institutionId: number) =>
+    request<{ stats: StudentStats }>(`${base(institutionId)}/student-stats`, { token }),
   requests: (token: string, institutionId: number) =>
     request<{ requests: JoinRequest[] }>(`${base(institutionId)}/requests`, { token }),
   decide: (token: string, institutionId: number, membershipIds: number[], decision: 'approve' | 'reject') =>
@@ -182,6 +167,9 @@ export const adminApi = {
     request<{ member: Member }>(`${base(institutionId)}/members/${membershipId}/remove`, { method: 'POST', token }),
   reinstateMember: (token: string, institutionId: number, membershipId: number) =>
     request<{ member: Member }>(`${base(institutionId)}/members/${membershipId}/reinstate`, { method: 'POST', token }),
+  /** Emails a code to the member; the admin never sees it. */
+  resetMemberPassword: (token: string, institutionId: number, membershipId: number) =>
+    request<void>(`${base(institutionId)}/members/${membershipId}/password-reset`, { method: 'POST', token }),
   correctEmail: (token: string, institutionId: number, userId: number, email: string) =>
     request<{ user: { userId: number; email: string } }>(`${base(institutionId)}/users/${userId}/email`, {
       method: 'PATCH',

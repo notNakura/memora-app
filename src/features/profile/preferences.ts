@@ -1,5 +1,6 @@
 // Pure helpers of Perfil (21) and Ajustes y cuenta (23).
 import type { MembershipRole, Preferences, User } from '../../services/api/client';
+import type { Streak } from '../../services/review';
 import { ROLE_LABELS } from '../institutions/MyInstitutionsScreen';
 
 /** The app_user column defaults, used while the server does not send a preference. */
@@ -84,15 +85,18 @@ export function profileSubtitle(
 /** What the sync banner of screen 21 needs (latest sync_log row and pending changes). */
 export type SyncStatus = {
   online: boolean;
-  /** Reviews and other changes saved on the phone and not sent yet. */
+  /** Everything saved on the phone and not sent yet; a review also changes the streak and the state of its card. */
+  pendingChanges: number;
   pendingReviews: number;
   /** sync_log.occurred_at of the latest successful sync, or null. */
   lastSyncedAt: string | null;
   syncing: boolean;
 };
 
-const pendingText = (n: number) =>
-  n === 1 ? '1 repaso guardado en el teléfono' : `${n} repasos guardados en el teléfono`;
+const pendingText = ({ pendingReviews: n }: SyncStatus) => {
+  if (n === 0) return 'Tienes cambios guardados en el teléfono';
+  return n === 1 ? '1 repaso guardado en el teléfono' : `${n} repasos guardados en el teléfono`;
+};
 
 const formatDateTime = (iso: string) => {
   const d = new Date(iso);
@@ -104,25 +108,23 @@ export function syncStatusText(status: SyncStatus): { title: string; detail: str
   if (!status.online) {
     return {
       title: 'Sin conexión',
-      detail: status.pendingReviews > 0 ? pendingText(status.pendingReviews) : 'Lo que hagas se guarda en el teléfono',
+      detail: status.pendingChanges > 0 ? pendingText(status) : 'Lo que hagas se guarda en el teléfono',
     };
   }
-  if (status.pendingReviews > 0) return { title: 'Cambios por enviar', detail: pendingText(status.pendingReviews) };
+  if (status.pendingChanges > 0) return { title: 'Cambios por enviar', detail: pendingText(status) };
   return {
     title: 'Todo sincronizado',
     detail: status.lastSyncedAt ? `Última vez: ${formatDateTime(status.lastSyncedAt)}` : 'No hay cambios por enviar',
   };
 }
 
-/** Local `streak` row (built with the review flow), or null before the first review. */
-export type StreakInfo = { currentDays: number; freezesAvailable: number };
-
-export function streakText(streak: StreakInfo | null): { title: string; detail: string } {
+export function streakText(streak: Streak | null): { title: string; detail: string } {
   if (!streak) return { title: 'Racha', detail: 'Disponible cuando empieces a repasar' };
   const days = streak.currentDays === 1 ? '1 día' : `${streak.currentDays} días`;
   const f = streak.freezesAvailable;
   let detail = `${f} congelaciones disponibles para un día sin repasar`;
   if (f === 0) detail = 'Sin congelaciones disponibles';
   if (f === 1) detail = '1 congelación disponible para un día sin repasar';
+  if (streak.tomorrowFrozen) detail = 'Mañana está congelada: ese día no pierdes la racha si no repasas';
   return { title: `Racha de ${days}`, detail };
 }

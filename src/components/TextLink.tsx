@@ -29,6 +29,6 @@ export function TextLink({ label, onPress, tone = 'secondary', accessibilityHint
 }
 
 const styles = StyleSheet.create({
-  box: { minHeight: sizes.minTouch, justifyContent: 'center' },
+  box: { minWidth: sizes.minTouch, minHeight: sizes.minTouch, justifyContent: 'center' },
   text: { fontFamily: fonts.bodySemi, fontSize: 14, textDecorationLine: 'underline' },
 });

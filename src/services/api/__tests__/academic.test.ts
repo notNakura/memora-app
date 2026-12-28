@@ -11,8 +11,8 @@ const jsonResponse = (status: number, body: unknown) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
 const auth = { Authorization: 'Bearer tok' };
-const getHeaders = { Accept: 'application/json', ...auth };
-const jsonHeaders = { Accept: 'application/json', 'Content-Type': 'application/json', ...auth };
+const getHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', ...auth };
+const jsonHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json', ...auth };
 const base = `${API_URL}/institutions/7/academic`;
 
 describe('academicApi', () => {

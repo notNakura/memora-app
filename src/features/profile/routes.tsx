@@ -1,9 +1,12 @@
 // Screens 21 and 23 connected to the session and to Expo Router.
 // Perfil (21) is the last tab of every shell; Ajustes y cuenta (23) and the guide (4, "Ayuda") are pushed.
 import { useRouter, type Href } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { setVibrationEnabled } from '../../components/feedback';
 import type { User } from '../../services/api/client';
+import { countPending } from '../../services/sync';
+import { sendSectionAttempts } from '../assessments/leaveSection';
 import { useSession } from '../auth/session';
 import { GuideScreen } from '../onboarding/GuideScreen';
 import { preferencesOf, profileSubtitle } from './preferences';
@@ -52,10 +55,11 @@ export function ProfileRoute() {
 
 /** Ajustes y cuenta (23), pushed from Perfil. */
 export function SettingsRoute() {
-  const { completeProfile, signOut } = useSession();
+  const db = useSQLiteContext();
+  const { completeProfile, changePassword, signOut, requestPasswordReset } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
-  const streak = useStreakInfo();
+  const { streak, freeze } = useStreakInfo();
   const router = useRouter();
   useApplyVibrationPreference(user);
   if (!user) return null;
@@ -63,6 +67,7 @@ export function SettingsRoute() {
     <SettingsScreen
       user={user}
       streak={streak}
+      onFreeze={freeze}
       onBack={() => router.back()}
       onSavePreferences={updatePreferences}
       // PUT /me/profile needs the whole step-3 data: cédula and names go back unchanged.
@@ -75,9 +80,15 @@ export function SettingsRoute() {
           sex,
         })
       }
+      password={{
+        onRequestCode: () => requestPasswordReset(user.email),
+        onReset: changePassword,
+      }}
+      onBeforeLeaveSection={(sectionId, anyway) => sendSectionAttempts(db, user.id, sectionId, anyway)}
       onLeaveSection={leaveSection}
       onOpenHelp={() => router.push(GUIDE)}
       onSignOut={() => signOut()}
+      countUnsent={async () => (await countPending(db, user.id)).unsent}
     />
   );
 }

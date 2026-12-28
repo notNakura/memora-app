@@ -74,21 +74,25 @@ describe('preferences of screens 21 and 23', () => {
   });
 
   it('describes the sync status', () => {
-    expect(syncStatusText({ online: false, pendingReviews: 14, lastSyncedAt: null, syncing: false })).toEqual({
+    // The review, and the streak it moved.
+    expect(syncStatusText({ online: true, pendingChanges: 2, pendingReviews: 1, lastSyncedAt: null, syncing: false }).detail).toBe('1 repaso guardado en el teléfono');
+    // Only a frozen day.
+    expect(syncStatusText({ online: false, pendingChanges: 1, pendingReviews: 0, lastSyncedAt: null, syncing: false }).detail).toBe('Tienes cambios guardados en el teléfono');
+    expect(syncStatusText({ online: false, pendingChanges: 14, pendingReviews: 14, lastSyncedAt: null, syncing: false })).toEqual({
       title: 'Sin conexión',
       detail: '14 repasos guardados en el teléfono',
     });
-    expect(syncStatusText({ online: false, pendingReviews: 1, lastSyncedAt: null, syncing: false }).detail).toBe(
+    expect(syncStatusText({ online: false, pendingChanges: 1, pendingReviews: 1, lastSyncedAt: null, syncing: false }).detail).toBe(
       '1 repaso guardado en el teléfono',
     );
-    expect(syncStatusText({ online: true, pendingReviews: 3, lastSyncedAt: null, syncing: false })).toEqual({
+    expect(syncStatusText({ online: true, pendingChanges: 3, pendingReviews: 3, lastSyncedAt: null, syncing: false })).toEqual({
       title: 'Cambios por enviar',
       detail: '3 repasos guardados en el teléfono',
     });
     expect(
-      syncStatusText({ online: true, pendingReviews: 0, lastSyncedAt: '2026-11-20T14:05:00', syncing: false }),
+      syncStatusText({ online: true, pendingChanges: 0, pendingReviews: 0, lastSyncedAt: '2026-11-20T14:05:00', syncing: false }),
     ).toEqual({ title: 'Todo sincronizado', detail: 'Última vez: 20/11/2026, 2:05 p. m.' });
-    expect(syncStatusText({ online: true, pendingReviews: 0, lastSyncedAt: null, syncing: false })).toEqual({
+    expect(syncStatusText({ online: true, pendingChanges: 0, pendingReviews: 0, lastSyncedAt: null, syncing: false })).toEqual({
       title: 'Todo sincronizado',
       detail: 'No hay cambios por enviar',
     });
@@ -96,14 +100,17 @@ describe('preferences of screens 21 and 23', () => {
 
   it('describes the streak or says it is not available yet', () => {
     expect(streakText(null)).toEqual({ title: 'Racha', detail: 'Disponible cuando empieces a repasar' });
-    expect(streakText({ currentDays: 6, freezesAvailable: 1 })).toEqual({
+    expect(streakText({ currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true })).toEqual({
       title: 'Racha de 6 días',
       detail: '1 congelación disponible para un día sin repasar',
     });
-    expect(streakText({ currentDays: 1, freezesAvailable: 2 })).toEqual({
+    expect(streakText({ currentDays: 1, freezesAvailable: 2, tomorrowFrozen: false, reviewedToday: true })).toEqual({
       title: 'Racha de 1 día',
       detail: '2 congelaciones disponibles para un día sin repasar',
     });
-    expect(streakText({ currentDays: 0, freezesAvailable: 0 }).detail).toBe('Sin congelaciones disponibles');
+    expect(streakText({ currentDays: 0, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: true }).detail).toBe('Sin congelaciones disponibles');
+    expect(streakText({ currentDays: 6, freezesAvailable: 0, tomorrowFrozen: true, reviewedToday: true }).detail).toBe(
+      'Mañana está congelada: ese día no pierdes la racha si no repasas',
+    );
   });
 });

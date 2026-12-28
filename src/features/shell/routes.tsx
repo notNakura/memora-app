@@ -1,6 +1,7 @@
 // Shell screens connected to the session and to Expo Router.
 import { useRouter, type Href } from 'expo-router';
 import { useSession } from '../auth/session';
+import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
 import { ProfilePlaceholder } from './ProfilePlaceholder';
 import { ShellPlaceholder } from './ShellPlaceholder';
@@ -45,7 +46,8 @@ export function SettingsRoute() {
  * institution and role the active view and goes back, so the shell underneath follows the new view.
  */
 export function InstitutionsRoute() {
-  const { user, signupChoice, activeInstitutionId, activeRole, setActiveInstitution, joinInstitution } = useSession();
+  const { user, signupChoice, activeInstitutionId, activeRole, setActiveInstitution, previewInstitution, joinInstitution, signOut } =
+    useSession();
   const router = useRouter();
   if (!user) return null;
   return (
@@ -58,9 +60,11 @@ export function InstitutionsRoute() {
         await setActiveInstitution(institutionId, role);
         if (router.canGoBack()) router.back();
       }}
+      onPreviewInstitution={previewInstitution}
       onJoinInstitution={joinInstitution}
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
+      onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={() => router.back()}
     />
   );

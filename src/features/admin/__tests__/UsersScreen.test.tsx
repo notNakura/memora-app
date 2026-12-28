@@ -1,8 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { JoinRequest, Member, RosterResult } from '../../../services/api/admin';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
+import type { JoinRequest, Member, RosterResult, StudentStats } from '../../../services/api/admin';
+import { CsvFileError, FILE_TEXTS } from '../../../services/csvFile';
 import { UsersScreen } from '../UsersScreen';
 
+const mockPickCsv = jest.fn();
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -45,6 +49,19 @@ const preview: RosterResult = {
   ],
 };
 
+const stats: StudentStats = {
+  total: 40,
+  sex: [{ group: 'female', count: 20 }, { group: 'male', count: null }, { group: 'not_given', count: null }],
+  age: [
+    { group: 'under_18', count: null },
+    { group: '18_20', count: 18 },
+    { group: '21_23', count: 10 },
+    { group: '24_26', count: null },
+    { group: '27_plus', count: null },
+    { group: 'not_given', count: 7 },
+  ],
+};
+
 function makeService() {
   return {
     members: jest.fn(async () => ({ members })),
@@ -54,11 +71,14 @@ function makeService() {
     removeMember: jest.fn(async () => ({ member: members[0] })),
     reinstateMember: jest.fn(async () => ({ member: members[2] })),
     correctEmail: jest.fn(async (userId: number, email: string) => ({ user: { userId, email } })),
+    resetMemberPassword: jest.fn(async (_membershipId: number): Promise<void> => undefined),
+    studentStats: jest.fn(async () => ({ stats })),
     previewRoster: jest.fn(async () => ({ roster: preview })),
     importRoster: jest.fn(async () => ({ roster: { ...preview, fileName: 'inscritos_SI3_2026-II.csv', rows: [preview.rows[1]] } })),
     lastImport: jest.fn(async () => ({
       lastImport: {
-        occurredAt: '2026-11-20T09:00:00',
+        // As the server sends it: UTC.
+        occurredAt: new Date('2026-11-20T09:00:00').toISOString(),
         actorName: 'Pedro Gómez',
         fileName: 'inscritos_SI3_2026-II.csv',
         totalRows: 32,
@@ -82,6 +102,25 @@ async function renderScreen(service = makeService(), canManageMembers = true) {
   await screen.findByText('José Ramírez');
   return service;
 }
+
+it('a filter chosen while the screen loads again keeps its own list', async () => {
+  const service = makeService();
+  const at = (visits: number) => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <UsersScreen institutionName="UNERG" service={service} canManageMembers visits={visits} now={() => NOW} />
+    </SafeAreaProvider>
+  );
+  const view = await render(at(0));
+  await screen.findByRole('button', { name: 'Reincorporar a Tomás Vera' });
+  let late: () => void = () => undefined;
+  service.members.mockImplementationOnce(() => new Promise((resolve) => (late = () => resolve({ members }))));
+  await view.rerender(at(1));
+  service.members.mockResolvedValueOnce({ members: [members[0]] });
+  await fireEvent.press(screen.getByRole('tab', { name: 'Profesores' }));
+  await act(async () => late());
+  expect(screen.queryByRole('button', { name: 'Reincorporar a Tomás Vera' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Opciones de María Hernández' })).toBeTruthy();
+});
 
 describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', () => {
   it('shows the texts of design 36', async () => {
@@ -130,18 +169,55 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await waitFor(() => expect(service.members).toHaveBeenLastCalledWith({ q: 'hernández', role: undefined, status: undefined }));
   });
 
-  it('member options: change role, reset password (disponible pronto), remove, reinstate', async () => {
+  it('member options: change role, remove, reinstate', async () => {
     const service = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Cambiar a estudiante' }));
     await waitFor(() => expect(service.changeRole).toHaveBeenCalledWith(31, 'student'));
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
-    expect(screen.getByText('Restablecer contraseña estará disponible pronto.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Retirar de la institución' }));
     await waitFor(() => expect(service.removeMember).toHaveBeenCalledWith(31));
     await fireEvent.press(screen.getByRole('button', { name: 'Reincorporar a Tomás Vera' }));
     await waitFor(() => expect(service.reinstateMember).toHaveBeenCalledWith(33));
+  });
+
+  it('resets a password only after confirming, and says where the code went (RF-50)', async () => {
+    const service = await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    expect(screen.getByRole('header', { name: '¿Restablecer la contraseña de María Hernández?' })).toBeTruthy();
+    expect(screen.getByText(/Enviaremos un código a su correo, x@gmail.com/)).toBeTruthy();
+    expect(service.resetMemberPassword).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('header', { name: /Restablecer la contraseña/ })).toBeNull();
+    expect(service.resetMemberPassword).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar código' }));
+    expect(service.resetMemberPassword).toHaveBeenCalledWith(31);
+    expect(await screen.findByText(/Enviamos un código a x@gmail.com. Vence en 15 minutos./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar código' })).toBeNull();
+  });
+
+  it.each([
+    ['NOT_ACTIVE', 409, 'Esta persona no está activa en la institución.'],
+    ['ACCOUNT_NOT_ACTIVATED', 409, 'Esta persona aún no activa su cuenta. Debe crearla en Memora con este mismo correo.'],
+    ['ACCOUNT_DISABLED', 409, 'La cuenta de esta persona está desactivada. Escribe al equipo de Memora.'],
+    ['MEMBER_NOT_FOUND', 404, 'No encontramos a esa persona en la institución.'],
+    ['RESEND_TOO_SOON', 429, 'Espera 42 segundos antes de pedir otro código.'],
+    ['TOO_MANY_ATTEMPTS', 429, 'Demasiados intentos. Intenta de nuevo en 58 minutos.'],
+    ['NETWORK', 0, 'No pudimos conectar con Memora. Revisa tu conexión a internet e intenta de nuevo.'],
+  ])('explains the %s error of a password reset and lets the admin try again', async (code, status, message) => {
+    const service = makeService();
+    service.resetMemberPassword.mockRejectedValueOnce(new ApiError(status, code, message));
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Restablecer contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Enviar código' }));
+    expect(await screen.findByRole('alert', { name: message })).toBeTruthy();
+    expect(screen.queryByText(/Enviamos un código/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Enviar código' })).toBeEnabled();
   });
 
   it('corrects the email of a roster person (decision 8a)', async () => {
@@ -167,10 +243,92 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     );
   });
 
+  it('imports a chosen file with its name, without losing the pasted text, and cancelling changes nothing', async () => {
+    const service = await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Importar CSV');
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'pegado');
+    mockPickCsv.mockResolvedValueOnce(null);
+    await press('Elegir archivo');
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    mockPickCsv.mockRejectedValueOnce(new CsvFileError(FILE_TEXTS.encoding));
+    await press('Elegir archivo');
+    expect(await screen.findByLabelText(FILE_TEXTS.encoding)).toBeTruthy();
+
+    mockPickCsv.mockResolvedValue({ name: 'inscritos.csv', text: 'cedula;…' });
+    await press('Elegir archivo');
+    expect(await screen.findByText('Archivo elegido: inscritos.csv')).toBeTruthy();
+    expect(screen.queryByLabelText(FILE_TEXTS.encoding)).toBeNull();
+    await fireEvent.press(screen.getByRole('link', { name: 'Quitar el archivo y pegar el texto' }));
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    await press('Elegir archivo');
+    await press('Vista previa');
+    await waitFor(() => expect(service.previewRoster).toHaveBeenCalledWith('cedula;…'));
+    // Choosing none leaves the preview of the chosen one.
+    mockPickCsv.mockResolvedValueOnce(null);
+    await press('Elegir otro archivo');
+    await press('Importar 1 fila válida');
+    await waitFor(() => expect(service.importRoster).toHaveBeenCalledWith('cedula;…', 'inscritos.csv'));
+    expect(screen.queryByText(/^Archivo elegido/)).toBeNull();
+  });
+
+  it('draws the first errors of a long file and says how many are left', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ ...preview.rows[1], line: i + 2 }));
+    const service = { ...makeService(), previewRoster: jest.fn(async () => ({ roster: { ...preview, totalRows: 60, errorCount: 60, rows } })) };
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Importar CSV' }));
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'x');
+    await fireEvent.press(screen.getByRole('button', { name: 'Vista previa' }));
+    expect(await screen.findByText(/^Y 10 más\./)).toBeTruthy();
+    expect(screen.getAllByText(/^Fila \d+ \(/)).toHaveLength(50);
+  });
+
+  describe('Estadísticas de los estudiantes (RF-56)', () => {
+    const toggle = () => fireEvent.press(screen.getByRole('button', { name: 'Estadísticas de los estudiantes' }));
+
+    it('opens with every count in text, says which ones are hidden and why, and folds again', async () => {
+      const service = await renderScreen();
+      expect(service.studentStats).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Estadísticas de los estudiantes', expanded: false })).toBeTruthy();
+      await toggle();
+      expect(await screen.findByText('40 estudiantes activos')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Estadísticas de los estudiantes', expanded: true })).toBeTruthy();
+      for (const label of ['Femenino: 20', 'Masculino: cantidad oculta', 'Menos de 18 años: cantidad oculta', '18 a 20 años: 18', 'Sin indicar: 7']) {
+        expect(screen.getByLabelText(label)).toBeTruthy();
+      }
+      expect(screen.getAllByText('Oculta')).toHaveLength(5);
+      expect(screen.getByText(/no mostramos la cantidad de los grupos con menos de 5 estudiantes/)).toBeTruthy();
+      await toggle();
+      expect(screen.queryByText('40 estudiantes activos')).toBeNull();
+    });
+
+    it('without connection shows the usual notice and tries again', async () => {
+      const service = makeService();
+      service.studentStats.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+      await renderScreen(service);
+      await toggle();
+      expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+      expect(await screen.findByText('40 estudiantes activos')).toBeTruthy();
+      expect(screen.queryByText(NETWORK_ERROR_MESSAGE)).toBeNull();
+    });
+
+    it('says when there are no students yet', async () => {
+      const service = makeService();
+      service.studentStats.mockResolvedValueOnce({ stats: { ...stats, total: 0 } });
+      await renderScreen(service);
+      await toggle();
+      expect(await screen.findByText('Todavía no hay estudiantes activos.')).toBeTruthy();
+    });
+  });
+
   it('an area admin only sees the requests', async () => {
     const service = await renderScreen(makeService(), false);
     expect(service.members).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Importar CSV' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Estadísticas de los estudiantes' })).toBeNull();
     expect(screen.queryByRole('header', { name: 'Todos' })).toBeNull();
   });
 });

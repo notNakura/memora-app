@@ -161,6 +161,7 @@ CREATE TABLE deck (
     author_id       INT           NOT NULL REFERENCES app_user(user_id),
     subject_id      INT           NOT NULL REFERENCES subject(subject_id),
     source_deck_id  INT           REFERENCES deck(deck_id) ON DELETE SET NULL,  -- mazo del que se copió
+    client_id       UUID,                                                       -- lo genera la aplicación; un reintento no crea otro mazo
     name            VARCHAR(100)  NOT NULL,
     description     VARCHAR(300),
     visibility      VARCHAR(12)   NOT NULL DEFAULT 'private'
@@ -168,7 +169,8 @@ CREATE TABLE deck (
     is_hidden       BOOLEAN       NOT NULL DEFAULT FALSE,   -- ocultado por moderación
     is_deleted      BOOLEAN       NOT NULL DEFAULT FALSE,   -- eliminación lógica
     created_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (author_id, client_id)
 );
 
 CREATE TABLE deck_endorsement (
@@ -200,6 +202,20 @@ CREATE TABLE deck_subscription (
     PRIMARY KEY (student_id, deck_id)
 );
 
+-- Imágenes de las tarjetas con zonas tapadas. No cambian: otra imagen es otra fila, y las copias de una tarjeta comparten la suya.
+CREATE TABLE card_image (
+    image_id     UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id     INT           NOT NULL REFERENCES app_user(user_id),  -- quien la subió
+    mime_type    VARCHAR(10)   NOT NULL CHECK (mime_type IN ('image/jpeg','image/png')),
+    width        INT           NOT NULL CHECK (width BETWEEN 1 AND 2560),   -- como se ve, ya girada
+    height       INT           NOT NULL CHECK (height BETWEEN 1 AND 2560),
+    sha256       BYTEA         NOT NULL,
+    data         BYTEA         NOT NULL,   -- sin los datos ocultos de la foto
+    uploaded_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (owner_id, sha256)  -- subir otra vez la misma imagen no la repite
+);
+ALTER TABLE card_image ALTER COLUMN data SET STORAGE EXTERNAL;  -- ya viene comprimida
+
 CREATE TABLE card (
     card_id      SERIAL        PRIMARY KEY,
     deck_id      INT           NOT NULL REFERENCES deck(deck_id) ON DELETE CASCADE,
@@ -208,10 +224,13 @@ CREATE TABLE card (
                  CHECK (type IN ('basic','cloze','image_occlusion','ordering')),
     front        TEXT          NOT NULL,
     back         TEXT          NOT NULL,
-    image_url    VARCHAR(255),
+    image_id     UUID          REFERENCES card_image(image_id),  -- solo en las de imagen
+    image_zones  JSONB,         -- zonas tapadas: [{x, y, width, height, text}], de 0 a 1 en proporción a la imagen
     version      INT           NOT NULL DEFAULT 1 CHECK (version >= 1),
     is_active    BOOLEAN       NOT NULL DEFAULT TRUE,
-    updated_at   TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at   TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (type = 'image_occlusion' OR image_id IS NULL),
+    CHECK ((type = 'image_occlusion') = (image_zones IS NOT NULL))
 );
 
 CREATE TABLE card_option (
@@ -462,6 +481,7 @@ CREATE TABLE audit_log (
 CREATE INDEX ix_card_state_due      ON card_state (student_id, due_at);
 CREATE INDEX ix_review_log_card     ON review_log (student_id, card_id, occurred_at);
 CREATE INDEX ix_card_deck           ON card (deck_id);
+CREATE INDEX ix_card_image          ON card (image_id) WHERE image_id IS NOT NULL;
 CREATE INDEX ix_question_card       ON question (card_id);
 CREATE INDEX ix_notification_unread ON notification (user_id, read_at);
 CREATE INDEX ix_audit_record        ON audit_log (table_name, record_id);

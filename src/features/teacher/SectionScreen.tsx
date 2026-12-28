@@ -9,7 +9,7 @@ import { TabSwitch } from '../../components/TabSwitch';
 import { TextLink } from '../../components/TextLink';
 import type { RosterStudent } from '../../services/api/teacher';
 import { colors, fonts, radius, sizes } from '../../theme';
-import { EmptyState, LoadGate, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { attentionText, initials, percentLabel, percentText, plural } from './texts';
 
@@ -22,12 +22,14 @@ type Props = {
   onStudent: (studentId: number) => void;
   /** "Ver rendimiento por tema": the unit averages of Panel docente (24, CU-17). */
   onUnits: () => void;
+  /** Grows when the person is back here (useVisits): the code or the requests may have changed. */
+  visits?: number;
 };
 
 type Filter = 'attention' | 'all';
 
-export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests, onStudent, onUnits }: Props) {
-  const { state, reload } = useLoad(() => client.section(sectionId));
+export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests, onStudent, onUnits, visits }: Props) {
+  const { state, outdated, reload } = useLoad(() => client.section(sectionId), visits);
   const [filter, setFilter] = useState<Filter>('attention');
   const ready = state.status === 'ready' ? state.data.section : null;
 
@@ -43,6 +45,7 @@ export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests,
           const shown = filter === 'attention' ? attention : students;
           return (
             <>
+              <OutdatedNotice reason={outdated} onRetry={reload} />
               <Card3D>
                 <View style={t.row}>
                   <View style={t.grow}>

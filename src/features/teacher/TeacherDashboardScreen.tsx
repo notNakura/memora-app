@@ -1,14 +1,14 @@
 // Pantalla 24 · Panel docente (RF-24, RF-08, CU-07, CU-17): the teacher's sections as tabs, average
-// mastery per unit, decks waiting for endorsement and "Nueva evaluación" (screen 30, placeholder until the assessments exist).
+// mastery per unit, decks waiting for endorsement and "Nueva evaluación" (screen 30).
 // Visual reference: design/pantallas_png/24_Panel_docente.png
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { TabSwitch } from '../../components/TabSwitch';
 import type { SectionSummary } from '../../services/api/teacher';
 import { colors, fonts } from '../../theme';
-import { Bar, EmptyState, LoadGate, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { Bar, EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { percentLabel, percentText, plural } from './texts';
 
@@ -16,12 +16,20 @@ type Props = {
   client: TeacherClient;
   teacherName: string;
   onOpenSection: (sectionId: number) => void;
-  onNewAssessment: () => void;
-  onReviewDecks: () => void;
+  onNewAssessment: (sectionId: number) => void;
+  /** Opens the decks waiting for endorsement in that section. */
+  onReviewDecks: (sectionId: number) => void;
+  /** Opens Reportes y tarjetas problemáticas (29), of every section. */
+  onReports: () => void;
+  /** Changes when the person is back on this tab: the counters may be old. */
+  visits?: number;
+  /** At the right of the title. */
+  action?: ReactNode;
 };
 
-export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onNewAssessment, onReviewDecks }: Props) {
-  const { state, reload } = useLoad(() => client.sections());
+export function TeacherDashboardScreen(props: Props) {
+  const { client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, onReports, visits, action } = props;
+  const { state, outdated, reload } = useLoad(() => client.sections(), visits);
   const [selected, setSelected] = useState<string | null>(null);
 
   const subjectOf = (sections: SectionSummary[]) =>
@@ -29,7 +37,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
   const title = state.status === 'ready' && state.data.length > 0 ? subjectOf(state.data).subjectName : 'Panel docente';
 
   return (
-    <TeacherFrame title={title} subtitle={`Prof. ${teacherName}`} inTabs>
+    <TeacherFrame title={title} subtitle={`Prof. ${teacherName}`} inTabs action={action}>
       <LoadGate state={state} onRetry={reload}>
         {(sections) => {
           if (sections.length === 0) {
@@ -44,6 +52,7 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
           const manySubjects = new Set(sections.map((s) => s.subjectCode)).size > 1;
           return (
             <>
+              <OutdatedNotice reason={outdated} onRetry={reload} />
               {sections.length > 1 ? (
                 <TabSwitch
                   accessibilityLabel="Tus secciones"
@@ -67,11 +76,12 @@ export function TeacherDashboardScreen({ client, teacherName, onOpenSection, onN
                       </Text>
                       <Text style={t.onLight}>{current.pendingEndorsementCount === 1 ? 'Espera tu aval' : 'Esperan tu aval'}</Text>
                     </View>
-                    <Button3D label="Revisar" size="secondary" tone="dark" onPress={onReviewDecks} />
+                    <Button3D label="Revisar" size="secondary" tone="dark" onPress={() => onReviewDecks(current.sectionId)} />
                   </View>
                 </Card3D>
               ) : null}
-              <Button3D label="Nueva evaluación" tone="amber" onPress={onNewAssessment} />
+              <Button3D label="Nueva evaluación" tone="amber" onPress={() => onNewAssessment(current.sectionId)} />
+              <Button3D label="Reportes y tarjetas problemáticas" size="secondary" tone="dark" onPress={onReports} />
             </>
           );
         }}

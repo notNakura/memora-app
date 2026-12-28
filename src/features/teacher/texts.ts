@@ -12,8 +12,9 @@ export function shortDate(isoDate: string): string {
   return `${d} ${MONTHS[m - 1]}`;
 }
 
-export const percentText = (value: number | null) => (value === null ? '—' : `${value} %`);
-export const percentLabel = (value: number | null) => (value === null ? 'sin datos todavía' : `${value} %`);
+export const decimalText = (value: number) => String(value).replace('.', ',');
+export const percentText = (value: number | null) => (value === null ? '—' : `${decimalText(value)} %`);
+export const percentLabel = (value: number | null) => (value === null ? 'sin datos todavía' : `${decimalText(value)} %`);
 
 /** Mockup 26 wording of the three join modes (RF-63). */
 export const JOIN_MODES: { key: JoinMode; title: string; description: string; label: string }[] = [
@@ -65,6 +66,10 @@ export function formatNationalId(id: string | null): string {
   if (!match) return id;
   return `${match[1]}-${match[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 }
+
+/** The server's reason: the one of the field when it checked one, instead of "Revisa los datos marcados.". */
+export const errorReason = (err: unknown) =>
+  (err instanceof ApiError ? Object.values(err.fields)[0] : undefined) ?? errorMessage(err);
 
 export const errorMessage = (err: unknown) =>
   err instanceof ApiError ? err.message : 'Ocurrió un error inesperado. Intenta de nuevo.';

@@ -7,9 +7,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
+      "bundleIdentifier": "com.grupo8.memora",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.grupo8.memora",
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#0E1430",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -34,7 +37,31 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-secure-store"
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C17A14",
+          "enableRemoteNotifications": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Memora usa la foto que elijas para crear tu tarjeta de imagen.",
+          "cameraPermission": "Memora usa la cámara para tomar la foto de tu tarjeta de imagen y para leer el código QR de tu sección.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Memora usa la cámara para tomar la foto de tu tarjeta de imagen y para leer el código QR de tu sección.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "scheme": "memora",
     "backgroundColor": "#0E1430",

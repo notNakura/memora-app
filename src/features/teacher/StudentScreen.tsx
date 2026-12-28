@@ -1,24 +1,31 @@
 // Pantalla 28 · Desempeño del estudiante (RF-38, RF-46, CU-23): mastery per unit, last review, plan,
 // streak, recent activity, assessments and most failed cards of one student of the teacher's section, from the
 // card_state / review_log already synced. Birth date and sex are never shown (RNF-12).
-// "Desbloquear unidad" works (RF-46); "Dar tiempo extra" waits for the assessments.
+// "Desbloquear unidad" (RF-46) and "Retirar de la sección" (RF-45) work here; "Dar tiempo extra" (RF-42) has its own screen.
 // Visual reference: design/pantallas_png/28_Desempeno_del_estudiante.png
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
+import { TextLink } from '../../components/TextLink';
 import type { StudentPerformance } from '../../services/api/teacher';
 import { colors, fonts, radius } from '../../theme';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { daysAgoText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
+import { daysAgoText, decimalText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
 
-type Props = { client: TeacherClient; sectionId: number; studentId: number; onBack: () => void };
-
-const EXTRA_TIME_PENDING = 'Dar tiempo extra estará disponible pronto, con las evaluaciones.';
+type Props = {
+  client: TeacherClient;
+  sectionId: number;
+  studentId: number;
+  onBack: () => void;
+  onExtraTime: () => void;
+  /** The student is no longer in the section. */
+  onRemoved: () => void;
+};
 
 function subtitleOf(p: StudentPerformance) {
   const parts = [p.student.nationalId ? `C.I. ${formatNationalId(p.student.nationalId)}` : null];
@@ -26,11 +33,12 @@ function subtitleOf(p: StudentPerformance) {
   return parts.filter(Boolean).join(' · ') || undefined;
 }
 
-export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
+export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTime, onRemoved }: Props) {
   const { state, reload } = useLoad(() => client.student(sectionId, studentId));
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [unitId, setUnitId] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ unit?: string; reason?: string }>({});
@@ -55,6 +63,28 @@ export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
       setReason('');
       await reload();
       setInfo(`Desbloqueaste la Unidad ${unit?.number ?? ''}.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** They may go back while it is asked to the server: then there is no screen to leave. */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    try {
+      await client.removeStudent(sectionId, studentId);
+      if (open.current) onRemoved();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -141,10 +171,10 @@ export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
                         <Text style={t.onDarkSecondary}>
                           {a.masteryPct === null
                             ? `Intento ${a.attemptNumber}`
-                            : `Intento ${a.attemptNumber} · ${a.masteryPct} % de dominio`}
+                            : `Intento ${a.attemptNumber} · ${percentText(a.masteryPct)} de dominio`}
                         </Text>
                       </View>
-                      {a.grade === null ? null : <Text style={styles.grade}>{String(a.grade)}</Text>}
+                      {a.grade === null ? null : <Text style={styles.grade}>{decimalText(a.grade)}</Text>}
                     </View>
                   </Card3D>
                 ))
@@ -163,7 +193,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
               )}
 
               <View style={styles.actions}>
-                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={() => setInfo(EXTRA_TIME_PENDING)} style={t.grow} />
+                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} style={t.grow} />
                 <Button3D
                   label="Desbloquear unidad"
                   size="secondary"
@@ -196,6 +226,18 @@ export function StudentScreen({ client, sectionId, studentId, onBack }: Props) {
                   <Button3D label="Confirmar desbloqueo" tone="amber" disabled={busy} onPress={() => confirmUnlock(p)} />
                 </View>
               ) : null}
+
+              {removing ? (
+                <View style={styles.panel}>
+                  <Notice
+                    message={`${p.student.name} dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.`}
+                  />
+                  <Button3D label="Sí, retirar de la sección" tone="amber" disabled={busy} onPress={() => void remove()} />
+                  <TextLink label="Cancelar" onPress={() => setRemoving(false)} style={styles.center} />
+                </View>
+              ) : (
+                <Button3D label="Retirar de la sección" size="secondary" tone="dark" onPress={() => setRemoving(true)} />
+              )}
 
               {info ? <Notice message={info} /> : null}
               {error ? <Notice tone="error" message={error} /> : null}
@@ -237,4 +279,5 @@ const styles = StyleSheet.create({
   lapses: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.amber },
   actions: { flexDirection: 'row', gap: 12 },
   panel: { gap: 12 },
+  center: { alignSelf: 'center' },
 });

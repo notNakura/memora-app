@@ -74,3 +74,77 @@ export function ShieldCheckIcon({ color, size = 22 }: IconProps) {
     </Svg>
   );
 }
+
+export function CloseIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
+export function StopwatchIcon({ color, size = 18 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Circle cx="12" cy="13" r="8" />
+      <Path d="M12 9v4l2 2M9 2h6" />
+    </Svg>
+  );
+}
+
+export function EnterIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M4 12h10M10 6l6 6-6 6M20 4v16" />
+    </Svg>
+  );
+}
+
+export function PlusIcon({ color, size = 22 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.6}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function PencilIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M4 20h4L19 9l-4-4L4 16z" />
+    </Svg>
+  );
+}
+
+export function ImportIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke}>
+      <Path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+    </Svg>
+  );
+}
+
+export function PlayIcon({ color, size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <Path d="M7 4l13 8-13 8z" />
+    </Svg>
+  );
+}
+
+export function ProgressIcon({ color, size = 20 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Path d="M6 20V11M12 20V5M18 20v-6" />
+    </Svg>
+  );
+}
+
+export function LockIcon({ color, size = 26 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" stroke={color} {...stroke} strokeWidth={2.2}>
+      <Rect x="5" y="11" width="14" height="10" rx="3" />
+      <Path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </Svg>
+  );
+}

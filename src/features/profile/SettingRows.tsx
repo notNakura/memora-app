@@ -60,11 +60,11 @@ export function StepperRow({ title, detail, value, onStep, min, max }: StepperRo
     <View style={styles.row}>
       <RowTexts title={title} detail={detail} />
       <View style={styles.stepper}>
-        <StepButton label="Menos" symbol="−" disabled={value <= min} onPress={() => onStep(-1)} />
+        <StepButton label={`Menos: ${title}`} symbol="−" disabled={value <= min} onPress={() => onStep(-1)} />
         <Text accessibilityLabel={`${title}: ${value}`} style={styles.stepValue}>
           {value}
         </Text>
-        <StepButton label="Más" symbol="+" disabled={value >= max} onPress={() => onStep(1)} />
+        <StepButton label={`Más: ${title}`} symbol="+" disabled={value >= max} onPress={() => onStep(1)} />
       </View>
     </View>
   );
@@ -183,9 +183,10 @@ const styles = StyleSheet.create({
   chevron: { transform: [{ scaleX: -1 }] },
   pressed: { opacity: 0.8 },
   pillTouch: { minHeight: sizes.minTouch, justifyContent: 'center' },
-  pill: { height: 40, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // minHeight, not height: a long label takes two lines when the phone's letter is large (WCAG 1.4.4).
+  pill: { minHeight: 40, paddingVertical: 4, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   pillSolid: { backgroundColor: colors.appBackground },
   pillOutline: { borderWidth: 2, borderColor: colors.surfaceEdge, backgroundColor: 'transparent' },
-  pillText: { fontFamily: fonts.displaySemi, fontSize: 14, color: colors.textOnDark },
+  pillText: { textAlign: 'center', fontFamily: fonts.displaySemi, fontSize: 14, color: colors.textOnDark },
   pillTextOutline: { fontFamily: fonts.bodySemi, fontSize: 13 },
 });

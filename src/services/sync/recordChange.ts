@@ -2,7 +2,7 @@
 // pending_change (tabla, id, operación, JSON)"). Every flow that changes local data calls recordChange.
 import type { ChangeOp } from '../api/sync';
 import { type SyncDatabase, tableColumns, toBindValue } from './database';
-import { isOnlineOnlyTable, NEVER_ON_PHONE, PRIMARY_KEYS } from './tables';
+import { isOnlineOnlyTable, NEVER_ON_PHONE, OWNER_COLUMNS, OWNER_PARENTS, PRIMARY_KEYS } from './tables';
 
 export const READ_ONLY_MESSAGE = 'Esta institución está suspendida: puedes consultar sus datos, pero no hacer cambios.';
 
@@ -34,6 +34,8 @@ const INSTITUTION_PATHS: [column: string, sql: string][] = [
  * an institution (streak, challenge) or whose parents are not on the phone.
  */
 export async function institutionOfRecord(db: SyncDatabase, row: Row): Promise<number | null> {
+  // Decks not published yet say it themselves: their subject may not be on the phone while another account uses it.
+  if (typeof row.institution_id === 'number') return row.institution_id;
   for (const [column, sql] of INSTITUTION_PATHS) {
     if (row[column] === undefined || row[column] === null) continue;
     const found = await db.getFirstAsync<{ id: number }>(sql, [toBindValue(row[column])]);
@@ -61,6 +63,17 @@ export async function institutionOfChange(
   return institutionOfRecord(db, context);
 }
 
+/** Account a change belongs to: it is only sent with that account's session. */
+async function ownerOf(db: SyncDatabase, table: string, row: Row): Promise<number> {
+  const parent = OWNER_PARENTS[table];
+  const found = parent
+    ? await db.getFirstAsync<Row>(`SELECT student_id FROM ${parent.table} WHERE ${parent.key} = ?`, [toBindValue(row[parent.key])])
+    : row;
+  const owner = Number(found?.[parent ? 'student_id' : OWNER_COLUMNS[table]]);
+  if (!Number.isInteger(owner) || owner <= 0) throw new Error(`recordChange: the ${table} change has no owner`);
+  return owner;
+}
+
 export async function isInstitutionReadOnly(db: SyncDatabase, institutionId: number): Promise<boolean> {
   const row = await db.getFirstAsync<{ status: string }>('SELECT status FROM institution WHERE institution_id = ?', [
     institutionId,
@@ -84,7 +97,7 @@ function keyOf(table: string, id: string | number | null, payload: Row) {
  *   null for an insert whose integer id SQLite assigns (error_report).
  * - `op`: 'insert' (an upsert on the primary key), 'update' (only the given columns, by primary key) or 'delete'.
  * - `payload`: the row's columns; it is also the JSON the server receives. It must include the owner column
- *   (student_id, reporter_id) of upload tables.
+ *   (OWNER_COLUMNS: student_id, reporter_id, or author_id in a draft); without an owner it throws.
  *
  * Returns the record id stored in pending_change. Throws ReadOnlyInstitutionError when the record belongs to a
  * suspended institution; nothing is written then.
@@ -113,10 +126,17 @@ export async function recordChange(
     throw new ReadOnlyInstitutionError(institutionId);
   }
 
+  const owner = await ownerOf(db, table, context);
+
   await db.execAsync('SAVEPOINT record_change;');
   try {
     let recordId = id === null ? null : String(id);
     if (!onlineOnly) {
+      if (id === null && keys.length === 1 && payload[keys[0]] === undefined) {
+        // Negative until the server assigns the real one, so neither its numbers nor another account's collide with it.
+        const lowest = await db.getFirstAsync<{ id: number | null }>(`SELECT MIN(${keys[0]}) AS id FROM ${table}`, []);
+        payload = { ...payload, [keys[0]]: Math.min(0, lowest?.id ?? 0) - 1 };
+      }
       const columns = await tableColumns(db, table);
       const names = Object.keys(payload).filter((c) => columns.has(c) && payload[c] !== undefined);
       const values = names.map((c) => toBindValue(payload[c]));
@@ -146,8 +166,8 @@ export async function recordChange(
     }
     if (recordId === null) recordId = keyOf(table, id, payload).join(':');
     await db.runAsync(
-      'INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES (?, ?, ?, ?)',
-      [table, recordId, op, JSON.stringify(payload)],
+      'INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id, institution_id) VALUES (?, ?, ?, ?, ?, ?)',
+      [table, recordId, op, JSON.stringify(payload), owner, institutionId],
     );
     await db.execAsync('RELEASE record_change;');
     return recordId;

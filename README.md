@@ -19,8 +19,10 @@ El servidor está en [memora-api](https://github.com/notNakura/memora-api).
 - Administración: áreas, usuarios, carga de la lista de inscritos (CSV), moderación y bitácora.
 - Gestión académica: lapsos, materias, unidades y secciones.
 - Funciona sin conexión: copia local en SQLite que se sincroniza con el servidor.
-
-En desarrollo: repaso diario con FSRS, mazos y tarjetas, evaluaciones, avisos y progreso.
+- Mazos y tarjetas de cuatro tipos, también con imagen e importados desde CSV.
+- Repaso diario con FSRS, práctica libre, evaluación diagnóstica y Reto de dominio.
+- Evaluaciones del profesor, con notas, plan de refuerzo y segunda oportunidad.
+- Progreso, racha, insignias, avisos y recordatorio diario.
 
 ## Tecnologías
 
@@ -29,7 +31,8 @@ Reanimated, Jest y Testing Library.
 
 ## Cómo ejecutarla
 
-Necesitas Node.js 20 o superior y el servidor [memora-api](https://github.com/notNakura/memora-api) en marcha.
+Necesitas Node.js 22.13 o superior (si usas la versión 24, desde la 24.3) y el servidor
+[memora-api](https://github.com/notNakura/memora-api) en marcha.
 
 ```bash
 npm install
@@ -44,6 +47,20 @@ IP de tu computadora en la red:
 ```bash
 EXPO_PUBLIC_API_URL=http://192.168.1.10:3000
 ```
+
+## Instalable de prueba (Android)
+
+GitHub genera un APK para probar en un teléfono:
+
+1. En el repositorio, **Settings → Secrets and variables → Actions → Variables**, crea `MEMORA_API_URL` con la dirección del
+   servidor. Tiene que empezar por `https://`.
+2. Crea una etiqueta que empiece por `prueba-` en la versión que quieras probar:
+   `git tag prueba-1 && git push origin prueba-1`.
+3. En **Actions → Instalable de prueba (Android)**, abre la ejecución, descarga el archivo, descomprímelo y ábrelo en el
+   teléfono. Android pide permiso para instalar aplicaciones de ese origen.
+
+El nombre del archivo dice de qué commit salió. Está firmado con una clave pública de desarrollo: sirve para probar, no para
+publicar en la tienda.
 
 ## Estructura
 

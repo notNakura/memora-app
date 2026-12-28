@@ -3,7 +3,7 @@ import { router as appRouter, Stack, type Href } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import type { ActiveInstitutionStore } from '../../../services/activeInstitutionStore';
 import type { AuthApi, Membership, MembershipRole, User } from '../../../services/api/client';
-import type { SignupChoiceStore } from '../../../services/signupChoiceStore';
+import type { SignupChoice, SignupChoiceStore } from '../../../services/signupChoiceStore';
 import type { TokenStore } from '../../../services/tokenStore';
 import { SessionProvider } from '../../auth/session';
 
@@ -38,7 +38,23 @@ jest.mock('expo-secure-store', () => ({}));
 // The sync runner needs a SQLite provider; routing tests do not exercise sync.
 jest.mock('../../../services/sync/SyncRunner', () => ({ SyncRunner: () => null }));
 // Perfil (21) and Ajustes (23) read sync_log and streak from the local database: an empty one here.
-const mockEmptyDb = { getFirstAsync: async () => null };
+// Mazos (17) reads its deck rows from mockDeckRows.
+let mockDeckRows: Record<string, unknown>[] = [];
+const mockGetAll = jest.fn(async (_sql: string, _params: unknown[]) => mockDeckRows);
+// The person's memberships are already on the phone, so Mazos does not wait for a sync.
+const mockGetFirst = async (sql: string) => (sql.includes('FROM membership') ? {} : null);
+const mockEmptyDb = { getFirstAsync: mockGetFirst, getAllAsync: mockGetAll };
+const mockSyncListeners = new Set<() => void>();
+const mockFinishSync = () => mockSyncListeners.forEach((listener) => listener());
+jest.mock('../../../services/sync', () => ({
+  onSyncFinished: (listener: () => void) => {
+    mockSyncListeners.add(listener);
+    return () => mockSyncListeners.delete(listener);
+  },
+  isSyncing: () => false,
+  requestSync: async () => undefined,
+  listDrafts: async () => [],
+}));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockEmptyDb }));
 
 const baseUser: User = {
@@ -81,7 +97,16 @@ const tokens: TokenStore = {
     tokenValue = null;
   },
 };
-const choices: SignupChoiceStore = { get: async () => null, set: async () => undefined, clear: async () => undefined };
+let choice: SignupChoice | null = null;
+const choices: SignupChoiceStore = {
+  get: async () => choice,
+  set: async (c) => {
+    choice = c;
+  },
+  clear: async () => {
+    choice = null;
+  },
+};
 
 function memoryActive(value: number | null, role: MembershipRole | null): MemoryActive {
   const store: MemoryActive = {
@@ -156,7 +181,7 @@ describe('role shells (boot routing, tab bars)', () => {
     expect(router.getPathname()).toBe('/student');
     expect(tabLabels()).toEqual(['Hoy', 'Mazos', 'Evaluar', 'Perfil']);
     expect(screen.getByRole('tab', { name: 'Hoy' })).toBeSelected();
-    expect(screen.getByText('Inicio del estudiante (6) aún no está disponible.')).toBeTruthy();
+    expect(await screen.findByText('¡Te damos la bienvenida!')).toBeTruthy();
   });
 
   it('Institución activa con rol de profesor | Panel docente (24)', async () => {
@@ -190,19 +215,41 @@ describe('role shells (boot routing, tab bars)', () => {
     expect(router.getPathname()).toBe('/teacher');
   });
 
-  it('a tab opens its placeholder and becomes the selected tab', async () => {
+  it('a tab opens its screen and becomes the selected tab', async () => {
     const router = await boot([membership('teacher')]);
     await press(screen.getByRole('tab', { name: 'Evaluaciones' }));
     expect(router.getPathname()).toBe('/teacher/evaluations');
     expect(screen.getByRole('tab', { name: 'Evaluaciones' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'Resumen' })).not.toBeSelected();
-    expect(screen.getByText('Evaluaciones (30 y 32) aún no está disponible.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nueva evaluación' })).toBeTruthy();
+  });
+
+  it('Mazos (17) reads the active institution again after a sync, and opens Unirse a una sección (5)', async () => {
+    const router = await boot([membership('student', 1), membership('student', 2, 'Curso de Inglés')], { institutionId: 2 });
+    await press(screen.getByRole('tab', { name: 'Mazos' }));
+    expect(await screen.findByText('Aún no tienes mazos asignados')).toBeTruthy();
+    expect(mockGetAll).toHaveBeenCalledWith(expect.stringContaining('enrollment'), [1, 2, expect.any(String)]);
+
+    mockDeckRows = [{ deck_id: 1, name: 'Verbos', subject_name: 'Inglés 1', is_assigned: 1, is_mine: 0, is_endorsed: 0, exam_date: null, total: 3, reviewed: 0, mastered: 0 }];
+    await act(async () => mockFinishSync());
+    expect(await screen.findByText('Verbos')).toBeTruthy();
+    mockDeckRows = [];
+
+    await press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
+    expect(router.getPathname()).toBe('/join-section');
+  });
+
+  it('Mazos (17) of the teacher reads the sections they teach', async () => {
+    await boot([membership('teacher')]);
+    await press(screen.getByRole('tab', { name: 'Mazos' }));
+    expect(await screen.findByText('Tus secciones aún no tienen mazos')).toBeTruthy();
+    expect(mockGetAll).toHaveBeenLastCalledWith(expect.stringContaining('teacher_id'), [1, 1, expect.any(String)]);
   });
 
   it('a shell that is not the active one sends the person back to the right shell', async () => {
     const router = await boot([membership('student')]);
     await act(async () => appRouter.push('/admin' as Href));
-    await screen.findByText('Inicio del estudiante (6) aún no está disponible.');
+    await screen.findByText('¡Te damos la bienvenida!');
     expect(router.getPathname()).toBe('/student');
   });
 });
@@ -241,7 +288,7 @@ describe('Perfil and switching view from Mis instituciones', () => {
     await press(screen.getByRole('button', { name: 'Mis instituciones' }));
     await press(screen.getByRole('radio', { name: /Curso de Inglés/ }));
 
-    await screen.findByText('Inicio del estudiante (6) aún no está disponible.');
+    await screen.findByText('¡Te damos la bienvenida!');
     expect(router.getPathname()).toBe('/student');
     expect(active.value).toBe(2);
     expect(active.role).toBeNull();
@@ -254,5 +301,44 @@ describe('Perfil and switching view from Mis instituciones', () => {
     await press(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(tokenValue).toBeNull();
     expect(active.value).toBeNull();
+  });
+});
+
+describe('without an active membership there is always a way out', () => {
+  const start = async (stored: SignupChoice, memberships: Membership[] = []) => {
+    currentUser = { ...baseUser, memberships };
+    tokenValue = 'r';
+    choice = stored;
+    active = memoryActive(null, null);
+    return renderRouter(routes, { initialUrl: '/' });
+  };
+  afterEach(() => {
+    choice = null;
+  });
+
+  it('Registrar mi institución (33) lets the person choose again, or use a code', async () => {
+    const router = await start('institution');
+    await press(await screen.findByRole('link', { name: 'Volver a elegir cómo usar Memora' }));
+    await press(screen.getByRole('radio', { name: /^Soy estudiante/ }));
+    await press(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('header', { name: 'Unirme a una sección' })).toBeTruthy();
+    expect(choice).toBe('student');
+    expect(router.getPathname()).toBe('/');
+  });
+
+  it('33 opens Mis instituciones to join with a code, and ends the session', async () => {
+    const router = await start('institution');
+    await press(await screen.findByRole('link', { name: 'Unirme con un código' }));
+    expect(router.getPathname()).toBe('/institutions');
+    await press(screen.getByRole('button', { name: 'Volver' }));
+    await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(tokenValue).toBeNull();
+  });
+
+  it('a teacher waiting to be confirmed can end the session', async () => {
+    await start('teacher', [{ ...membership('teacher'), status: 'pending' }]);
+    expect(await screen.findByText('UNERG · Profesor')).toBeTruthy();
+    await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(tokenValue).toBeNull();
   });
 });

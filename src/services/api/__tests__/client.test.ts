@@ -1,4 +1,5 @@
 import { API_URL, ApiError, authApi, NETWORK_ERROR_MESSAGE } from '../client';
+import { imagesApi } from '../images';
 
 const fetchMock = jest.fn();
 beforeEach(() => {
@@ -12,7 +13,7 @@ const noContent = () =>
   ({ ok: true, status: 204, json: async () => Promise.reject(new SyntaxError('no body')) }) as unknown as Response;
 
 const session = { user: { id: 1 }, accessToken: 'a', refreshToken: 'r' };
-const jsonHeaders = { Accept: 'application/json', 'Content-Type': 'application/json' };
+const jsonHeaders = { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
 
 describe('authApi', () => {
   it('posts JSON to the API and returns the body', async () => {
@@ -52,8 +53,24 @@ describe('authApi', () => {
     await expect(authApi.resendCode('tok')).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/auth/email/resend`, {
       method: 'POST',
-      headers: { Accept: 'application/json', Authorization: 'Bearer tok' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' },
       body: undefined,
+    });
+  });
+
+  it('forgotPassword and resetPassword post without a token and accept 204', async () => {
+    fetchMock.mockResolvedValue(noContent());
+    await expect(authApi.forgotPassword('ana@unerg.edu.ve')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(`${API_URL}/auth/password/forgot`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ email: 'ana@unerg.edu.ve' }),
+    });
+    await expect(authApi.resetPassword('ana@unerg.edu.ve', '482015', 'clave-nueva')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenLastCalledWith(`${API_URL}/auth/password/reset`, {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify({ email: 'ana@unerg.edu.ve', code: '482015', password: 'clave-nueva' }),
     });
   });
 
@@ -71,7 +88,7 @@ describe('authApi', () => {
   it('sends the access token as Bearer for /me', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { user: { id: 1 } }));
     await authApi.me('tok');
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer tok' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' });
   });
 
   it('turns server errors into ApiError with code, message and fields', async () => {
@@ -107,5 +124,16 @@ describe('authApi', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.code).toBe('NETWORK');
     expect(err.message).toBe(NETWORK_ERROR_MESSAGE);
+  });
+});
+
+it('sends a file as it is, with its type', async () => {
+  fetchMock.mockResolvedValue(jsonResponse(201, { image: { imageId: 'i' } }));
+  const bytes = new Uint8Array([1, 2]);
+  await imagesApi.upload('tok', 1, { bytes, type: 'image/png' });
+  expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/institutions/1/images`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-store', 'Content-Type': 'image/png', Authorization: 'Bearer tok' },
+    body: bytes,
   });
 });

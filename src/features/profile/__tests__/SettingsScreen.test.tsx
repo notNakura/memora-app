@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, type User } from '../../../services/api/client';
 import { SettingsScreen } from '../SettingsScreen';
@@ -23,6 +23,14 @@ jest.mock('@react-native-community/datetimepicker', () => {
     ),
   };
 });
+
+let mockFinished: ((outcome: { error?: string }) => void) | null = null;
+jest.mock('../../../services/sync/syncNow', () => ({
+  onSyncFinished: (listener: (outcome: { error?: string }) => void) => {
+    mockFinished = listener;
+    return () => undefined;
+  },
+}));
 
 jest.mock('../../../components/feedback', () => ({
   tapFeedback: jest.fn(),
@@ -73,6 +81,8 @@ async function setup(overrides: Partial<React.ComponentProps<typeof SettingsScre
     onBack: jest.fn(),
     onSavePreferences: jest.fn(async () => undefined),
     onSavePersonalData: jest.fn(async () => undefined),
+    password: { onRequestCode: jest.fn(async () => undefined), onReset: jest.fn(async () => undefined) },
+    onBeforeLeaveSection: jest.fn(async () => undefined),
     onLeaveSection: jest.fn(async () => undefined),
     onOpenHelp: jest.fn(),
     onSignOut: jest.fn(),
@@ -93,7 +103,7 @@ describe('SettingsScreen (23)', () => {
     expect(screen.getByRole('switch', { name: 'Vibración' })).toBeTruthy();
     expect(screen.getByText('Al responder y al tocar los botones principales')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Mostrar mi nombre en mazos públicos' })).toBeTruthy();
-    expect(screen.getByText('Si lo apagas, aparece «Estudiante de la UNERG»')).toBeTruthy();
+    expect(screen.getByText('Si lo apagas, tus mazos no dicen quién los hizo')).toBeTruthy();
     expect(screen.getByText('Tarjetas nuevas por día')).toBeTruthy();
     expect(screen.getByText('Menos tarjetas, repasos más cortos')).toBeTruthy();
     expect(screen.getByText('20')).toBeTruthy();
@@ -111,11 +121,36 @@ describe('SettingsScreen (23)', () => {
 
   it('shows the local streak and its freezes when it exists', async () => {
     const onFreeze = jest.fn();
-    await setup({ streak: { currentDays: 6, freezesAvailable: 1 }, onFreeze });
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }, onFreeze });
     expect(screen.getByText('Racha de 6 días')).toBeTruthy();
     expect(screen.getByText('1 congelación disponible para un día sin repasar')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
     expect(onFreeze).toHaveBeenCalled();
+  });
+
+  it('without a review today, says that freezing tomorrow does not save the streak before spending it', async () => {
+    const onFreeze = jest.fn();
+    await setup({ streak: { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: false }, onFreeze });
+    const freeze = () => fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
+    await freeze();
+    expect(screen.getByRole('header', { name: 'Todavía no has repasado hoy' })).toBeTruthy();
+    expect(screen.getByText(/si hoy no repasas, pierdes la racha/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+    expect(onFreeze).not.toHaveBeenCalled();
+    await freeze();
+    await fireEvent.press(screen.getByRole('button', { name: 'Congelar de todos modos' }));
+    expect(onFreeze).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Todavía no has repasado hoy')).toBeNull();
+  });
+
+  it.each([
+    ['there is no streak', { currentDays: 0, freezesAvailable: 1, tomorrowFrozen: false, reviewedToday: true }],
+    ['no freeze is left', { currentDays: 6, freezesAvailable: 0, tomorrowFrozen: false, reviewedToday: true }],
+    ['tomorrow is already frozen', { currentDays: 6, freezesAvailable: 1, tomorrowFrozen: true, reviewedToday: true }],
+  ])('does not offer to freeze when %s', async (_, streak) => {
+    await setup({ streak, onFreeze: jest.fn() });
+    expect(screen.queryByRole('button', { name: 'Congelar mañana' })).toBeNull();
   });
 
   it('saves each switch (RF-37, RF-55) and applies the vibration setting right away', async () => {
@@ -145,6 +180,20 @@ describe('SettingsScreen (23)', () => {
     expect(
       screen.getByText('No pudimos conectar con Memora. Revisa tu conexión a internet e intenta de nuevo.'),
     ).toBeTruthy();
+    await act(async () => mockFinished?.({ error: 'sin red' }));
+    expect(screen.getByText(/^No pudimos conectar/)).toBeTruthy();
+    await act(async () => mockFinished?.({}));
+    expect(screen.queryByText(/^No pudimos conectar/)).toBeNull();
+  });
+
+  it('a sync does not hide an error that was not the connection', async () => {
+    const onSavePreferences = jest.fn(async () => {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'Revisa los datos.');
+    });
+    await setup({ onSavePreferences });
+    await fireEvent.press(screen.getByRole('switch', { name: 'Vibración' }));
+    await act(async () => mockFinished?.({}));
+    expect(screen.getByText('Revisa los datos.')).toBeTruthy();
   });
 
   it('changes the reminder time and the daily new limit', async () => {
@@ -154,11 +203,11 @@ describe('SettingsScreen (23)', () => {
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ reminderTime: '07:30' });
     expect(screen.getByText('7:30 a. m.')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Más' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Más: Tarjetas nuevas por día' }));
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ dailyNewLimit: 25 });
     expect(screen.getByText('25')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Menos' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Menos' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Menos: Tarjetas nuevas por día' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Menos: Tarjetas nuevas por día' }));
     expect(props.onSavePreferences).toHaveBeenLastCalledWith({ dailyNewLimit: 15 });
   });
 
@@ -173,7 +222,84 @@ describe('SettingsScreen (23)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    expect(props.onBeforeLeaveSection).toHaveBeenCalledWith(9, false);
     expect(props.onLeaveSection).toHaveBeenCalledWith(9);
+  });
+
+  it('can still cancel while it checks what is pending, and then does not leave', async () => {
+    const checks: (() => void)[] = [];
+    let finishLeaving = () => {};
+    const props = await setup({
+      onBeforeLeaveSection: jest.fn(() => new Promise<void>((resolve) => checks.push(resolve))),
+      onLeaveSection: jest.fn(() => new Promise<void>((resolve) => (finishLeaving = resolve))),
+    });
+    const ask = async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+      // Not awaited: the press ends when the person has left.
+      const button = screen.getByRole('button', { name: 'Salir de la sección' });
+      await act(async () => void fireEvent.press(button));
+    };
+    await ask();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await act(async () => checks[0]());
+    expect(props.onLeaveSection).not.toHaveBeenCalled();
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
+
+    // It does not hold back the next time. Once it is asked to the server, it can no longer be cancelled.
+    await ask();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+    await act(async () => checks[1]());
+    expect(props.onLeaveSection).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    await act(async () => finishLeaving());
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
+
+    // Closing the screen is cancelling too.
+    await ask();
+    await screen.unmount();
+    await act(async () => checks[2]());
+    expect(props.onLeaveSection).toHaveBeenCalledTimes(1);
+  });
+
+  it('with an assessment in progress on another phone, says it and leaves only if the person insists', async () => {
+    const onBeforeLeaveSection = jest.fn(async (_sectionId: number, anyway: boolean) => {
+      if (!anyway) throw new ApiError(0, 'ATTEMPT_ELSEWHERE', 'Tienes una evaluación en curso en otro teléfono: Unidad 2.');
+    });
+    const { onLeaveSection } = await setup({ onBeforeLeaveSection });
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    expect(screen.getByText('Tienes una evaluación en curso en otro teléfono: Unidad 2.')).toBeTruthy();
+    // Asking again starts from the beginning.
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de SI3 · Sección 1' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de la sección' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Salir de todos modos' }));
+    expect(onBeforeLeaveSection.mock.calls).toEqual([[9, false], [9, false], [9, true]]);
+    expect(onLeaveSection).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('¿Salir de SI3 · Sección 1?')).toBeNull();
+  });
+
+  it('with changes not sent, says they are kept for this account before signing out', async () => {
+    const props = await setup({ countUnsent: jest.fn(async () => 3) });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByText('Tienes 3 cambios sin enviar')).toBeTruthy();
+    expect(screen.getByText(/se envían cuando vuelvas a entrar aquí con tu cuenta/)).toBeTruthy();
+    expect(props.onSignOut).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByText('Tienes 3 cambios sin enviar')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByText('Tienes 3 cambios sin enviar');
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out at once when everything was sent or the count cannot be read', async () => {
+    const countUnsent = jest.fn().mockResolvedValueOnce(0).mockRejectedValueOnce(new Error('x'));
+    const props = await setup({ countUnsent });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(props.onSignOut).toHaveBeenCalledTimes(2);
   });
 
   it('hides Mis secciones without sections', async () => {
@@ -191,10 +317,36 @@ describe('SettingsScreen (23)', () => {
     expect(props.onBack).toHaveBeenCalled();
   });
 
+  it('changes the password with a code sent to the email of the account', async () => {
+    const password = { onRequestCode: jest.fn(async () => undefined), onReset: jest.fn(async (_code: string, _password: string) => undefined) };
+    await setup({ password });
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Datos personales y contraseña');
+    await press('Cambiar contraseña');
+    expect(screen.getByRole('header', { name: 'Cambia tu contraseña' })).toBeTruthy();
+    expect(screen.getByText('luis.perez@gmail.com')).toBeTruthy();
+    expect(screen.queryByLabelText('Correo electrónico')).toBeNull();
+    await press('Enviar código');
+    expect(password.onRequestCode).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/^Te enviamos un código\. Vence en 15 minutos/)).toBeTruthy();
+    expect(screen.queryByText('Cambiar correo')).toBeNull();
+
+    password.onReset.mockRejectedValueOnce(new ApiError(400, 'CODE_INVALID', 'El código no es correcto.'));
+    await fireEvent.changeText(screen.getByLabelText('Código de verificación'), '482015');
+    await fireEvent.changeText(screen.getByLabelText('Contraseña nueva'), 'clave-nueva');
+    await press('Guardar contraseña');
+    expect(screen.getByText('El código no es correcto.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Código de verificación'), '482016');
+    await press('Guardar contraseña');
+    expect(password.onReset).toHaveBeenLastCalledWith('482016', 'clave-nueva');
+    expect(screen.getByText('Tu contraseña ya cambió. Úsala la próxima vez que inicies sesión.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Datos y contraseña' })).toBeTruthy();
+  });
+
   it('edits the optional birth date and sex (RF-56) and goes back to the settings', async () => {
     const props = await setup();
     await fireEvent.press(screen.getByRole('button', { name: 'Datos personales y contraseña' }));
-    expect(screen.getByRole('header', { name: 'Datos personales' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Datos y contraseña' })).toBeTruthy();
     expect(screen.getByText('V-20000001')).toBeTruthy();
     expect(screen.getByText('Luis Pérez')).toBeTruthy();
 

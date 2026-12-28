@@ -1,6 +1,6 @@
 # Diccionario de datos (PostgreSQL)
 
-Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`). Son 35 tablas.
+Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log`, `card_image` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `sync_log.cursor` y `deck.author_name`). Son 36 tablas.
 
 ## institution
 
@@ -56,8 +56,8 @@ Personas que usan Memora y sus preferencias de estudio. El rol no se guarda aqu�
 | email | VARCHAR(120) | No |  | Correo electrónico; único, se usa para iniciar sesión. |
 | email_verified_at | TIMESTAMP | Sí |  | Fecha en que el usuario verificó su correo con el código enviado; nula mientras no lo haga. Sin verificar no se entregan datos precargados ni membresías de la lista de inscritos. |
 | password_hash | VARCHAR(255) | Sí |  | Contraseña cifrada con bcrypt; nunca se guarda en claro. Es nula en las cuentas cargadas por CSV hasta que la persona verifica su correo y la reclama. |
-| birth_date | DATE | Sí |  | Fecha de nacimiento (opcional); la edad se calcula a partir de ella. |
-| sex | VARCHAR(12) | Sí |  | Sexo (opcional): female, male o unspecified. Adapta el género gramatical de mensajes y notificaciones; si es nulo se usa redacción neutra. |
+| birth_date | DATE | Sí |  | Fecha de nacimiento (opcional); la edad se calcula a partir de ella para las estadísticas agrupadas del administrador. |
+| sex | VARCHAR(12) | Sí |  | Sexo (opcional): female, male o unspecified. Adapta el género gramatical de mensajes y notificaciones; si es nulo se usa redacción neutra. También se cuenta en las estadísticas agrupadas del administrador. |
 | desired_retention | NUMERIC(3,2) | No |  | Meta de retención de FSRS (0,90 = recordar el 90 %). Sube en modo examen. |
 | time_factor | NUMERIC(3,2) | No |  | Multiplicador de los límites de tiempo (1,50 = 50 % más de tiempo). WCAG 2.2.1. |
 | daily_new_limit | SMALLINT | No |  | Máximo de tarjetas nuevas por día. |
@@ -112,7 +112,7 @@ Materias de un área.
 
 ## unit
 
-Unidades temáticas de una materia; se desbloquean por dominio.
+Unidades temáticas de una materia; sus tarjetas nuevas se desbloquean por dominio de la unidad anterior.
 
 | Campo | Tipo | Nulo | Clave | Descripción |
 |---|---|---|---|---|
@@ -173,6 +173,7 @@ Conjunto de tarjetas de una materia creado por un estudiante o un profesor.
 | author_id | INT | No | FK → app_user | Usuario que creó el mazo. |
 | subject_id | INT | No | FK → subject | Referencia a subject. |
 | source_deck_id | INT | Sí | FK → deck | Mazo del que se copió; nulo si es original. |
+| client_id | UUID | Sí | UK (con author_id) | Lo genera la aplicación al crear o copiar un mazo; un reintento no lo duplica. No se descarga. |
 | name | VARCHAR(100) | No |  | Nombre del mazo. |
 | description | VARCHAR(300) | Sí |  | Descripción breve. |
 | visibility | VARCHAR(12) | No |  | private (solo yo), section (mi sección) o institution (toda la institución). |
@@ -180,6 +181,9 @@ Conjunto de tarjetas de una materia creado por un estudiante o un profesor.
 | is_deleted | BOOLEAN | No |  | Eliminación lógica: deja de mostrarse pero conserva el historial. |
 | created_at | TIMESTAMP | No |  | Fecha de creación. |
 | updated_at | TIMESTAMP | No |  | Última modificación. |
+
+En el teléfono, `deck` guarda además `author_name` (TEXT, nulo si el autor oculta su nombre), porque los datos de
+otras personas no se descargan.
 
 ## deck_endorsement
 
@@ -217,6 +221,21 @@ Mazos que un estudiante agregó para estudiar, con su fecha de examen personal.
 | subscribed_at | TIMESTAMP | No |  | Fecha en que lo agregó. |
 | exam_date | DATE | Sí |  | Fecha de examen personal; activa el modo examen propio. |
 
+## card_image
+
+Imágenes de las tarjetas con zonas tapadas. No cambian: otra imagen es otra fila, y las copias de una tarjeta comparten la suya. Solo está en el servidor.
+
+| Campo | Tipo | Nulo | Clave | Descripción |
+|---|---|---|---|---|
+| image_id | UUID | No | PK | Identificador único. |
+| owner_id | INT | No | FK → app_user | Quien la subió. |
+| mime_type | VARCHAR(10) | No |  | image/jpeg o image/png. |
+| width | INT | No |  | Ancho en píxeles como se ve, ya girada; hasta 2560. |
+| height | INT | No |  | Alto en píxeles como se ve, ya girada; hasta 2560. |
+| sha256 | BYTEA | No |  | Huella del archivo; única por persona, para no guardar dos veces la misma imagen. |
+| data | BYTEA | No |  | Archivo sin los datos ocultos de la foto. |
+| uploaded_at | TIMESTAMP | No |  | Fecha en que se subió. |
+
 ## card
 
 Tarjeta de memoria. Se corrige sin perder el progreso (mazos vivos).
@@ -228,8 +247,9 @@ Tarjeta de memoria. Se corrige sin perder el progreso (mazos vivos).
 | unit_id | INT | Sí | FK → unit | Unidad a la que pertenece (permite el intercalado y el desbloqueo). |
 | type | VARCHAR(20) | No |  | basic (pregunta y respuesta), cloze (completar), image_occlusion (imagen con zonas tapadas) u ordering (ordenar pasos). |
 | front | TEXT | No |  | Pregunta o enunciado. |
-| back | TEXT | No |  | Respuesta. |
-| image_url | VARCHAR(255) | Sí |  | Ruta de la imagen (tarjetas con zonas tapadas). |
+| back | TEXT | No |  | Respuesta. En las tarjetas de imagen la arma el servidor con los textos de las zonas. |
+| image_id | UUID | Sí | FK → card_image | Imagen; solo en las tarjetas con zonas tapadas. En el teléfono es texto y el archivo se guarda aparte. |
+| image_zones | JSONB | Sí |  | Zonas tapadas, de 1 a 20: `[{x, y, width, height, text}]`. Las medidas van de 0 a 1 en proporción a la imagen como se ve, desde la esquina superior izquierda. Obligatorio en las tarjetas de imagen y nulo en las demás. En el teléfono es texto. |
 | version | INT | No |  | Versión; sube cuando se corrige un error. |
 | is_active | BOOLEAN | No |  | Indica si la tarjeta está en uso. |
 | updated_at | TIMESTAMP | No |  | Última modificación. |

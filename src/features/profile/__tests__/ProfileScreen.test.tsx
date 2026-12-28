@@ -25,7 +25,7 @@ const user: User = {
   timeFactor: 1,
 };
 
-const offline: SyncStatus = { online: false, pendingReviews: 14, lastSyncedAt: null, syncing: false };
+const offline: SyncStatus = { online: false, pendingChanges: 14, pendingReviews: 14, lastSyncedAt: null, syncing: false };
 
 async function setup(overrides: Partial<React.ComponentProps<typeof ProfileScreen>> = {}) {
   const props = {

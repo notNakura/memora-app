@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Dimensions, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BottomNav } from '../BottomNav';
 import { Button3D } from '../Button3D';
 import { Card3D } from '../Card3D';
+import { SelectField } from '../form/SelectField';
 import { Memo } from '../Memo';
 import { OptionRow } from '../OptionRow';
+import { TabSwitch } from '../TabSwitch';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
@@ -52,6 +54,41 @@ describe('OptionRow', () => {
 
     await rerender(<OptionRow title="Soy profesor" selected onPress={onPress} />);
     expect(screen.getByTestId('option-indicator-dot')).toBeTruthy();
+  });
+});
+
+describe('TabSwitch', () => {
+  it.each([[1, undefined], [2, 'wrap']])('with the letter at %i, a tab that does not fit goes to another line: %s', async (fontScale, flexWrap) => {
+    const window = { width: 390, height: 844, scale: 2, fontScale };
+    jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+    await render(<TabSwitch accessibilityLabel="Tipo" tabs={[{ key: 'a', label: 'Asignados' }]} value="a" onChange={jest.fn()} />);
+    expect(StyleSheet.flatten(screen.getByLabelText('Tipo').props.style).flexWrap).toBe(flexWrap);
+    jest.restoreAllMocks();
+  });
+});
+
+describe('SelectField', () => {
+  it('shows a long value whole, in several lines', async () => {
+    const label = 'SI3 · Sistemas de Información III';
+    await render(<SelectField label="Materia" value="1" options={[{ value: '1', label }]} onChange={jest.fn()} />);
+    expect(screen.getByText(label).props.numberOfLines).toBeUndefined();
+  });
+
+  it('keeps its options out of any other accessible element, so VoiceOver reaches them, and can be closed', async () => {
+    const onChange = jest.fn();
+    await render(<SelectField label="Materia" value={null} options={[{ value: '1', label: 'SI3' }]} onChange={onChange} />);
+    const open = () => fireEvent.press(screen.getByRole('button', { name: /^Materia/ }));
+    await open();
+    const above = [];
+    for (let el = screen.getByRole('radio', { name: 'SI3' }).parent; el; el = el.parent) above.push(el.props.accessible);
+    expect(above.length).toBeGreaterThan(2);
+    expect(above).not.toContain(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('radio')).toBeNull();
+    await open();
+    await fireEvent.press(screen.getByRole('radio', { name: 'SI3' }));
+    expect(onChange).toHaveBeenCalledWith('1');
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });
 

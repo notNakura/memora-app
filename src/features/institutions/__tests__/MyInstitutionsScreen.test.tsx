@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, type Membership, type User } from '../../../services/api/client';
-import type { JoinOutcome } from '../../../services/api/onboarding';
+import type { InstitutionPreview, JoinOutcome, JoinRole } from '../../../services/api/onboarding';
 import { MyInstitutionsScreen } from '../MyInstitutionsScreen';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -42,6 +42,8 @@ const user: User = {
   enrollments: [],
 };
 
+const unefa = { name: 'UNEFA Núcleo Guárico', type: 'university' as const };
+
 type Props = Parameters<typeof MyInstitutionsScreen>[0];
 async function renderScreen(props: Partial<Props> = {}) {
   const handlers: Props = {
@@ -49,6 +51,7 @@ async function renderScreen(props: Partial<Props> = {}) {
     activeInstitutionId: 1,
     signupChoice: null,
     onSelect: jest.fn(async () => undefined),
+    onPreviewInstitution: jest.fn(async (code: string, role: JoinRole) => ({ ...unefa, code, outcome: role === 'student' ? 'active' : 'pending' }) as InstitutionPreview),
     onJoinInstitution: jest.fn(async (): Promise<JoinOutcome> => 'pending'),
     onSectionCode: jest.fn(),
     onRegisterInstitution: jest.fn(),
@@ -90,6 +93,12 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     expect(screen.getByRole('radio', { name: 'Curso de Inglés Nivel 1. Estudiante · Curso · 1 sección' })).not.toBeChecked();
   });
 
+  it('without one chosen, the selected one is where the application starts', async () => {
+    await renderScreen({ activeInstitutionId: null, user: { ...user, memberships: [unerg, { ...english, role: 'teacher' }] } });
+    expect(screen.getByRole('radio', { name: /Inglés/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /UNERG/ })).not.toBeChecked();
+  });
+
   it('choosing an institution makes it the active one', async () => {
     const { onSelect } = await renderScreen();
     await fireEvent.press(screen.getByRole('radio', { name: /Curso de Inglés Nivel 1/ }));
@@ -122,22 +131,68 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     expect(onJoinInstitution).not.toHaveBeenCalled();
   });
 
-  it('an 8-character code joins the institution with the role chosen at signup', async () => {
-    const { onJoinInstitution } = await renderScreen({ signupChoice: 'teacher' });
+  it('shows the institution of an 8-character code before joining, and joins with the role chosen at signup', async () => {
+    const { onPreviewInstitution, onJoinInstitution } = await renderScreen({ signupChoice: 'teacher' });
     await typeCode('k7m2 p9qa');
+    expect(await screen.findByText('UNEFA Núcleo Guárico')).toBeTruthy();
+    expect(screen.getByText('Tu solicitud queda por confirmar')).toBeTruthy();
+    expect(onPreviewInstitution).toHaveBeenCalledWith('K7M2P9QA', 'teacher');
+    expect(onJoinInstitution).not.toHaveBeenCalled();
     await pressJoin();
     expect(onJoinInstitution).toHaveBeenCalledWith('K7M2P9QA', 'teacher');
     expect(await screen.findByText('Tu solicitud quedó por confirmar. La institución la revisará.')).toBeTruthy();
+    expect(screen.queryByText('UNEFA Núcleo Guárico')).toBeNull();
   });
 
-  it('without a stored teacher choice the institution code asks for the student role', async () => {
-    const { onJoinInstitution } = await renderScreen({
-      onJoinInstitution: jest.fn(async (): Promise<JoinOutcome> => 'active'),
+  it('lets the person choose to enter as student or as teacher, and says what happens with each one', async () => {
+    const { onPreviewInstitution, onJoinInstitution } = await renderScreen();
+    await typeCode('K7M2P9QA');
+    expect(await screen.findByText('Entras de inmediato')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /^Como estudiante/ })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: /^Como profesor/ }));
+    expect(await screen.findByText('Tu solicitud queda por confirmar')).toBeTruthy();
+    expect(onPreviewInstitution).toHaveBeenLastCalledWith('K7M2P9QA', 'teacher');
+    await pressJoin();
+    expect(onJoinInstitution).toHaveBeenCalledWith('K7M2P9QA', 'teacher');
+  });
+
+  it('does not ask twice for a role the person already has there', async () => {
+    await renderScreen({
+      onPreviewInstitution: jest.fn(async (code: string) => ({ ...unefa, code, outcome: 'already' as const })),
     });
     await typeCode('K7M2P9QA');
+    expect(await screen.findByText('Ya entraste o ya lo pediste con este rol')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Unirme' })).toBeDisabled();
+  });
+
+  it('an answer for a code that is no longer written is ignored', async () => {
+    let answer: (found: InstitutionPreview) => void = () => undefined;
+    await renderScreen({ onPreviewInstitution: jest.fn(() => new Promise<InstitutionPreview>((done) => (answer = done))) });
+    await typeCode('K7M2P9QA');
+    await typeCode('K7M2P9Q');
+    await act(async () => answer({ ...unefa, code: 'K7M2P9QA', outcome: 'active' }));
+    expect(screen.queryByText('UNEFA Núcleo Guárico')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unirme' })).toBeEnabled();
+  });
+
+  it('without connection it does not join blindly: Unirme asks for the institution again', async () => {
+    const onPreviewInstitution = jest
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'No pudimos conectar con Memora.'))
+      .mockResolvedValue({ ...unefa, code: 'K7M2P9QA', outcome: 'active' });
+    const { onJoinInstitution } = await renderScreen({ onPreviewInstitution });
+    await typeCode('K7M2P9QA');
+    expect(await screen.findByText('No pudimos conectar con Memora.')).toBeTruthy();
     await pressJoin();
-    expect(onJoinInstitution).toHaveBeenCalledWith('K7M2P9QA', 'student');
-    expect(await screen.findByText('Te uniste a la institución.')).toBeTruthy();
+    expect(await screen.findByText('UNEFA Núcleo Guárico')).toBeTruthy();
+    expect(onJoinInstitution).not.toHaveBeenCalled();
+  });
+
+  it('offers Cerrar sesión only when it is told to (nobody confirmed the person yet)', async () => {
+    const onSignOut = jest.fn();
+    await renderScreen({ onSignOut });
+    await fireEvent.press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(onSignOut).toHaveBeenCalled();
   });
 
   it('a code of another length or with I, O, 0 or 1 is not sent', async () => {
@@ -154,12 +209,11 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
 
   it('shows the server message when the institution code fails', async () => {
     await renderScreen({
-      onJoinInstitution: jest.fn(() =>
+      onPreviewInstitution: jest.fn(() =>
         Promise.reject(new ApiError(410, 'JOIN_CODE_EXPIRED', 'Ese código ya venció. Pide uno nuevo a tu institución.')),
       ),
     });
     await typeCode('K7M2P9QA');
-    await pressJoin();
     expect(await screen.findByText('Ese código ya venció. Pide uno nuevo a tu institución.')).toBeTruthy();
   });
 
@@ -176,6 +230,7 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     await renderScreen({ user: { ...user, memberships: [] }, activeInstitutionId: null });
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Volver' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cerrar sesión' })).toBeNull();
   });
 
   describe('one row per role when an institution has several', () => {

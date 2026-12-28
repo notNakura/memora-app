@@ -22,6 +22,8 @@ import type {
 import { ApiError } from '../../services/api/client';
 import { colors, fonts, radius, spacing } from '../../theme';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
+import { useTabBarSpace } from '../shell/useTabBarSpace';
+import { useOnReturn } from '../shell/useVisits';
 import type { AcademicClient } from './academicClient';
 import { SectionForm, SubjectForm, TermForm, UnitForm } from './forms';
 import { PendingBanner, PendingTeachersList, SectionRow, SubjectCard, TermBar } from './panels';
@@ -33,6 +35,10 @@ type Props = {
   roleLabel: string;
   /** Opens Usuarios (36); only the institution admin has it (no tab without it). */
   onOpenUsers?: () => void;
+  /** Grows each time the person is back on this tab. */
+  visits?: number;
+  /** At the right of the title. */
+  action?: ReactNode;
 };
 
 type Tab = 'users' | 'subjects' | 'sections';
@@ -52,7 +58,7 @@ const messageOf = (err: unknown) => (err instanceof ApiError ? err.message : UNE
 /** The open term that starts last, otherwise the most recent one (the server sorts newest first). */
 const defaultTerm = (terms: Term[]) => terms.find((t) => t.status === 'open') ?? terms[0] ?? null;
 
-export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
+export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, action }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AcademicOverview | null>(null);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -84,6 +90,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+  // The areas and the people change in other tabs.
+  useOnReturn(visits, () => void load());
 
   useEffect(() => {
     if (areaId === null) return;
@@ -104,7 +112,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [client, areaId, termId]);
+  }, [client, areaId, termId, visits]);
 
   /** Runs an action; its error shows above the content (or in the open sheet). */
   const act = async (work: () => Promise<void>) => {
@@ -127,7 +135,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
   if (loadError && !overview) {
     return (
       <Screen>
-        <Header roleLabel={roleLabel} institutionName={null} />
+        <Header roleLabel={roleLabel} institutionName={null} action={action} />
         <Notice tone="error" message={loadError} />
         <Button3D label="Reintentar" size="secondary" tone="dark" onPress={load} />
       </Screen>
@@ -136,7 +144,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
   if (!overview) {
     return (
       <Screen>
-        <Header roleLabel={roleLabel} institutionName={null} />
+        <Header roleLabel={roleLabel} institutionName={null} action={action} />
         <Text style={styles.muted}>Cargando…</Text>
       </Screen>
     );
@@ -180,6 +188,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
     act(async () => {
       if (!term) return;
       replaceTerm(await client.updateTerm(term.termId, { status }));
+      // The server archives them with the term; reopening it does not bring them back.
+      if (status === 'closed') setSections((list) => list.map((s) => ({ ...s, isArchived: true })));
       setConfirmingClose(false);
     });
 
@@ -196,7 +206,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
 
   return (
     <Screen>
-      <Header roleLabel={roleLabel} institutionName={overview.institutionName} />
+      <Header roleLabel={roleLabel} institutionName={overview.institutionName} action={action} />
 
       {overview.areas.length === 0 ? (
         <Notice message="Todavía no hay áreas. Créalas en Áreas y administradores." />
@@ -206,12 +216,14 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
           <Text style={styles.fieldValue}>{overview.areas[0].name}</Text>
         </View>
       ) : (
-        <SelectField
-          label="Área"
-          value={areaId === null ? null : String(areaId)}
-          options={overview.areas.map((a) => ({ value: String(a.areaId), label: a.name }))}
-          onChange={(value) => setAreaId(Number(value))}
-        />
+        <View>
+          <SelectField
+            label="Área"
+            value={areaId === null ? null : String(areaId)}
+            options={overview.areas.map((a) => ({ value: String(a.areaId), label: a.name }))}
+            onChange={(value) => setAreaId(Number(value))}
+          />
+        </View>
       )}
 
       <TabSwitch
@@ -226,18 +238,20 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
       {actionError && !sheet ? <Notice tone="error" message={actionError} /> : null}
 
       {overview.terms.length > 1 ? (
-        <SelectField
-          label="Lapso"
-          value={termId === null ? null : String(termId)}
-          options={overview.terms.map((t) => ({
-            value: String(t.termId),
-            label: t.status === 'closed' ? `${t.name} (cerrado)` : t.name,
-          }))}
-          onChange={(value) => {
-            setTermId(Number(value));
-            setConfirmingClose(false);
-          }}
-        />
+        <View>
+          <SelectField
+            label="Lapso"
+            value={termId === null ? null : String(termId)}
+            options={overview.terms.map((t) => ({
+              value: String(t.termId),
+              label: t.status === 'closed' ? `${t.name} (cerrado)` : t.name,
+            }))}
+            onChange={(value) => {
+              setTermId(Number(value));
+              setConfirmingClose(false);
+            }}
+          />
+        </View>
       ) : null}
       {term ? (
         <TermBar
@@ -434,22 +448,26 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers }: Props) {
 }
 
 function Screen({ children }: { children: ReactNode }) {
+  const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Header({ roleLabel, institutionName }: { roleLabel: string; institutionName: string | null }) {
+function Header({ roleLabel, institutionName, action }: { roleLabel: string; institutionName: string | null; action?: ReactNode }) {
   return (
     <View style={styles.header}>
-      <Text style={styles.role}>{institutionName ? `${roleLabel} · ${institutionName}` : roleLabel}</Text>
-      <Text accessibilityRole="header" style={styles.title}>
-        Gestión académica
-      </Text>
+      <View style={styles.headerTexts}>
+        <Text style={styles.role}>{institutionName ? `${roleLabel} · ${institutionName}` : roleLabel}</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          Gestión académica
+        </Text>
+      </View>
+      {action}
     </View>
   );
 }
@@ -464,10 +482,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingTop: 20,
     paddingHorizontal: spacing.screenX,
-    paddingBottom: 28,
     gap: 20,
   },
-  header: { gap: 4 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  headerTexts: { flex: 1, gap: 4 },
   role: { fontFamily: fonts.body, fontSize: 14, color: colors.textSecondaryOnDark },
   title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark },
   staticField: {

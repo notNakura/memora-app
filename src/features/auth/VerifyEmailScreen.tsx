@@ -1,24 +1,27 @@
 // Pantalla 02 · Verifica tu correo, paso 2 de 3 (CU-01, RF-01, RF-68).
 // Visual reference: design/pantallas_png/02_Verifica_tu_correo.png
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Button3D } from '../../components/Button3D';
-import { FieldError } from '../../components/form/FieldError';
 import { IconButton3D } from '../../components/IconButton3D';
 import { ChevronLeftIcon, ShieldCheckIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { TextLink } from '../../components/TextLink';
 import { ApiError } from '../../services/api/client';
-import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { colors, fonts, spacing, typography } from '../../theme';
+import {
+  CODE_INCOMPLETE,
+  CODE_LENGTH,
+  CodeField,
+  EnvelopeIllustration,
+  formatSeconds,
+  RESEND_COOLDOWN_SECONDS,
+  useCountdown,
+} from './codeParts';
 
-const CODE_LENGTH = 6;
-/** Seconds before a new code can be requested (the server enforces it with RESEND_TOO_SOON). */
-export const RESEND_COOLDOWN_SECONDS = 60;
 const UNEXPECTED = 'Ocurrió un error inesperado. Intenta de nuevo.';
 
-const formatSeconds = (total: number) => `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 const attemptsText = (n: number) => (n === 1 ? 'Te queda 1 intento.' : `Te quedan ${n} intentos.`);
 
 type Props = {
@@ -31,32 +34,17 @@ type Props = {
 
 export function VerifyEmailScreen({ email, onVerify, onResend, onChangeEmail }: Props) {
   const [code, setCode] = useState('');
-  // Countdown from a deadline, so a late timer never makes it drift.
-  const [resendAt, setResendAt] = useState(() => Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
-  const [now, setNow] = useState(() => Date.now());
-  const secondsLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
-  const waitBeforeResend = (seconds: number) => {
-    const current = Date.now();
-    setNow(current);
-    setResendAt(current + seconds * 1000);
-  };
+  const [secondsLeft, waitBeforeResend] = useCountdown(RESEND_COOLDOWN_SECONDS);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const counting = secondsLeft > 0;
-  useEffect(() => {
-    if (!counting) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [counting]);
-
   const verify = async (value: string) => {
     setFormError(null);
     setInfo(null);
     if (value.length < CODE_LENGTH) {
-      setCodeError('Escribe los 6 dígitos del código.');
+      setCodeError(CODE_INCOMPLETE);
       return;
     }
     setCodeError(null);
@@ -79,8 +67,7 @@ export function VerifyEmailScreen({ email, onVerify, onResend, onChangeEmail }: 
     }
   };
 
-  const changeCode = (text: string) => {
-    const digits = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
+  const changeCode = (digits: string) => {
     setCode(digits);
     if (digits.length === CODE_LENGTH && !busy) verify(digits);
   };
@@ -121,38 +108,7 @@ export function VerifyEmailScreen({ email, onVerify, onResend, onChangeEmail }: 
           Enviamos un código de 6 dígitos a <Text style={styles.leadEmail}>{email}</Text>. Vence en 15 minutos.
         </Text>
 
-        <View style={styles.codeGroup}>
-          <Text style={typography.label} nativeID="code-label">
-            Código de verificación
-          </Text>
-          <View>
-            <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {Array.from({ length: CODE_LENGTH }, (_, i) => (
-                <View key={i} testID="code-box" style={styles.box}>
-                  <Text style={styles.digit}>{code[i] ?? ''}</Text>
-                </View>
-              ))}
-            </View>
-            {/* One real input over the six boxes: autofill of the SMS/email code and paste work as usual. */}
-            <TextInput
-              accessibilityLabel="Código de verificación"
-              accessibilityHint={codeError ?? 'Seis dígitos'}
-              aria-labelledby="code-label"
-              aria-invalid={!!codeError}
-              value={code}
-              onChangeText={changeCode}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              maxLength={CODE_LENGTH}
-              caretHidden
-              selectionColor="transparent"
-              style={styles.hiddenInput}
-              onSubmitEditing={() => verify(code)}
-            />
-          </View>
-          <FieldError message={codeError ?? undefined} />
-        </View>
+        <CodeField value={code} onChange={changeCode} error={codeError} onSubmit={() => verify(code)} />
 
         <View style={styles.links}>
           {secondsLeft > 0 ? (
@@ -183,19 +139,6 @@ export function VerifyEmailScreen({ email, onVerify, onResend, onChangeEmail }: 
   );
 }
 
-/** Envelope with a check, copied from design/pantallas_html/02_Verifica_tu_correo.html. Decorative. */
-function EnvelopeIllustration() {
-  return (
-    // aria-hidden works on native and web; the iOS/Android-only props leak to the DOM through react-native-svg.
-    <Svg width={120} height={104} viewBox="0 0 120 104" aria-hidden>
-      <Rect x="10" y="22" width="100" height="70" rx="14" fill={colors.surface} stroke={colors.inputBorder} strokeWidth={3} />
-      <Path d="M14 30l46 32 46-32" fill="none" stroke={colors.amber} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx="98" cy="22" r="16" fill={colors.amber} />
-      <Path d="M91 22l5 5 9-10" fill="none" stroke={colors.appBackground} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: 28, gap: 22 },
@@ -204,21 +147,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 28, color: colors.textOnDark },
   lead: { fontFamily: fonts.body, fontSize: 16, lineHeight: 24, color: colors.textSecondaryOnDark },
   leadEmail: { fontFamily: fonts.bodySemi, color: colors.textOnDark },
-  codeGroup: { gap: 10 },
-  boxes: { flexDirection: 'row', gap: 8 },
-  box: {
-    flex: 1,
-    minWidth: 0,
-    height: 60,
-    borderRadius: radius.field,
-    borderWidth: 2,
-    borderColor: colors.amber,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  digit: { fontFamily: fonts.displaySemi, fontSize: 26, color: colors.textOnDark },
-  hiddenInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.02, color: 'transparent', fontSize: 1 },
   links: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   countdown: { fontFamily: fonts.body, fontSize: 14, color: colors.textSecondaryOnDark },
   footer: { marginTop: 'auto', gap: 16 },

@@ -8,6 +8,7 @@ import { Notice } from '../../components/Notice';
 import { TextLink } from '../../components/TextLink';
 import type { PendingTeacher, Section, Subject, Term } from '../../services/api/academic';
 import { colors, fonts, radius, spacing } from '../../theme';
+import { plural } from '../teacher/texts';
 import { PillButton } from './parts';
 
 export const pendingTitle = (count: number) =>
@@ -104,7 +105,7 @@ export function TermBar({ term, canManage, confirmingClose, busy, onClose, onCon
       </View>
       {confirmingClose ? (
         <View style={styles.confirm}>
-          <Notice message="Al cerrar el lapso no se pueden abrir secciones nuevas en él. Podrás reabrirlo después." />
+          <Notice message="Al cerrar el lapso se archivan sus secciones y no se pueden abrir otras en él. Podrás reabrirlo después, pero cada sección se restaura aparte." />
           <View style={styles.actions}>
             <PillButton label="Sí, cerrar lapso" tone="light" disabled={busy} onPress={onConfirmClose} />
             <PillButton label="Cancelar" tone="outline" onPress={onCancelClose} />
@@ -116,7 +117,7 @@ export function TermBar({ term, canManage, confirmingClose, busy, onClose, onCon
 }
 
 const sectionDetail = (s: Section) =>
-  s.teacherName ? `Prof. ${s.teacherName} · ${s.studentCount} estudiantes` : 'Sin profesor asignado';
+  s.teacherName ? `Prof. ${s.teacherName} · ${plural(s.studentCount, 'estudiante', 'estudiantes')}` : 'Sin profesor asignado';
 
 export function SectionRow({ section, onPress }: { section: Section; onPress: () => void }) {
   const title = `${section.subjectCode} · ${section.name}`;

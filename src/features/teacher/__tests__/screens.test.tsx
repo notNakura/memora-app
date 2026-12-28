@@ -1,23 +1,25 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../../services/api/client';
 import { InviteScreen } from '../InviteScreen';
 import { RequestsScreen } from '../RequestsScreen';
 import { SectionScreen } from '../SectionScreen';
 import { StudentScreen } from '../StudentScreen';
 import { TeacherDashboardScreen } from '../TeacherDashboardScreen';
-import { fakeClient, header, renderWithSafeArea, summary } from '../__fixtures__/teacherFixtures';
+import { fakeClient, header, renderWithSafeArea, summary, withSafeArea } from '../__fixtures__/teacherFixtures';
 
+const mockPickCsv = jest.fn();
+jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 describe('Panel docente (24)', () => {
   const renderDashboard = async (client = fakeClient()) => {
-    const handlers = { onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn() };
+    const handlers = { onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn(), onReports: jest.fn() };
     await renderWithSafeArea(<TeacherDashboardScreen client={client} teacherName="María Hernández" {...handlers} />);
     return { client, ...handlers };
   };
 
   it('shows the subject, the teacher, unit mastery averages and the decks waiting for endorsement', async () => {
-    const { onReviewDecks, onNewAssessment, onOpenSection } = await renderDashboard();
+    const { onReviewDecks, onNewAssessment, onOpenSection, onReports } = await renderDashboard();
     expect(await screen.findByText('Sistemas de Información III')).toBeTruthy();
     expect(screen.getByText('Prof. María Hernández')).toBeTruthy();
     expect(screen.getByText('Unidad 1 · Fundamentos')).toBeTruthy();
@@ -27,11 +29,13 @@ describe('Panel docente (24)', () => {
     expect(screen.getByText('3 mazos de estudiantes')).toBeTruthy();
     expect(screen.getByText('Esperan tu aval')).toBeTruthy();
     await fireEvent.press(screen.getByText('REVISAR'));
-    expect(onReviewDecks).toHaveBeenCalled();
+    expect(onReviewDecks).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('NUEVA EVALUACIÓN'));
-    expect(onNewAssessment).toHaveBeenCalled();
+    expect(onNewAssessment).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('VER SECCIÓN'));
     expect(onOpenSection).toHaveBeenCalledWith(1);
+    await fireEvent.press(screen.getByText('REPORTES Y TARJETAS PROBLEMÁTICAS'));
+    expect(onReports).toHaveBeenCalledTimes(1);
   });
 
   it('switches between the teacher’s sections with tabs', async () => {
@@ -68,6 +72,20 @@ describe('Mi sección (25)', () => {
     await renderWithSafeArea(<SectionScreen client={client} sectionId={1} {...handlers} />);
     return handlers;
   };
+
+  it('shows the new code when the person is back from Invitar', async () => {
+    const section = jest.fn(async () => ({ section: header, students: [] }));
+    const at = (visits: number) => (
+      <SectionScreen client={fakeClient({ section })} sectionId={1} visits={visits} onBack={jest.fn()} onInvite={jest.fn()} onRequests={jest.fn()} onStudent={jest.fn()} onUnits={jest.fn()} />
+    );
+    const view = await renderWithSafeArea(at(0));
+    expect(await screen.findByText('SK3A26')).toBeTruthy();
+    section.mockResolvedValue({ section: { ...header, joinCode: 'NW7K2P', pendingCount: 0 }, students: [] });
+    await view.rerender(withSafeArea(at(1)));
+    expect(await screen.findByText('NW7K2P')).toBeTruthy();
+    expect(screen.queryByText('SK3A26')).toBeNull();
+    expect(screen.queryByText(/por confirmar/)).toBeNull();
+  });
 
   it('shows the code, the pending requests and the students who need attention first', async () => {
     const { onInvite, onRequests, onStudent } = await renderSection();
@@ -179,6 +197,31 @@ describe('Invitar a la sección (26)', () => {
     await waitFor(() => expect(client.importRoster).toHaveBeenCalledWith(1, 'cedula,nombres,apellidos,correo\n...'));
     expect(await screen.findByText('Cargamos 1 persona: 1 invitada y 0 ya inscritas.')).toBeTruthy();
   });
+
+  it('loads a chosen roster file, says what is wrong with it, and cancelling keeps the pasted text', async () => {
+    const client = fakeClient();
+    const previewRoster = jest.spyOn(client, 'previewRoster');
+    previewRoster.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa el archivo.', { csv: 'Faltan las columnas: correo.' }));
+    await renderInvite(client);
+    await fireEvent.press(await screen.findByText('ACTUALIZAR'));
+    await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'pegado');
+    mockPickCsv.mockResolvedValueOnce(null);
+    await fireEvent.press(screen.getByText('ELEGIR ARCHIVO'));
+    expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('pegado');
+
+    mockPickCsv.mockResolvedValueOnce({ name: 'malo.csv', text: 'cedula' });
+    await fireEvent.press(screen.getByText('ELEGIR ARCHIVO'));
+    await fireEvent.press(screen.getByText('REVISAR ARCHIVO'));
+    expect(await screen.findByText('Faltan las columnas: correo.')).toBeTruthy();
+
+    mockPickCsv.mockResolvedValueOnce({ name: 'inscritos.csv', text: 'cedula,nombres,apellidos,correo\n...' });
+    await fireEvent.press(screen.getByText('ELEGIR OTRO ARCHIVO'));
+    expect(await screen.findByText('Archivo elegido: inscritos.csv')).toBeTruthy();
+    expect(screen.queryByText('Faltan las columnas: correo.')).toBeNull();
+    await fireEvent.press(screen.getByText('REVISAR ARCHIVO'));
+    await fireEvent.press(await screen.findByText('CARGAR 1 PERSONA'));
+    await waitFor(() => expect(client.importRoster).toHaveBeenCalledWith(1, 'cedula,nombres,apellidos,correo\n...'));
+  });
 });
 
 describe('Solicitudes de ingreso (27)', () => {
@@ -192,7 +235,7 @@ describe('Solicitudes de ingreso (27)', () => {
     expect(await screen.findByText('SI3 · Sección 1 · modo Solo inscritos')).toBeTruthy();
     expect(
       screen.getByText(
-        'solicitudes: 1 tiene la cédula en la lista pero usó otro correo y 2 no están en la lista. Otros 28 entraron solos al verificar su correo.',
+        'solicitudes: 1 tiene la cédula en la lista pero usó otro correo y 2 no están en la lista. Ya hay 28 estudiantes en la sección.',
       ),
     ).toBeTruthy();
     expect(screen.getByText('Cédula en la lista')).toBeTruthy();
@@ -242,8 +285,10 @@ describe('Solicitudes de ingreso (27)', () => {
 });
 
 describe('Desempeño del estudiante (28)', () => {
+  const onExtraTime = jest.fn();
+  const onRemoved = jest.fn();
   const renderStudent = async (client = fakeClient()) => {
-    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} />);
+    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
     return client;
   };
 
@@ -301,10 +346,39 @@ describe('Desempeño del estudiante (28)', () => {
     expect(await screen.findByText('Desbloqueaste la Unidad 2.')).toBeTruthy();
   });
 
-  it('tells that extra time comes with the assessments', async () => {
+  it('opens the extra time of the student', async () => {
     await renderStudent();
     await fireEvent.press(await screen.findByText('DAR TIEMPO EXTRA'));
-    expect(screen.getByText('Dar tiempo extra estará disponible pronto, con las evaluaciones.')).toBeTruthy();
+    expect(onExtraTime).toHaveBeenCalledTimes(1);
   });
 
+  it('going back while the student is removed does not leave a second screen', async () => {
+    let removed: () => void = () => undefined;
+    await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    await screen.unmount();
+    await act(async () => removed());
+    expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('removes the student from the section only after a confirmation (RF-45)', async () => {
+    const removeStudent = jest
+      .fn()
+      .mockRejectedValueOnce(new ApiError(404, 'STUDENT_NOT_FOUND', 'Este estudiante ya no está en la sección.'))
+      .mockResolvedValue(undefined);
+    await renderStudent(fakeClient({ removeStudent }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByText('Carla Rojas dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    expect(removeStudent).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('RETIRAR DE LA SECCIÓN'));
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    expect(await screen.findByText('Este estudiante ya no está en la sección.')).toBeTruthy();
+    expect(onRemoved).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(removeStudent).toHaveBeenLastCalledWith(1, 4);
+  });
 });

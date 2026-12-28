@@ -7,7 +7,9 @@
 --   * No tiene los disparadores (último administrador, cupo de la sección)
 --     ni la validación del alfabeto de los códigos: los aplica el servidor.
 --   * Tipos simplificados (TEXT para fechas y UUID, INTEGER para booleanos).
---   * Agrega pending_change, la cola de cambios por enviar.
+--   * Agrega pending_change, la cola de cambios por enviar, sync_log.cursor
+--     y deck.author_name; deck.client_id se queda en el servidor.
+--   * attempt.paused_at y attempt.started_here solo existen en el teléfono.
 -- Los UUID se generan en el teléfono (expo-crypto) para que no choquen.
 -- =====================================================================
 PRAGMA foreign_keys = ON;
@@ -149,6 +151,7 @@ CREATE TABLE deck (
                     CHECK (visibility IN ('private','section','institution')),
     is_hidden       INTEGER       NOT NULL DEFAULT 0,   
     is_deleted      INTEGER       NOT NULL DEFAULT 0,   
+    author_name     TEXT,   -- nombre del autor, si aceptó mostrarlo; app_user no se descarga
     created_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -190,7 +193,8 @@ CREATE TABLE card (
                  CHECK (type IN ('basic','cloze','image_occlusion','ordering')),
     front        TEXT          NOT NULL,
     back         TEXT          NOT NULL,
-    image_url    VARCHAR(255),
+    image_id     TEXT,          -- solo en las de imagen; el archivo se guarda aparte, en el teléfono
+    image_zones  TEXT,          -- JSON: [{x, y, width, height, text}], de 0 a 1 en proporción a la imagen
     version      INT           NOT NULL DEFAULT 1 CHECK (version >= 1),
     is_active    INTEGER       NOT NULL DEFAULT 1,
     updated_at   TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -291,6 +295,7 @@ CREATE TABLE question (
     position         SMALLINT      NOT NULL CHECK (position > 0),
     prompt_override  TEXT,          
     points           NUMERIC(4,2)  NOT NULL DEFAULT 1 CHECK (points > 0),
+    review_card_id   INT,           -- solo en el teléfono (lo envía el servidor): la tarjeta que se repasa, si card_id es la copia de cómo era
     UNIQUE (assessment_id, position),
     UNIQUE (assessment_id, card_id)
 );
@@ -318,6 +323,8 @@ CREATE TABLE attempt (
     mastery_pct      NUMERIC(5,2)  CHECK (mastery_pct BETWEEN 0 AND 100),
     grade            NUMERIC(4,2)  CHECK (grade BETWEEN 0 AND 20),
     extra_time_sec   INT           NOT NULL DEFAULT 0 CHECK (extra_time_sec >= 0),
+    paused_at        TEXT,              -- solo en el teléfono: desde cuándo está detenido el reloj (nulo: corre)
+    started_here     INTEGER       NOT NULL DEFAULT 0,  -- solo en el teléfono: el intento empezó en este teléfono
     UNIQUE (assessment_id, student_id, attempt_number)
 );
 
@@ -425,7 +432,8 @@ CREATE TABLE sync_log (
     records_sent      INT          NOT NULL DEFAULT 0 CHECK (records_sent >= 0),
     records_received  INT          NOT NULL DEFAULT 0 CHECK (records_received >= 0),
     conflicts         INT          NOT NULL DEFAULT 0 CHECK (conflicts >= 0),
-    result            VARCHAR(10)  NOT NULL CHECK (result IN ('success','partial','failed'))
+    result            VARCHAR(10)  NOT NULL CHECK (result IN ('success','partial','failed')),
+    cursor            TEXT   -- punto de la última descarga completa
 );
 
 -- Cola de cambios pendientes de enviar al servidor
@@ -435,7 +443,10 @@ CREATE TABLE pending_change (
     record_id     TEXT    NOT NULL,
     operation     TEXT    NOT NULL CHECK (operation IN ('insert','update','delete')),
     payload_json  TEXT    NOT NULL,
-    occurred_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    occurred_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    rejected_reason TEXT,  -- motivo del servidor si no aceptó el cambio
+    user_id       INT,     -- cuenta que hizo el cambio: solo se envía con su sesión (nulo: de antes y sin dueño conocido, no se envía)
+    institution_id INT     -- institución del cambio al guardarlo: sus datos pueden faltar mientras otra cuenta usa el teléfono
 );
 
 CREATE INDEX ix_card_state_due ON card_state (student_id, due_at);
