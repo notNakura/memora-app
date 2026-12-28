@@ -62,6 +62,11 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
    salvo las suspendidas (solo lectura).
 7. Si se está aplicando una descarga, la cola espera a que termine para no mezclar datos viejos y nuevos.
 
+**Resumen en Inicio (6):** son las mismas tarjetas de la cola. *Nuevas*: sin ningún repaso. *Difíciles*: con dificultad
+FSRS de 6 o más (empezaron en Otra vez o Difícil, o se olvidaron después) o marcadas como problemáticas. *De repaso*: las
+demás. El tiempo suma `avg_response_ms` de cada tarjeta, o el promedio del estudiante si la tarjeta no tiene; sin
+ningún promedio no se muestra.
+
 ## Modo examen
 
 Si el mazo tiene `deck_assignment.exam_date` o `deck_subscription.exam_date` en los próximos 14 días, usar una

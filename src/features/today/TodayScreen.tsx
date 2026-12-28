@@ -19,7 +19,7 @@ import { TAB_BAR_SPACE } from '../shell/ShellPlaceholder';
 import { LoadGate, type Loaded } from '../teacher/parts';
 import { percentLabel, percentText } from '../teacher/texts';
 import type { TodayData } from './todayData';
-import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, streakLabel, WELCOME_TITLE } from './todayTexts';
+import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
 type Props = {
   user: Pick<User, 'firstNames' | 'sex'>;
@@ -114,7 +114,7 @@ function ReviewCard({ review, onStart }: { review: TodayData['review']; onStart:
               <View key={part.key} testID={`part-${part.key}`} style={{ flex: part.size, minWidth: 8, borderRadius: radius.pill, backgroundColor: part.color }} />
             ))}
           </View>
-          <Text style={styles.cardText}>{composition}</Text>
+          <Text style={styles.cardText}>{withoutBreaks(composition)}</Text>
         </View>
         <Button3D label="Empezar" size="secondary" tone="ink" icon={<PlayIcon color={colors.textOnDark} />} onPress={onStart} style={styles.action} />
       </Card3D>

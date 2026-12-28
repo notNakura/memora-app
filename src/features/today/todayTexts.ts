@@ -24,6 +24,10 @@ export function compositionText({ fresh, difficult, known, minutes }: TodayData[
   ].join(' · ');
 }
 
+/** Only breaks the line between parts, never inside "12 min". */
+export const withoutBreaks = (text: string) =>
+  text.split(' · ').map((part) => part.replaceAll(' ', '\u00a0')).join(' · ');
+
 export const DONE_TITLE = {
   female: '¡Estás lista por hoy!',
   male: '¡Estás listo por hoy!',
@@ -37,7 +41,7 @@ export const WELCOME_TITLE = {
 
 export function doneText({ reviewed, tomorrow }: DaySummary): string {
   const done = reviewed ? `Hoy repasaste ${plural(reviewed, 'tarjeta', 'tarjetas')}.` : 'No tienes tarjetas por repasar.';
-  return `${done} ${tomorrow ? `${tomorrowText(tomorrow)} Vuelve entonces.` : 'Cuando a una le toque repaso, aparecerá aquí.'}`;
+  return `${done} ${tomorrowText(tomorrow)} ${tomorrow ? 'Vuelve entonces.' : 'Las próximas aparecerán aquí.'}`;
 }
 
 export const NO_DECKS =

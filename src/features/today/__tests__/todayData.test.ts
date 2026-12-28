@@ -93,5 +93,7 @@ it('writes the greeting, the composition and what to do next', () => {
   expect(compositionText({ total: 25, fresh: 8, difficult: 5, known: 12, minutes: 12 })).toBe('8 nuevas · 5 difíciles · 12 de repaso · unos 12 min');
   expect(compositionText({ total: 1, fresh: 1, difficult: 0, known: 0, minutes: null })).toBe('1 nueva');
   expect(doneText({ reviewed: 3, fresh: 0, failed: 0, tomorrow: 1 })).toBe('Hoy repasaste 3 tarjetas. Mañana te espera 1 tarjeta. Vuelve entonces.');
-  expect(doneText({ reviewed: 0, fresh: 0, failed: 0, tomorrow: 0 })).toBe('No tienes tarjetas por repasar. Cuando a una le toque repaso, aparecerá aquí.');
+  expect(doneText({ reviewed: 0, fresh: 0, failed: 0, tomorrow: 0 })).toBe(
+    'No tienes tarjetas por repasar. Mañana no tienes tarjetas pendientes. Las próximas aparecerán aquí.',
+  );
 });
