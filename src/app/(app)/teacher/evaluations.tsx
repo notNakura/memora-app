@@ -1,6 +1,6 @@
-import { TabPlaceholder } from '../../../features/shell/routes';
+import { AssessmentsRoute } from '../../../features/teacher-assessments/routes';
 
-// Placeholder until its flow is built; replace with the real screen.
+/** Evaluaciones tab of the teacher shell. */
 export default function TeacherEvaluationsTab() {
-  return <TabPlaceholder shell="teacher" tab="evaluations" />;
+  return <AssessmentsRoute />;
 }

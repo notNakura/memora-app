@@ -18,6 +18,7 @@ import { bindTeacherApi, teacherInstitutionFor, type TeacherClient } from './tea
 export const teacherHrefs = {
   dashboard: '/teacher' as Href,
   evaluations: '/teacher/evaluations' as Href,
+  newAssessment: (sectionId?: number) => `/teacher-assessment/new${sectionId ? `?section=${sectionId}` : ''}` as Href,
   section: (sectionId: number) => `/section/${sectionId}` as Href,
   invite: (sectionId: number) => `/section/${sectionId}/invite` as Href,
   requests: (sectionId: number) => `/section/${sectionId}/requests` as Href,
@@ -36,7 +37,7 @@ function useTeacherClient(): TeacherClient | null {
   );
 }
 
-const toId = (raw: string | string[] | undefined) => {
+export const toId = (raw: string | string[] | undefined) => {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return value && /^[1-9]\d{0,9}$/.test(value) ? Number(value) : null;
 };
@@ -47,7 +48,7 @@ function useBack() {
 }
 
 /** Grows each time the person is back on this screen, where what others changed may be old. */
-function useVisits() {
+export function useVisits() {
   const [visits, setVisits] = useState(0);
   const left = useRef(false);
   useFocusEffect(
@@ -77,8 +78,7 @@ export function TeacherDashboardRoute() {
       client={client}
       teacherName={name}
       onOpenSection={(id) => router.push(teacherHrefs.section(id))}
-      // Crear evaluación (30) is built with the assessments; its tab shows the placeholder until then.
-      onNewAssessment={() => router.navigate(teacherHrefs.evaluations)}
+      onNewAssessment={(id) => open(teacherHrefs.newAssessment(id))}
       onReviewDecks={(id) => open(teacherHrefs.endorsements(id))}
       visits={visits}
     />

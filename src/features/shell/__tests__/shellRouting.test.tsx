@@ -206,13 +206,13 @@ describe('role shells (boot routing, tab bars)', () => {
     expect(router.getPathname()).toBe('/teacher');
   });
 
-  it('a tab opens its placeholder and becomes the selected tab', async () => {
+  it('a tab opens its screen and becomes the selected tab', async () => {
     const router = await boot([membership('teacher')]);
     await press(screen.getByRole('tab', { name: 'Evaluaciones' }));
     expect(router.getPathname()).toBe('/teacher/evaluations');
     expect(screen.getByRole('tab', { name: 'Evaluaciones' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'Resumen' })).not.toBeSelected();
-    expect(screen.getByText('Evaluaciones (30 y 32) aún no está disponible.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nueva evaluación' })).toBeTruthy();
   });
 
   it('Mazos (17) reads the active institution again after a sync, and opens Unirse a una sección (5)', async () => {

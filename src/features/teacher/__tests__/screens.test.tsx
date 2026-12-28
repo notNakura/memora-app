@@ -29,7 +29,7 @@ describe('Panel docente (24)', () => {
     await fireEvent.press(screen.getByText('REVISAR'));
     expect(onReviewDecks).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('NUEVA EVALUACIÓN'));
-    expect(onNewAssessment).toHaveBeenCalled();
+    expect(onNewAssessment).toHaveBeenCalledWith(1);
     await fireEvent.press(screen.getByText('VER SECCIÓN'));
     expect(onOpenSection).toHaveBeenCalledWith(1);
   });
