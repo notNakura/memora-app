@@ -1,6 +1,6 @@
-import { TabPlaceholder } from '../../../features/shell/routes';
+import { DecksRoute } from '../../../features/decks/routes';
 
-// Placeholder until its flow is built; replace with the real screen.
+/** Mazos (17): Mazos tab of the student shell. */
 export default function StudentDecksTab() {
-  return <TabPlaceholder shell="student" tab="decks" />;
+  return <DecksRoute role="student" />;
 }

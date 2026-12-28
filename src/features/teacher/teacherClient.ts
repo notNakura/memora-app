@@ -14,6 +14,7 @@ import {
   type StudentPerformance,
   type TeacherApi,
 } from '../../services/api/teacher';
+import { institutionForRole } from '../auth/startRoute';
 
 export type TeacherClient = {
   sections(): Promise<SectionSummary[]>;
@@ -48,12 +49,6 @@ export function bindTeacherApi(run: AccessRunner, institutionId: number, api: Te
   };
 }
 
-/**
- * Institution of the teacher view: the active one (screen 22) when the person is an active teacher there,
- * otherwise the first institution where they are an active teacher, or null.
- */
-export function teacherInstitutionFor(memberships: Membership[], activeInstitutionId: number | null): number | null {
-  const teaching = memberships.filter((m) => m.role === 'teacher' && m.status === 'active');
-  const active = teaching.find((m) => m.institutionId === activeInstitutionId);
-  return (active ?? teaching[0])?.institutionId ?? null;
-}
+/** Institution of the teacher view (see institutionForRole). */
+export const teacherInstitutionFor = (memberships: Membership[], activeInstitutionId: number | null) =>
+  institutionForRole(memberships, 'teacher', activeInstitutionId);

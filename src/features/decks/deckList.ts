@@ -1,0 +1,121 @@
+// Data of Mazos (17), read only from the local database so it works offline (docs/07_sincronizacion.md).
+import type { SyncDatabase } from '../../services/sync/database';
+
+export type DeckRole = 'student' | 'teacher';
+
+export type DeckSummary = {
+  deckId: number;
+  name: string;
+  subjectName: string;
+  /** Active cards only. */
+  cardCount: number;
+  /** Days until the nearest exam (section or personal) from today on; 0 = today, null = no exam ahead. */
+  daysToExam: number | null;
+  /** Endorsed by the teacher of one of the person's sections. */
+  isEndorsed: boolean;
+  /** 0-100, or null while the person has not reviewed any of its cards. */
+  mastery: number | null;
+};
+
+export type DeckLists = { assigned: DeckSummary[]; mine: DeckSummary[] };
+
+type Scope = { userId: number; institutionId: number; role: DeckRole; today?: Date };
+
+type DeckRow = {
+  deck_id: number;
+  name: string;
+  subject_name: string;
+  is_assigned: number;
+  is_mine: number;
+  is_endorsed: number;
+  exam_date: string | null;
+  total: number;
+  reviewed: number;
+  mastered: number;
+};
+
+// Archived sections are left out, as in the teacher panel of the API.
+const MY_SECTIONS: Record<DeckRole, string> = {
+  student: `SELECT e.section_id FROM enrollment e JOIN section s ON s.section_id = e.section_id JOIN me ON e.student_id = me.user_id
+            WHERE e.status = 'active' AND NOT s.is_archived`,
+  teacher: 'SELECT s.section_id FROM section s JOIN me ON s.teacher_id = me.user_id WHERE NOT s.is_archived',
+};
+
+const decksSql = (role: DeckRole) => `
+WITH me (user_id, institution_id, today) AS (VALUES (?, ?, ?)),
+my_section AS (${MY_SECTIONS[role]}),
+assigned AS (
+  SELECT deck_id, exam_date FROM deck_assignment WHERE section_id IN (SELECT section_id FROM my_section)
+),
+added AS (SELECT ds.deck_id, ds.exam_date FROM deck_subscription ds JOIN me ON ds.student_id = me.user_id),
+exam AS (
+  SELECT x.deck_id, MIN(x.exam_date) AS exam_date
+    FROM (SELECT * FROM assigned UNION ALL SELECT * FROM added) x JOIN me ON x.exam_date >= me.today
+   GROUP BY x.deck_id
+),
+progress AS (
+  SELECT c.deck_id, COUNT(*) AS total,
+         SUM(CASE WHEN cs.status <> 'new' THEN 1 ELSE 0 END) AS reviewed,
+         SUM(CASE WHEN cs.status = 'mastered' THEN 1 ELSE 0 END) AS mastered
+    FROM card c JOIN me LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = me.user_id
+   WHERE c.is_active
+   GROUP BY c.deck_id
+)
+SELECT * FROM (
+  SELECT d.deck_id, d.name, subj.name AS subject_name,
+         d.deck_id IN (SELECT deck_id FROM assigned) AS is_assigned,
+         (d.author_id = me.user_id OR d.deck_id IN (SELECT deck_id FROM added)) AS is_mine,
+         EXISTS (SELECT 1 FROM deck_endorsement de WHERE de.deck_id = d.deck_id AND de.status = 'approved'
+                    AND de.section_id IN (SELECT section_id FROM my_section)) AS is_endorsed,
+         exam.exam_date, COALESCE(p.total, 0) AS total, COALESCE(p.reviewed, 0) AS reviewed,
+         COALESCE(p.mastered, 0) AS mastered
+    FROM deck d
+    JOIN subject subj ON subj.subject_id = d.subject_id
+    JOIN area a ON a.area_id = subj.area_id
+    JOIN me ON me.institution_id = a.institution_id
+    LEFT JOIN exam ON exam.deck_id = d.deck_id
+    LEFT JOIN progress p ON p.deck_id = d.deck_id
+   WHERE NOT d.is_deleted AND NOT d.is_hidden
+) WHERE is_assigned OR is_mine`;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** The phone's calendar day as YYYY-MM-DD: exam dates are days, without a time or a zone. */
+const localDay = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from)) / 86_400_000);
+
+/**
+ * Same definition as the teacher panel (memora-api, src/teacher/teacher.service.ts): share of the active cards
+ * whose state is 'mastered', rounded; no data until one of them has been reviewed.
+ */
+const masteryOf = (row: DeckRow) =>
+  row.total === 0 || row.reviewed === 0 ? null : Math.round((100 * row.mastered) / row.total);
+
+/** Nearest exam first, decks without an exam last, then by name. */
+const byExamThenName = (a: DeckSummary, b: DeckSummary) =>
+  (a.daysToExam ?? Infinity) === (b.daysToExam ?? Infinity)
+    ? a.name.localeCompare(b.name, 'es')
+    : (a.daysToExam ?? Infinity) - (b.daysToExam ?? Infinity);
+
+/** Decks of the person in one institution: assigned to their sections, and created or added by them. */
+export async function readDeckLists(
+  db: SyncDatabase,
+  { userId, institutionId, role, today = new Date() }: Scope,
+): Promise<DeckLists> {
+  const day = localDay(today);
+  const rows = await db.getAllAsync<DeckRow>(decksSql(role), [userId, institutionId, day]);
+  const pick = (belongs: (row: DeckRow) => number) =>
+    rows
+      .filter((row) => belongs(row))
+      .map((row) => ({
+        deckId: row.deck_id,
+        name: row.name,
+        subjectName: row.subject_name,
+        cardCount: row.total,
+        daysToExam: row.exam_date === null ? null : daysBetween(day, row.exam_date),
+        isEndorsed: Boolean(row.is_endorsed),
+        mastery: masteryOf(row),
+      }))
+      .sort(byExamThenName);
+  return { assigned: pick((row) => row.is_assigned), mine: pick((row) => row.is_mine) };
+}

@@ -1,5 +1,5 @@
 // Which screen opens first (docs/08_navegacion.md, "Arranque"). Pure so every row can be tested.
-import type { MembershipRole, User } from '../../services/api/client';
+import type { Membership, MembershipRole, User } from '../../services/api/client';
 import type { SignupChoice } from '../../services/signupChoiceStore';
 
 export type StartRoute =
@@ -49,6 +49,20 @@ export function startRoute(
   if (byRole) return byRole[1];
 
   return storedChoice === 'teacher' ? { name: 'myInstitutions', screen: 22 } : { name: 'joinSection', screen: 5 };
+}
+
+/**
+ * Institution of a role's screens: the active one (screen 22) when the person holds that role actively there,
+ * otherwise the first institution where they do, or null.
+ */
+export function institutionForRole(
+  memberships: Membership[],
+  role: MembershipRole,
+  activeInstitutionId: number | null,
+): number | null {
+  const held = memberships.filter((m) => m.role === role && m.status === 'active');
+  const active = held.find((m) => m.institutionId === activeInstitutionId);
+  return (active ?? held[0])?.institutionId ?? null;
 }
 
 /** Every first screen, including the guide (4) and Registrar mi institución (33). */
