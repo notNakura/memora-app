@@ -113,6 +113,7 @@ it('does not say that it is done when it was closed meanwhile: it asks for a dat
   load.mockResolvedValue(grades(closed, [{ ...CARLA, extraTimeSec: 600 }]));
   await press('Conceder');
   expect(screen.getByText(MINUTES_NOT_ENOUGH)).toBeTruthy();
+  expect(screen.getByText(/^Cerró el/)).toBeTruthy();
   expect(screen.queryByText(/^Listo/)).toBeNull();
   expect(screen.getByLabelText('Motivo').props.value).toBe('Reposo');
   await press(/^Cierre solo para este estudiante/);

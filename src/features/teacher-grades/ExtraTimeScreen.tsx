@@ -129,7 +129,12 @@ function Target({ client, assessment, studentId, form, onForm, onOther }: Target
 
   return (
     <>
-      <OptionRow title={assessment.title} description={statusText(assessment)} selected onPress={() => undefined} />
+      <OptionRow
+        title={assessment.title}
+        description={statusText(state.status === 'ready' ? state.data.assessment : assessment)}
+        selected
+        onPress={() => undefined}
+      />
       {onOther ? <Button3D label="Elegir otra evaluación" size="secondary" tone="dark" disabled={busy} onPress={onOther} /> : null}
       <LoadGate state={state} onRetry={reload}>
         {(grades) => {
