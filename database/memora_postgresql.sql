@@ -533,7 +533,7 @@ INSERT INTO app_user (national_id, first_names, last_names, email, email_verifie
  ('V-20000002','Carla','Rojas','carla.rojas@gmail.com','2026-09-14 08:00','$2b$12$ejemploHashE2','2005-01-30','female',FALSE,1.50),  -- tiempo extendido
  ('V-10000003','José','Ramírez','jose.ramirez@gmail.com','2026-09-14 08:00','$2b$12$ejemploHashProf2',NULL,NULL,FALSE,1.00),
  ('V-10000004','Ana','Torres','ana.torres@gmail.com','2026-09-14 08:00','$2b$12$ejemploHashAdm2','1982-11-02','female',FALSE,1.00),
- ('V-10000005','Equipo','Memora','soporte@memora.app','2026-09-14 08:00','$2b$12$ejemploHashPlat',NULL,NULL,TRUE,1.00),
+ ('V-10000005','Equipo','Memora','equipo@example.com','2026-09-14 08:00','$2b$12$ejemploHashPlat',NULL,NULL,TRUE,1.00),
  ('V-31222333','Ricardo','Luna','ricardo.luna@gmail.com','2026-09-14 08:00','$2b$12$ejemploHashEst3',NULL,NULL,FALSE,1.00),
  ('V-30555777','Daniela','Suárez','daniela.suarez@gmail.com',NULL,NULL,NULL,NULL,FALSE,1.00);  -- precargada por CSV, sin reclamar
 

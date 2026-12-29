@@ -1,5 +1,5 @@
 // Progreso (15) over the real SQLite schema: only the router and the signed-in user are doubles.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 
@@ -13,7 +13,16 @@ jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return { useRouter: () => mockRouter, useFocusEffect: (effect: () => void) => useEffect(effect, [effect]), useLocalSearchParams: () => ({}) };
 });
-const mockSession = { user: { id: 3, memberships: [{ institutionId: 1, role: 'student', status: 'active' }] }, activeInstitutionId: 1 };
+const STUDENT = { institutionId: 1, role: 'student', status: 'active' };
+const mockSession = { user: { id: 3, memberships: [STUDENT] }, activeInstitutionId: 1 };
+const mockSynced = new Set<() => void>();
+jest.mock('../../../services/sync', () => ({
+  ...jest.requireActual('../../../services/sync'),
+  onSyncFinished: (reload: () => void) => {
+    mockSynced.add(reload);
+    return () => mockSynced.delete(reload);
+  },
+}));
 jest.mock('../../auth/session', () => ({ useSession: () => mockSession }));
 
 import { ProgressRoute } from '../routes';
@@ -23,6 +32,7 @@ let raw: Awaited<ReturnType<typeof openNodeDb>>['raw'];
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockSession.user = { id: 3, memberships: [STUDENT] };
   const node = await openNodeDb();
   mockDb = node.db;
   raw = node.raw;
@@ -31,12 +41,12 @@ beforeEach(async () => {
     INSERT INTO unit (unit_id, subject_id, number, name) VALUES (11, 1, 1, 'U1'); UPDATE card SET unit_id = 11 WHERE card_id = 10`);
 });
 
-const open = () =>
-  render(
-    <SafeAreaProvider initialMetrics={metrics}>
-      <ProgressRoute />
-    </SafeAreaProvider>,
-  );
+const ui = () => (
+  <SafeAreaProvider initialMetrics={metrics}>
+    <ProgressRoute />
+  </SafeAreaProvider>
+);
+const open = () => render(ui());
 
 it('says everything in words: mastery, states, goal, streak and badges, and what belongs to the whole account', async () => {
   raw.exec(`INSERT INTO card (card_id, deck_id, unit_id, front, back) VALUES (11, 1, 11, 'a', 'b');
@@ -78,4 +88,25 @@ it('without reviews or without cards it says what to do', async () => {
   await open();
   expect(await screen.findByText('Institución suspendida')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Ir a Mazos' })).toBeNull();
+});
+
+it.each([
+  ['removed', []],
+  ['who stays in another one', [{ ...STUDENT, institutionId: 2 }]],
+])('someone %s with Progreso open never reads an empty name, and can leave', async (_case, memberships) => {
+  const view = await open();
+  expect(await screen.findByText('Tus tarjetas en UNERG')).toBeTruthy();
+  // What the next sync leaves on the phone.
+  raw.exec(`DELETE FROM deck_subscription; DELETE FROM card_state; DELETE FROM membership WHERE institution_id = 1;
+    DELETE FROM institution WHERE institution_id = 1;
+    INSERT INTO sync_log (user_id, device, result, cursor) VALUES (3, 'x', 'success', 'c')`);
+  mockSession.user = { id: 3, memberships };
+  await view.rerender(ui());
+  await act(async () => mockSynced.forEach((reload) => reload()));
+  expect(await screen.findByText('Ya no estás en esta institución')).toBeTruthy();
+  expect(screen.queryByText(/^Tus tarjetas en/)).toBeNull();
+  expect(screen.queryByText(/cuánto dominas/)).toBeNull();
+  expect(screen.getByText('Racha e insignias')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+  expect(mockRouter.back).toHaveBeenCalled();
 });

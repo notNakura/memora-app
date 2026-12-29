@@ -138,11 +138,11 @@ describe('Invitar a la sección (26)', () => {
     const { onShare } = await renderInvite();
     expect(await screen.findByText('SK3A26')).toBeTruthy();
     expect(screen.getByText('SI3 · Sección 1 · 32 de 40 cupos')).toBeTruthy();
-    expect(screen.getByText('memora.app/u/SK3A26')).toBeTruthy();
+    expect(screen.getByText('servidor.ejemplo:10000/u/SK3A26')).toBeTruthy();
     expect(screen.getByText('Vence el 30 sep')).toBeTruthy();
     expect(screen.getByLabelText('Código QR para unirse a SI3 · Sección 1')).toBeTruthy();
     await fireEvent.press(screen.getByText('COMPARTIR ENLACE'));
-    expect(onShare).toHaveBeenCalledWith('https://memora.app/u/SK3A26', 'SK3A26');
+    expect(onShare).toHaveBeenCalledWith('https://servidor.ejemplo:10000/u/SK3A26', 'SK3A26');
     await fireEvent.press(screen.getByText('PROYECTAR QR'));
     expect(screen.getByLabelText('Código QR ampliado para proyectar en clase')).toBeTruthy();
   });
@@ -360,6 +360,23 @@ describe('Desempeño del estudiante (28)', () => {
     await screen.unmount();
     await act(async () => removed());
     expect(onRemoved).not.toHaveBeenCalled();
+  });
+
+  it('while the student is removed there is no extra time to give, and «Volver» leaves only once', async () => {
+    onExtraTime.mockClear();
+    let removed: () => void = () => undefined;
+    await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
+    await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeEnabled();
+    await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeDisabled();
+    await fireEvent.press(screen.getByText('DAR TIEMPO EXTRA'));
+    expect(onExtraTime).not.toHaveBeenCalled();
+    // The screen is still mounted while it closes.
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    await act(async () => removed());
+    expect(onRemoved).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeDisabled();
   });
 
   it('removes the student from the section only after a confirmation (RF-45)', async () => {

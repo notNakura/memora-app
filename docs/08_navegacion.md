@@ -47,8 +47,10 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   conexión y no se ofrece en una sección archivada. Queda en la bitácora (37).
 - **Invitación a una sección (RF-04):** el QR de Invitar a la sección (26) se lee desde Unirse a una sección (5), y el enlace
   `memora://u/CODIGO` abre esa pantalla con el código puesto; en los dos casos falta confirmar con Unirme. Si la persona aún no
-  ha entrado, el enlace espera en el teléfono hasta un día, y durante una evaluación o el Reto pregunta antes de salir. Que
-  `https://memora.app/u/CODIGO` abra la aplicación depende de publicar ese dominio.
+  ha entrado, el enlace espera en el teléfono hasta un día, y durante una evaluación o el Reto pregunta antes de salir. Lo que
+  se comparte y contiene el QR es `https://<servidor>/u/CODIGO`: en el navegador muestra una página del servidor con el código y
+  el botón «Abrir en Memora», que usa `memora://u/CODIGO`. La aplicación solo acepta la dirección del servidor con el que se
+  compiló.
 - **Avisos (7):** se abre con la campana de la primera pantalla de cada rol (6, 24, 34 y, el administrador de área, 35), que
   muestra cuántos hay sin leer. Cada aviso abre la pantalla de su campo `notification.link`, que tiene la forma
   `pantalla`, `pantalla/ID`, `pantalla/seccion/ID`, `pantalla/institucion/ID` o `pantalla?dato=valor`:

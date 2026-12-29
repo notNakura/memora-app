@@ -377,7 +377,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - **Actores:** Superadministrador de la plataforma
 - **Descripción:** El equipo de Memora suspende una institución que hace un uso abusivo de la plataforma. Lo hace desde una herramienta interna del servidor, fuera de la aplicación móvil, y sin acceder a los datos académicos.
-- **Precondiciones:** Llegó una denuncia de abuso al correo de soporte (soporte@memora.app) o la detectó el equipo.
+- **Precondiciones:** Llegó una denuncia de abuso al correo de soporte del equipo o la detectó el equipo.
 
 **Flujo principal**
 

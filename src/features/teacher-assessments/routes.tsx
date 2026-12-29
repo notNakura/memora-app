@@ -9,7 +9,6 @@ import type { Assessment, AssessmentSummary, NewAssessment } from '../../service
 import { onSyncFinished, requestSync } from '../../services/sync';
 import { typography } from '../../theme';
 import { Sheet } from '../academic/parts';
-import { useKept } from '../auth/keptScope';
 import { useSession } from '../auth/session';
 import { useOpenOnce } from '../decks/routes';
 import { useLeaveGuard } from '../decks/useLeaveGuard';
@@ -17,6 +16,7 @@ import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { useVisits } from '../shell/useVisits';
 import { teacherHrefs, toId } from '../teacher/routes';
 import { teacherInstitutionFor } from '../teacher/teacherClient';
+import { whileTeacher } from '../teacher/whileTeacher';
 import { AssessmentFormScreen } from './AssessmentFormScreen';
 import { ArchivedScreen } from './ArchivedScreen';
 import { AssessmentsScreen } from './AssessmentsScreen';
@@ -37,7 +37,7 @@ type Scope = { userId: number; institutionId: number; client: AssessmentsClient 
 /** The teacher and their active institution, or null while there is none. */
 export function useScope(): Scope | null {
   const { user, activeInstitutionId, withAccess } = useSession();
-  const institutionId = useKept(user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null);
+  const institutionId = user ? teacherInstitutionFor(user.memberships, activeInstitutionId) : null;
   const userId = user?.id;
   return useMemo(
     () => (userId === undefined || institutionId === null ? null : { userId, institutionId, client: bindAssessments(withAccess, institutionId) }),
@@ -75,12 +75,12 @@ export function AssessmentsRoute() {
 }
 
 /** Assessments of the archived sections. */
-export function ArchivedAssessmentsRoute() {
+export const ArchivedAssessmentsRoute = whileTeacher('Secciones archivadas', function ArchivedAssessments() {
   const scope = useScope();
   const open = useOpenOnce();
   const goBack = useGoBack();
   return scope ? <ArchivedScreen key={scope.institutionId} client={scope.client} onBack={goBack} onGrades={(id) => open(gradesHref(id))} /> : null;
-}
+});
 
 export function useGoBack() {
   const router = useRouter();
@@ -88,11 +88,11 @@ export function useGoBack() {
 }
 
 /** Crear evaluación (30). `section` is the one that was open in Panel docente. */
-export function NewAssessmentRoute() {
+export const NewAssessmentRoute = whileTeacher('Nueva evaluación', function NewAssessment() {
   const scope = useScope();
   const wanted = toId(useLocalSearchParams<{ section?: string }>().section);
   return scope ? <NewAssessmentScreen key={scope.institutionId} scope={scope} wanted={wanted} /> : null;
-}
+});
 
 function NewAssessmentScreen({ scope, wanted }: { scope: Scope; wanted: number | null }) {
   const db = useSQLiteContext();
@@ -161,11 +161,11 @@ function NewForm({ client, sections, wanted }: { client: AssessmentsClient; sect
 }
 
 /** Settings of an assessment that exists: it starts from what the server has now. */
-export function EditAssessmentRoute() {
+export const EditAssessmentRoute = whileTeacher('Datos de la evaluación', function EditPage() {
   const scope = useScope();
   const id = toId(useLocalSearchParams<{ assessmentId: string }>().assessmentId);
   return scope && id !== null ? <EditAssessment key={`${scope.institutionId}:${id}`} client={scope.client} id={id} /> : null;
-}
+});
 
 function EditAssessment({ client, id }: { client: AssessmentsClient; id: number }) {
   const goBack = useGoBack();
@@ -205,7 +205,7 @@ function EditForm({ client, assessment }: { client: AssessmentsClient; assessmen
 }
 
 /** Revisar preguntas (31), and the assessment once it is published. */
-export function ReviewRoute() {
+export const ReviewRoute = whileTeacher('Revisar preguntas', function Review() {
   const scope = useScope();
   const params = useLocalSearchParams<{ assessmentId: string; created?: string; requested?: string }>();
   const id = toId(params.assessmentId);
@@ -213,7 +213,7 @@ export function ReviewRoute() {
   const requested = toId(params.requested);
   const notice = created && requested ? adjustedText(created, requested) : null;
   return scope && id !== null ? <LoadedReview key={`${scope.institutionId}:${id}`} client={scope.client} id={id} notice={notice} /> : null;
-}
+});
 
 type ReviewProps = { client: AssessmentsClient; id: number; notice: string | null };
 

@@ -24,18 +24,24 @@ const TYPES: { value: InstitutionType; title: string; description: string }[] = 
   { value: 'course', title: 'Curso', description: 'Un curso o diplomado con pocas materias' },
 ];
 
+/** What is written before registering. */
+export type InstitutionDraft = { name: string; type: InstitutionType };
+export const EMPTY_DRAFT: InstitutionDraft = { name: '', type: 'university' };
+
 type Props = {
   /** Verified email of the account: the institution's contact email (RF-57). */
   email: string;
   onRegister: (input: RegisterInstitutionInput) => Promise<void>;
   onBack?: () => void;
+  /** What they had written before choosing again. */
+  initial?: InstitutionDraft;
   /** Ways out when it is the start screen, where there is nothing to go back to. */
-  exits?: { onChooseAgain: () => void; onUseCode: () => void; onSignOut: () => void };
+  exits?: { onChooseAgain: (draft: InstitutionDraft) => void; onUseCode: () => void; onSignOut: () => void };
 };
 
-export function RegisterInstitutionScreen({ email, onRegister, onBack, exits }: Props) {
-  const [name, setName] = useState('');
-  const [type, setType] = useState<InstitutionType>('university');
+export function RegisterInstitutionScreen({ email, onRegister, onBack, initial = EMPTY_DRAFT, exits }: Props) {
+  const [name, setName] = useState(initial.name);
+  const [type, setType] = useState(initial.type);
   const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null);
@@ -142,7 +148,7 @@ export function RegisterInstitutionScreen({ email, onRegister, onBack, exits }: 
             <View style={styles.exits}>
               <Text style={styles.help}>¿No vas a registrar una institución?</Text>
               <TextLink label="Unirme con un código" tone="primary" onPress={exits.onUseCode} />
-              <TextLink label="Volver a elegir cómo usar Memora" tone="primary" onPress={exits.onChooseAgain} />
+              <TextLink label="Volver a elegir cómo usar Memora" tone="primary" onPress={() => exits.onChooseAgain({ name, type })} />
               <TextLink label="Cerrar sesión" onPress={exits.onSignOut} />
             </View>
           ) : null}

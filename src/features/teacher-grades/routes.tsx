@@ -9,16 +9,17 @@ import { editHref, LeaveSheet, useGoBack, useScope } from '../teacher-assessment
 import { LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { useVisits } from '../shell/useVisits';
 import { teacherHrefs, toId } from '../teacher/routes';
+import { whileTeacher } from '../teacher/whileTeacher';
 import { ExtraTimeScreen } from './ExtraTimeScreen';
 import { EMPTY_GRANT, isWritten } from './grant';
 import { GradesScreen } from './GradesScreen';
 import { useGrades } from './useGrades';
 
-export function GradesRoute() {
+export const GradesRoute = whileTeacher('Notas', function Grades() {
   const scope = useScope();
   const id = toId(useLocalSearchParams<{ assessmentId: string }>().assessmentId);
   return scope && id !== null ? <LoadedGrades key={`${scope.institutionId}:${id}`} client={scope.client} id={id} /> : null;
-}
+});
 
 function LoadedGrades({ client, id }: { client: AssessmentsClient; id: number }) {
   const goBack = useGoBack();
@@ -56,7 +57,7 @@ function ShownGrades({ client, grades, onChange, outdated, onRefresh }: ShownPro
 }
 
 /** Dar tiempo extra. `assessment` is the one of the grades they came from. */
-export function ExtraTimeRoute() {
+export const ExtraTimeRoute = whileTeacher('Dar tiempo extra', function ExtraTime() {
   const scope = useScope();
   const params = useLocalSearchParams<{ sectionId: string; studentId: string; assessment?: string }>();
   const sectionId = toId(params.sectionId);
@@ -71,7 +72,7 @@ export function ExtraTimeRoute() {
       wanted={toId(params.assessment)}
     />
   );
-}
+});
 
 function GuardedExtraTime(props: { client: AssessmentsClient; sectionId: number; studentId: number; wanted: number | null }) {
   const goBack = useGoBack();

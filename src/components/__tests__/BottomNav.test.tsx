@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SHELL_TABS } from '../../features/shell/shells';
-import { BottomNav, largeLayout, studentNavItems } from '../BottomNav';
+import { BottomNav, largeLayout, sideInset, studentNavItems } from '../BottomNav';
 import { ProfileIcon } from '../icons';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -60,6 +60,13 @@ describe('BottomNav', () => {
     const bar = StyleSheet.flatten(screen.getByLabelText('Navegación principal').props.style);
     expect([bar.position, bar.flexWrap]).toEqual(['relative', 'wrap']);
     await act(async () => Dimensions.set({ window: initial }));
+  });
+
+  it('takes the margins of a narrow phone when a word needs them', () => {
+    const labels = (shell: keyof typeof SHELL_TABS) => SHELL_TABS[shell].map((t) => t.label);
+    expect(sideInset(labels('admin'), 390)).toBe(20);
+    expect(sideInset(labels('admin'), 360)).toBe(8);
+    for (const shell of ['student', 'teacher', 'areaAdmin'] as const) expect(sideInset(labels(shell), 360)).toBe(20);
   });
 
   it('keeps one row with the usual letter, also in a narrow phone, and while the words fit', () => {

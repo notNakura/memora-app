@@ -18,7 +18,7 @@ function formatInfo(modules: boolean[][]) {
 
 describe('encodeQr', () => {
   it('encodes an invitation link in version 3 (29 x 29) with finders, timing and the dark module', () => {
-    const qr = encodeQr('https://memora.app/u/SK3A26');
+    const qr = encodeQr('https://servidor.ejemplo:10000/u/SK3A26');
     expect(qr.version).toBe(3);
     expect(qr.size).toBe(29);
     expect(qr.modules).toHaveLength(29);
@@ -42,7 +42,7 @@ describe('encodeQr', () => {
   });
 
   it('writes valid format information: level M and the chosen mask, with its BCH code', () => {
-    const qr = encodeQr('https://memora.app/u/SK3A26');
+    const qr = encodeQr('https://servidor.ejemplo:10000/u/SK3A26');
     const info = formatInfo(qr.modules);
     const data = info >>> 10;
     expect(data >>> 3).toBe(0); // level M
@@ -68,7 +68,7 @@ describe('encodeQr', () => {
       toQR = null;
     }
     if (!toQR) return;
-    for (const text of ['https://memora.app/u/SK3A26', 'https://memora.app/u/TQ7W9M', 'Memora', 'x'.repeat(150)]) {
+    for (const text of ['https://servidor.ejemplo:10000/u/SK3A26', 'https://servidor.ejemplo:10000/u/TQ7W9M', 'Memora', 'x'.repeat(150)]) {
       const theirs = toQR(text, 0); // 0 = level M in that encoder
       const size = Math.sqrt(theirs.length);
       const grid = Array.from({ length: size }, (_, y) => Array.from(theirs.slice(y * size, (y + 1) * size), Boolean));
