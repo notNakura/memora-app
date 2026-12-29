@@ -13,8 +13,10 @@ export type SessionCard = {
   back: string;
   /** Image with covered zones, or null. */
   picture: CardPicture | null;
-  /** "SI3 · Unidad 2" */
+  /** "SI3 · Unidad 2", or the name of a personal deck. */
   topic: string;
+  /** Of a personal deck: only its author has it, so there is nobody to report an error to. */
+  isPersonal: boolean;
   averageMs: number | null;
   /** How to try the answer before turning the card: pick an option, write it, order the steps, or just think it. */
   mode: 'choice' | 'typing' | 'order' | 'recall';
@@ -36,7 +38,8 @@ type CardRow = {
   back: string;
   image_id: string | null;
   image_zones: string | null;
-  code: string;
+  code: string | null;
+  deck_name: string;
   unit_number: number | null;
   format: 'choice' | 'typing' | null;
   avg_response_ms: number | null;
@@ -45,14 +48,14 @@ type CardRow = {
 /** The card as it is now on the phone; null when a sync took it away. */
 export async function loadSessionCard(db: SyncDatabase, studentId: number, cardId: number): Promise<SessionCard | null> {
   const row = await db.getFirstAsync<CardRow>(
-    `SELECT c.type, c.front, c.back, c.image_id, c.image_zones, s.code, u.number AS unit_number, cs.format, cs.avg_response_ms
+    `SELECT c.type, c.front, c.back, c.image_id, c.image_zones, s.code, d.name AS deck_name, u.number AS unit_number, cs.format, cs.avg_response_ms
        FROM card c
        JOIN deck d ON d.deck_id = c.deck_id
-       JOIN subject s ON s.subject_id = d.subject_id
+       LEFT JOIN subject s ON s.subject_id = d.subject_id
        LEFT JOIN unit u ON u.unit_id = c.unit_id
        LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = ?
-      WHERE c.card_id = ? AND c.is_active = 1 AND d.is_deleted = 0`,
-    [studentId, cardId],
+      WHERE c.card_id = ? AND c.is_active = 1 AND d.is_deleted = 0 AND (d.subject_id IS NOT NULL OR d.author_id = ?)`,
+    [studentId, cardId, studentId],
   );
   if (!row) return null;
   const picture = localPicture(row.image_id, row.image_zones);
@@ -60,6 +63,7 @@ export async function loadSessionCard(db: SyncDatabase, studentId: number, cardI
   // The steps are always ordered by tapping them, never written, whatever the format of the card.
   const ordering = row.type === 'ordering';
   const typing = row.format === 'typing' && !picture && !ordering;
+  const subject = row.code ?? row.deck_name;
   const options = typing || ordering ? [] : await loadOptions(db, cardId);
   return {
     cardId,
@@ -67,7 +71,8 @@ export async function loadSessionCard(db: SyncDatabase, studentId: number, cardI
     front: row.front,
     back: row.back,
     picture,
-    topic: row.unit_number === null ? row.code : `${row.code} · Unidad ${row.unit_number}`,
+    topic: row.unit_number === null ? subject : `${subject} · Unidad ${row.unit_number}`,
+    isPersonal: row.code === null,
     averageMs: row.avg_response_ms,
     mode: ordering ? 'order' : typing ? 'typing' : options.length ? 'choice' : 'recall',
     options,

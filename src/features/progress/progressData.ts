@@ -34,7 +34,8 @@ export type ProgressData = {
 export const masteryPercent = (mastered: number, total: number) =>
   mastered === total ? 100 : Math.min(99, Math.round((100 * mastered) / total));
 
-const nameOf = (unit: UnitCards): UnitName => ({ number: unit.unitNumber!, subjectCode: unit.subjectCode });
+/** Of a unit with a number, which always has a subject. */
+const nameOf = (unit: UnitCards): UnitName => ({ number: unit.unitNumber!, subjectCode: unit.subjectCode! });
 
 /** The unit closest to being mastered among the ones already started, else the first one; without any, the streak badge. */
 export function nextGoal(units: UnitCards[], streakDays: number, hasSevenDays: boolean): Goal | null {

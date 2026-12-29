@@ -3,6 +3,7 @@
  */
 // Runs the real schema against Node's built-in SQLite to prove the script is valid for SQLite.
 import { DatabaseSync } from 'node:sqlite';
+import { TO_VERSION_2, TO_VERSION_3, TO_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7 } from '../__fixtures__/oldPhones';
 import { DATABASE_VERSION, migrateDbIfNeeded, type MigratableDatabase } from '../migrate';
 
 function openTestDb() {
@@ -22,18 +23,6 @@ const tableNames = (raw: DatabaseSync) =>
     .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all() as { name: string }[]).map((r) => r.name);
 
-/** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_7 = 'ALTER TABLE question DROP COLUMN review_card_id; PRAGMA user_version = 7;';
-const TO_VERSION_6 = `${TO_VERSION_7} ALTER TABLE card DROP COLUMN image_id; ALTER TABLE card DROP COLUMN image_zones;
-ALTER TABLE card ADD COLUMN image_url VARCHAR(255); PRAGMA user_version = 6;`;
-const TO_VERSION_5 = `${TO_VERSION_6} ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
-PRAGMA user_version = 5;`;
-const TO_VERSION_4 = `${TO_VERSION_5} ALTER TABLE pending_change DROP COLUMN user_id; ALTER TABLE pending_change DROP COLUMN institution_id;
-PRAGMA user_version = 4;`;
-const TO_VERSION_3 = `${TO_VERSION_4} ALTER TABLE deck DROP COLUMN author_name; PRAGMA user_version = 3;`;
-const TO_VERSION_2 = `${TO_VERSION_3}
-ALTER TABLE pending_change DROP COLUMN rejected_reason; ALTER TABLE sync_log DROP COLUMN cursor;`;
-
 const insertUser = "INSERT INTO app_user (email) VALUES ('luis.perez@gmail.com')";
 
 describe('migrateDbIfNeeded', () => {
@@ -45,7 +34,7 @@ describe('migrateDbIfNeeded', () => {
     expect(tables).toHaveLength(34);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(8);
+    expect(DATABASE_VERSION).toBe(9);
     expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
@@ -63,7 +52,6 @@ describe('migrateDbIfNeeded', () => {
     await migrateDbIfNeeded(db);
     // Simulate a phone still on version 2: no sync columns yet.
     raw.exec(TO_VERSION_2);
-    raw.exec('PRAGMA user_version = 2');
     raw.exec(insertUser);
 
     await migrateDbIfNeeded(db);
@@ -174,7 +162,7 @@ describe('migrateDbIfNeeded', () => {
     const { raw, db } = openTestDb();
     await migrateDbIfNeeded(db);
     raw.exec(TO_VERSION_2);
-    raw.exec(`PRAGMA user_version = 2; PRAGMA foreign_keys = OFF;
+    raw.exec(`PRAGMA foreign_keys = OFF;
       INSERT INTO sync_log (user_id, device, result) VALUES (3, 'Android', 'success'), (3, 'Android', 'failed');
       INSERT INTO pending_change (table_name, record_id, operation, payload_json) VALUES ('deck', 'draft', 'insert', '{}');`);
     await migrateDbIfNeeded(db);
@@ -185,7 +173,6 @@ describe('migrateDbIfNeeded', () => {
     const { raw, db } = openTestDb();
     await migrateDbIfNeeded(db);
     raw.exec(TO_VERSION_2);
-    raw.exec('PRAGMA user_version = 2');
 
     // The app dies before any statement that runs after the upgrade's COMMIT.
     let committed = false;

@@ -23,7 +23,7 @@ const PASSED = `SELECT h.challenge_id AS id FROM challenge h
  WHERE h.student_id = ? AND h.finished_at IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM pending_change p WHERE p.rejected_reason IS NOT NULL AND p.table_name IN ('challenge', 'challenge_card')
                       AND substr(p.record_id, 1, length(h.challenge_id)) = h.challenge_id)
- GROUP BY h.challenge_id HAVING MIN(x.confirmed = 1 AND i.status IS 'active') = 1`;
+ GROUP BY h.challenge_id HAVING MIN(x.confirmed = 1 AND d.deck_id IS NOT NULL AND (d.subject_id IS NULL OR i.status IS 'active')) = 1`;
 
 export const readPassedChallenges = async (db: SyncDatabase, studentId: number): Promise<string[]> =>
   (await db.getAllAsync<{ id: string }>(PASSED, [studentId])).map((row) => row.id);

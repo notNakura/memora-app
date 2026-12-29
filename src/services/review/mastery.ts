@@ -5,10 +5,11 @@ import { STUDY_CARDS_FROM } from './dailyQueue';
 
 /** Cards of one unit in all the decks the student studies, together; `unitId` is null for the cards without a unit. */
 export type UnitCards = {
-  institutionId: number;
+  /** Null for the personal decks, all together; then `subjectCode` too. */
+  institutionId: number | null;
   unitId: number | null;
   unitNumber: number | null;
-  subjectCode: string;
+  subjectCode: string | null;
   total: number;
   mastered: number;
   review: number;
@@ -17,7 +18,7 @@ export type UnitCards = {
   recent: number;
 };
 
-/** Every unit with cards, in every institution of the student. Suspended ones do not count. */
+/** Every unit with cards, in every institution of the student and in their personal decks. Suspended ones do not count. */
 export const readStudiedUnits = (db: SyncDatabase, studentId: number, recentSince: Date): Promise<UnitCards[]> =>
   db.getAllAsync<UnitCards>(
     `SELECT a.institution_id AS institutionId, c.unit_id AS unitId, u.number AS unitNumber, s.code AS subjectCode,
