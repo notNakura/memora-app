@@ -1,13 +1,16 @@
 // Presentational pieces of Gestión académica (35). Each panel stands alone so a wide web layout
 // can place them side by side later; the phone stacks them.
 // Visual reference: design/pantallas_png/35_Gestion_academica.png
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Card3D } from '../../components/Card3D';
+import { Confirmation } from '../../components/Confirmation';
 import { tapFeedback } from '../../components/feedback';
 import { Notice } from '../../components/Notice';
 import { TextLink } from '../../components/TextLink';
 import type { PendingTeacher, Section, Subject, Term } from '../../services/api/academic';
 import { colors, fonts, radius, spacing } from '../../theme';
+import { consequence } from '../requests/RequestReview';
 import { plural } from '../teacher/texts';
 import { PillButton } from './parts';
 
@@ -37,6 +40,7 @@ export function PendingTeachersList({
   busyId: number | null;
   onReview: (t: PendingTeacher, decision: 'approve' | 'reject') => void;
 }) {
+  const [rejecting, setRejecting] = useState<number | null>(null);
   if (teachers.length === 0) return <Notice message="No hay profesores por confirmar." />;
   return (
     <View style={styles.list}>
@@ -59,9 +63,21 @@ export function PendingTeachersList({
               tone="outline"
               accessibilityLabel={`Rechazar a ${t.name}`}
               disabled={busyId === t.membershipId}
-              onPress={() => onReview(t, 'reject')}
+              onPress={() => setRejecting(t.membershipId)}
             />
           </View>
+          {rejecting === t.membershipId ? (
+            <View style={styles.question}>
+              <Confirmation
+                title={`¿Rechazar a ${t.name}?`}
+                message={consequence('reject', 1, 'la institución')}
+                confirmLabel="Sí, rechazar"
+                busy={busyId === t.membershipId}
+                onConfirm={() => onReview(t, 'reject')}
+                onCancel={() => setRejecting(null)}
+              />
+            </View>
+          ) : null}
         </View>
       ))}
     </View>
@@ -196,6 +212,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surfaceEdge,
   },
+  /** On its own line of the row. */
+  question: { width: '100%' },
   archived: { opacity: 0.75 },
   pressed: { opacity: 0.85 },
   rowTexts: { flex: 1, minWidth: 160, gap: 2 },

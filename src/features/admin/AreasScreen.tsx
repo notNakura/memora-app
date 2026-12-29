@@ -6,15 +6,16 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { Confirmation, NewCodeConfirmation } from '../../components/Confirmation';
 import { TextField } from '../../components/form/TextField';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
-import type { Candidate, JoinMode, Overview } from '../../services/api/admin';
+import type { AdminEntry, Candidate, JoinMode, Overview } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
 import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
-import { areaLine, JOIN_MODES, joinLine } from './adminText';
+import { adminScope, areaLine, JOIN_MODES, joinLine, removalText } from './adminText';
 import { useAction } from './useAction';
 
 export const LAST_ADMIN_NOTE =
@@ -24,6 +25,7 @@ type Service = Pick<
   AdminService,
   | 'overview'
   | 'candidates'
+  | 'members'
   | 'createArea'
   | 'renameArea'
   | 'deleteArea'
@@ -51,7 +53,7 @@ type Picking = { areaId: number | null } | null;
 
 export function AreasScreen({ institutionName, service, visits = 0, action }: Props) {
   const [data, setData] = useState<Overview | null>(null);
-  const { busy, error, fields, run } = useAction();
+  const { busy, error, fields, run, clearError } = useAction();
   /** The form sent last: its errors go under its fields. */
   const [sent, setSent] = useState<Form | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -63,6 +65,9 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
   const [picking, setPicking] = useState<Picking>(null);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
+  const [confirmCode, setConfirmCode] = useState(false);
+  /** Whose role is about to be removed. `stays`: they have another role here; null while it is not known. */
+  const [removing, setRemoving] = useState<{ admin: AdminEntry; stays: boolean | null } | null>(null);
 
   const load = useCallback(async () => {
     const result = await run(() => service.overview());
@@ -119,6 +124,17 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
     void change(() => service.renameArea(areaId, name), 'rename');
   };
 
+  const askToRemove = async (admin: AdminEntry) => {
+    clearError();
+    const other = data?.admins.some((a) => a.userId === admin.userId && a.membershipId !== admin.membershipId) ?? false;
+    setRemoving({ admin, stays: other || null });
+    if (other) return;
+    const found = await service.members({ q: admin.name, status: 'active' }).catch(() => null);
+    if (!found) return;
+    const stays = found.members.some((m) => m.userId === admin.userId && m.membershipId !== admin.membershipId);
+    setRemoving((now) => (now?.admin === admin ? { admin, stays } : now));
+  };
+
   const startPicking = async (areaId: number | null) => {
     setChosen(null);
     setPicking({ areaId });
@@ -127,21 +143,27 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
   };
 
   const institutionAdmins = data?.admins.filter((a) => a.areaId === null) ?? [];
+  const rolesOf = (userId: number) => data?.admins.filter((a) => a.userId === userId) ?? [];
+  /** Without who already has that same role. Another one does not stop anyone: it goes next to the name. */
+  const eligible = candidates.filter((c) => !rolesOf(c.userId).some((a) => a.areaId === picking?.areaId));
 
   const picker = picking ? (
     <View style={adminStyles.panel}>
       <Text style={adminStyles.strong}>Elige a una persona activa de la institución</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Miembros activos" style={styles.list}>
-        {candidates.map((c) => (
+        {eligible.map((c) => (
           <OptionRow
             key={c.userId}
             title={c.name}
-            description={c.email}
+            description={[c.email, ...rolesOf(c.userId).map((a) => `ya administra ${adminScope(a)}`)].join(' · ')}
             selected={chosen === c.userId}
             onPress={() => setChosen(c.userId)}
           />
         ))}
       </View>
+      {!busy && eligible.length === 0 ? (
+        <Text style={adminStyles.muted}>No hay otra persona activa para nombrar. Primero tiene que entrar con el código de la institución.</Text>
+      ) : null}
       <Button3D
         label="Nombrar administrador"
         size="secondary"
@@ -158,7 +180,7 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
 
   return (
     <AdminFrame overline="Administrador de la institución" title={institutionName} action={action}>
-      <ErrorNotice message={shownInField ? null : error} />
+      <ErrorNotice message={shownInField || (confirmCode && joinOpen) || removing ? null : error} />
 
       {data ? (
         <>
@@ -170,7 +192,10 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                 <Text style={styles.codeLine}>{joinLine(data.join.joinMode, data.join.pendingCount)}</Text>
                 {data.join.codeExpired ? <Text style={styles.codeLine}>El código venció.</Text> : null}
               </View>
-              <PillButton label="Ingreso" onLight onPress={() => setJoinOpen((v) => !v)} />
+              <PillButton label="Ingreso" onLight onPress={() => {
+                setJoinOpen((v) => !v);
+                setConfirmCode(false);
+              }} />
             </View>
           </Card3D>
 
@@ -203,15 +228,27 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                   disabled={busy}
                   onPress={saveExpiry}
                 />
-                <PillButton
-                  label="Generar código nuevo"
-                  disabled={busy}
-                  onPress={() => void change(() => service.regenerateCode())}
-                />
+                {confirmCode ? null : (
+                  <PillButton
+                    label="Generar código nuevo"
+                    disabled={busy}
+                    onPress={() => {
+                      clearError();
+                      setConfirmCode(true);
+                    }}
+                  />
+                )}
               </View>
-              <Text style={adminStyles.muted}>
-                Al generar un código nuevo, el código, el enlace y el QR anteriores dejan de funcionar.
-              </Text>
+              {confirmCode ? (
+                <NewCodeConfirmation
+                  busy={busy}
+                  error={error}
+                  onConfirm={async () => {
+                    if (await change(() => service.regenerateCode())) setConfirmCode(false);
+                  }}
+                  onCancel={() => setConfirmCode(false)}
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -296,20 +333,31 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
           {data.admins.map((admin) => {
             const lastOne = admin.areaId === null && institutionAdmins.length === 1;
             return (
-              <AdminRow
-                key={admin.membershipId}
-                title={admin.name}
-                line={admin.areaName ? `Área de ${admin.areaName}` : 'Toda la institución'}
-              >
-                {lastOne ? null : (
-                  <PillButton
-                    label="Quitar rol"
-                    accessibilityLabel={`Quitar rol a ${admin.name}`}
-                    disabled={busy}
-                    onPress={() => void change(() => service.removeAdmin(admin.membershipId))}
+              <View key={admin.membershipId} style={styles.list}>
+                <AdminRow title={admin.name} line={admin.areaName ? `Área de ${admin.areaName}` : 'Toda la institución'}>
+                  {lastOne ? null : (
+                    <PillButton
+                      label="Quitar rol"
+                      accessibilityLabel={`Quitar rol a ${admin.name}`}
+                      disabled={busy}
+                      onPress={() => void askToRemove(admin)}
+                    />
+                  )}
+                </AdminRow>
+                {removing?.admin.membershipId === admin.membershipId ? (
+                  <Confirmation
+                    title={`¿Quitar el rol a ${admin.name}?`}
+                    message={removalText(admin, removing.stays)}
+                    confirmLabel="Sí, quitar el rol"
+                    busy={busy}
+                    error={error}
+                    onConfirm={async () => {
+                      if (await change(() => service.removeAdmin(admin.membershipId))) setRemoving(null);
+                    }}
+                    onCancel={() => setRemoving(null)}
                   />
-                )}
-              </AdminRow>
+                ) : null}
+              </View>
             );
           })}
           <Text style={adminStyles.muted}>{LAST_ADMIN_NOTE}</Text>

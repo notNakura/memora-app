@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { Confirmation } from '../../components/Confirmation';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
@@ -14,6 +15,7 @@ import { TextLink } from '../../components/TextLink';
 import type { CsvFile } from '../../services/csvFile';
 import type { JoinRequest, LastImport, Member, MemberFilters, RosterResult } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
+import { consequence, type Decision, RequestReview } from '../requests/RequestReview';
 import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
 import { useOnReturn } from '../shell/useVisits';
 import { AdminFrame, AdminRow, adminStyles, ErrorNotice, PillButton, SectionHeader } from './AdminFrame';
@@ -61,10 +63,17 @@ const filterQuery = (filter: Filter, q: string): MemberFilters => ({
   status: filter === 'removed' ? 'removed' : undefined,
 });
 
+/** By the new role. */
+const ROLE_CHANGE = {
+  teacher: 'Verá las pantallas del profesor en lugar de las del estudiante. Podrás devolverle su rol cuando quieras.',
+  student: 'Dejará de ver el panel del profesor y no podrá atender sus secciones. Podrás devolverle su rol cuando quieras.',
+};
+const rosterTag = (r: JoinRequest) => (r.inRoster ? 'En la lista' : 'No está en la lista');
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function UsersScreen({ institutionName, service, canManageMembers, visits = 0, now = () => new Date() }: Props) {
-  const { busy, error, run } = useAction();
+  const { busy, error, run, clearError } = useAction();
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [lastImport, setLastImport] = useState<LastImport | null>(null);
@@ -76,7 +85,9 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
   const [notice, setNotice] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
   /** What the open member's options ask to confirm. */
-  const [confirming, setConfirming] = useState<'reset' | 'remove' | null>(null);
+  const [confirming, setConfirming] = useState<'reset' | 'remove' | 'role' | null>(null);
+  /** The request that is about to be rejected. */
+  const [rejecting, setRejecting] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
@@ -138,14 +149,24 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
     return done === true;
   };
 
-  const decide = (ids: number[], decision: 'approve' | 'reject') =>
-    ids.length ? change(() => service.decide(ids, decision)) : Promise.resolve(false);
+  const askAbout = (what: 'reset' | 'remove' | 'role') => {
+    clearError();
+    setConfirming(what);
+  };
+  const decide = async (decision: Decision, ids: number[]) => {
+    if (await change(() => service.decide(ids, decision))) return setRejecting(null);
+    // Someone may have been decided elsewhere: the list says it, and the reason stays on screen.
+    await service.requests().then((result) => setRequests(result.requests), () => undefined);
+  };
+  /** The question that is open says by itself why it failed. */
+  const isAsking =
+    requests.some((r) => r.membershipId === rejecting) || (openMember !== null && (confirming === 'role' || confirming === 'remove'));
 
   const validRows = preview ? preview.totalRows - preview.errorCount : 0;
 
   return (
     <AdminFrame overline={`Administrador · ${institutionName}`} title="Usuarios">
-      <ErrorNotice message={error} />
+      <ErrorNotice message={isAsking ? null : error} />
       {notice ? <Notice message={notice} /> : null}
 
       {canManageMembers ? (
@@ -284,50 +305,61 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
       <SectionHeader
         title={`Por confirmar (${requests.length})`}
         action={requests.length ? (bulk ? 'Terminar revisión' : 'Revisar en bloque') : undefined}
-        onAction={() => setBulk((v) => !v)}
+        onAction={() => {
+          setBulk((v) => !v);
+          setRejecting(null);
+        }}
       />
       {requests.length === 0 ? <Text style={adminStyles.muted}>No hay solicitudes por confirmar.</Text> : null}
-      {bulk ? (
-        <View style={adminStyles.actions}>
-          <PillButton
-            label="Aprobar los de la lista"
-            tone="teal"
-            disabled={busy}
-            onPress={() => void decide(requests.filter((r) => r.inRoster).map((r) => r.membershipId), 'approve')}
-          />
-          <PillButton
-            label="Rechazar los demás"
-            disabled={busy}
-            onPress={() => void decide(requests.filter((r) => !r.inRoster).map((r) => r.membershipId), 'reject')}
-          />
-          <PillButton
-            label="Aprobar todas"
-            disabled={busy}
-            onPress={() => void decide(requests.map((r) => r.membershipId), 'approve')}
-          />
-        </View>
-      ) : null}
-      {requests.map((r) => (
-        <AdminRow
-          key={r.membershipId}
-          title={r.name}
-          line={`${requestLine(r.role)} · ${r.inRoster ? 'En la lista' : 'No está en la lista'}`}
-        >
-          <PillButton
-            label="Confirmar"
-            tone="amber"
-            accessibilityLabel={`Confirmar a ${r.name}`}
-            disabled={busy}
-            onPress={() => void decide([r.membershipId], 'approve')}
-          />
-          <PillButton
-            label="Rechazar"
-            accessibilityLabel={`Rechazar a ${r.name}`}
-            disabled={busy}
-            onPress={() => void decide([r.membershipId], 'reject')}
-          />
-        </AdminRow>
-      ))}
+      {bulk && requests.length > 0 ? (
+        <RequestReview
+          people={requests.map((r) => ({
+            id: r.membershipId,
+            name: r.name,
+            detail: requestLine(r.role),
+            onRoster: r.inRoster,
+            tag: rosterTag(r),
+          }))}
+          place="la institución"
+          busy={busy}
+          onDecide={decide}
+          canApproveAll
+        />
+      ) : (
+        requests.map((r) => (
+          <View key={r.membershipId} style={styles.list}>
+            <AdminRow title={r.name} line={`${requestLine(r.role)} · ${rosterTag(r)}`}>
+              <PillButton
+                label="Confirmar"
+                tone="amber"
+                accessibilityLabel={`Confirmar a ${r.name}`}
+                disabled={busy}
+                onPress={() => void decide('approve', [r.membershipId])}
+              />
+              <PillButton
+                label="Rechazar"
+                accessibilityLabel={`Rechazar a ${r.name}`}
+                disabled={busy}
+                onPress={() => {
+                  clearError();
+                  setRejecting(r.membershipId);
+                }}
+              />
+            </AdminRow>
+            {rejecting === r.membershipId ? (
+              <Confirmation
+                title={`¿Rechazar a ${r.name}?`}
+                message={consequence('reject', 1, 'la institución')}
+                confirmLabel="Sí, rechazar"
+                busy={busy}
+                error={error}
+                onConfirm={() => void decide('reject', [r.membershipId])}
+                onCancel={() => setRejecting(null)}
+              />
+            ) : null}
+          </View>
+        ))
+      )}
 
       {canManageMembers ? (
         <>
@@ -373,34 +405,35 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
                       <PillButton
                         label={m.role === 'student' ? 'Cambiar a profesor' : 'Cambiar a estudiante'}
                         disabled={busy}
-                        onPress={() =>
-                          void change(() =>
-                            service.changeRole(m.membershipId, m.role === 'student' ? 'teacher' : 'student'),
-                          )
-                        }
+                        onPress={() => askAbout('role')}
                       />
                     ) : null}
-                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => setConfirming('reset')} />
-                    <PillButton label="Retirar de la institución" disabled={busy} onPress={() => setConfirming('remove')} />
+                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => askAbout('reset')} />
+                    <PillButton label="Retirar de la institución" disabled={busy} onPress={() => askAbout('remove')} />
                   </View>
+                  {confirming === 'role' ? (
+                    <Confirmation
+                      title={`¿Cambiar el rol de ${m.name} a ${m.role === 'student' ? 'profesor' : 'estudiante'}?`}
+                      message={ROLE_CHANGE[m.role === 'student' ? 'teacher' : 'student']}
+                      confirmLabel="Sí, cambiar el rol"
+                      busy={busy}
+                      error={error}
+                      onConfirm={() =>
+                        void change(() => service.changeRole(m.membershipId, m.role === 'student' ? 'teacher' : 'student'))
+                      }
+                      onCancel={() => setConfirming(null)}
+                    />
+                  ) : null}
                   {confirming === 'remove' ? (
-                    <View style={styles.list} accessibilityLiveRegion="polite">
-                      <Text accessibilityRole="header" style={adminStyles.strong}>
-                        {`¿Retirar a ${m.name} de la institución?`}
-                      </Text>
-                      <Text style={adminStyles.muted}>
-                        Dejará de ver sus secciones, mazos y evaluaciones. Lo que ya hizo se conserva, y puedes reincorporar a esta persona cuando quieras.
-                      </Text>
-                      <View style={adminStyles.actions}>
-                        <PillButton
-                          label={busy ? 'Retirando…' : 'Sí, retirar'}
-                          tone="amber"
-                          disabled={busy}
-                          onPress={() => void change(() => service.removeMember(m.membershipId))}
-                        />
-                        <PillButton label="Cancelar" disabled={busy} onPress={() => setConfirming(null)} />
-                      </View>
-                    </View>
+                    <Confirmation
+                      title={`¿Retirar a ${m.name} de la institución?`}
+                      message="Dejará de ver sus secciones, mazos y evaluaciones. Lo que ya hizo se conserva, y puedes reincorporar a esta persona cuando quieras."
+                      confirmLabel={busy ? 'Retirando…' : 'Sí, retirar'}
+                      busy={busy}
+                      error={error}
+                      onConfirm={() => void change(() => service.removeMember(m.membershipId))}
+                      onCancel={() => setConfirming(null)}
+                    />
                   ) : null}
                   {confirming === 'reset' ? (
                     <PasswordReset
