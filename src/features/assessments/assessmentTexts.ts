@@ -57,14 +57,14 @@ export function phaseText(assessment: AssessmentSummary, now: Date): string {
 export const durationText = (ms: number) =>
   ms >= 60_000 && ms % 60_000 === 0 ? plural(ms / 60_000, 'minuto', 'minutos') : secondsText(ms);
 
-/** "10 preguntas · 20 minutos · 1 minuto por pregunta · dominio mínimo 80 %" */
+/** "10 preguntas · 20 minutos · 1 minuto por pregunta · meta: 80 % de aciertos" */
 export function factsText({ questionCount, limits: { totalMs, questionMs }, minMastery }: AssessmentSummary): string {
   return [
     plural(questionCount, 'pregunta', 'preguntas'),
     ...(totalMs === null ? [] : [durationText(totalMs)]),
     ...(questionMs === null ? [] : [`${durationText(questionMs)} por pregunta`]),
     ...(totalMs === null && questionMs === null ? ['sin límite de tiempo'] : []),
-    `dominio mínimo ${minMastery}\u00a0%`,
+    `meta: ${minMastery}\u00a0% de aciertos`,
   ].join(' · ');
 }
 
@@ -88,7 +88,7 @@ export function rulesOf({ limits: { totalMs, questionMs }, minMastery, closesAt,
     { title: 'No se vuelve atrás', text: 'Eliges una opción para avanzar y ya no puedes cambiarla.' },
     {
       title: 'Si sales, queda en pausa',
-      text: `Sigues después en este teléfono, desde la misma pregunta.${isTimed ? ' Pero si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo.' : ''}`,
+      text: `Sigues después en este teléfono, desde la misma pregunta${closesAt ? ', y puedes terminarla aunque ya haya cerrado' : ''}.${isTimed ? ' Pero si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo.' : ''}`,
     },
     isRetake
       ? { title: 'Es tu segundo y último intento', text: `${goal} Para la nota vale tu mejor intento.` }

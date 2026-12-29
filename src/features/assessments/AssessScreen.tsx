@@ -1,5 +1,6 @@
 // Pantalla 12 · Evaluar (CU-13, CU-14, RF-17, RF-27, RF-32, RF-33). Visual reference: design/pantallas_png/12_Evaluar.png
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Fragment } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { tapFeedback } from '../../components/feedback';
@@ -8,12 +9,14 @@ import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
+import { gradeText } from '../teacher-grades/texts';
 import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, ELSEWHERE_CLOSED, factsText, PAUSED, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
+import { forToday } from './pendingWork';
 
 type Props = {
   /** `at`: when it was read; the dates are told from it. */
-  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; at: Date }>;
+  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; isSuspended: boolean; at: Date }>;
   onRetry: () => void;
   /** Opens its rules, or goes on with the attempt in progress. */
   onOpen: (assessment: AssessmentSummary) => void;
@@ -28,9 +31,15 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
     <TeacherFrame title="Evaluar" inTabs>
       {error ? <Notice tone="error" message={error} /> : null}
       <LoadGate state={state} onRetry={onRetry}>
-        {({ assessments, results, rejections, at }) => {
+        {({ assessments, results, rejections, isSuspended, at }) => {
           const current = assessments.filter((a) => a.phase === 'in_progress' || a.phase === 'open' || a.phase === 'upcoming');
           const plans = results.filter((r) => r.plan?.pending.length);
+          // The number of the tab counts the first ones.
+          const today = isSuspended ? { assessments: [], results: [] } : forToday({ assessments: current, results: plans });
+          const groups = [
+            { title: 'Para hacer hoy', items: today },
+            { title: isSuspended ? 'Pendientes' : 'Más adelante o en otro teléfono', items: { assessments: current.filter((a) => !today.assessments.includes(a)), results: plans.filter((r) => !today.results.includes(r)) } },
+          ];
           const waiting = results.filter((r) => r.retake === 'after_sync');
           const closed = assessments.filter((a) => a.phase === 'closed');
           return (
@@ -41,12 +50,19 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
                   message="Cuando se publique una en tus secciones aparecerá aquí. Podrás presentarla también sin conexión."
                 />
               ) : null}
-              {current.map((a) => (
-                <CurrentCard key={a.assessmentId} assessment={a} rejection={a.phase === 'in_progress' ? rejections.get(a.attemptId!) : undefined} now={at} onOpen={() => onOpen(a)} />
-              ))}
-              {plans.map((r) => (
-                <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
-              ))}
+              {groups.map(({ title, items }) =>
+                items.assessments.length + items.results.length === 0 ? null : (
+                  <Fragment key={title}>
+                    <SectionTitle>{title}</SectionTitle>
+                    {items.assessments.map((a) => (
+                      <CurrentCard key={a.assessmentId} assessment={a} rejection={a.phase === 'in_progress' ? rejections.get(a.attemptId!) : undefined} now={at} onOpen={() => onOpen(a)} />
+                    ))}
+                    {items.results.map((r) => (
+                      <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
+                    ))}
+                  </Fragment>
+                ),
+              )}
               {waiting.map((r) => (
                 <Notice key={r.attemptId} message={retakeAfterSync(r.title)} />
               ))}
@@ -143,8 +159,10 @@ function ClosedRow({ assessment, now }: CardProps) {
 type ResultRowProps = { result: AttemptResult; refusal: string | null; rejection?: Rejection; now: Date; onPress: () => void };
 
 function ResultRow({ result, refusal, rejection, now, onPress }: ResultRowProps) {
+  // The grade goes below, so that the texts keep the width.
+  const isLarge = useWindowDimensions().fontScale > 1.4;
   const { title, number, masteryPct, grade, counts } = result;
-  const lines = [`Intento ${number} · ${percentText(masteryPct)} de dominio`, presentedText(result, now), ...(counts ? [COUNTS] : []), ...(refusal === null ? [] : [refusalText(refusal)]), ...(rejection ? [rejectionText(rejection)] : [])];
+  const lines = [`Intento ${number} · ${percentText(masteryPct)} de aciertos`, presentedText(result, now), ...(counts ? [COUNTS] : []), ...(refusal === null ? [] : [refusalText(refusal)]), ...(rejection ? [rejectionText(rejection)] : [])];
   const spokenGrade = grade === null ? [] : [`Nota ${decimalText(grade)} de 20`];
   return (
     <Pressable
@@ -153,9 +171,9 @@ function ResultRow({ result, refusal, rejection, now, onPress }: ResultRowProps)
       accessibilityHint="Abre sus resultados"
       onPressIn={tapFeedback}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, styles.result, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, !isLarge && styles.result, pressed && styles.pressed]}
     >
-      <View style={styles.resultText}>
+      <View style={isLarge ? styles.resultLines : styles.resultText}>
         <Text style={styles.rowTitle}>{title}</Text>
         {lines.map((line) => (
           <Text key={line} style={styles.rowText}>
@@ -163,7 +181,7 @@ function ResultRow({ result, refusal, rejection, now, onPress }: ResultRowProps)
           </Text>
         ))}
       </View>
-      {grade === null ? null : <Text style={styles.grade}>{decimalText(grade)}</Text>}
+      {grade === null ? null : <Text style={styles.grade}>{gradeText(grade)}</Text>}
     </Pressable>
   );
 }
@@ -186,6 +204,7 @@ const styles = StyleSheet.create({
   row: { gap: 3, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.field, backgroundColor: colors.surface },
   result: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   resultText: { flex: 1, gap: 3 },
+  resultLines: { gap: 3 },
   pressed: { opacity: 0.7 },
   grade: { fontFamily: fonts.displaySemi, fontSize: 20, color: colors.textOnDark },
   rowTitle: { fontFamily: fonts.bodySemi, fontSize: 15, lineHeight: 20, color: colors.textOnDark },

@@ -18,7 +18,7 @@ import { AssessScreen } from './AssessScreen';
 import { resumeAttempt, startAttempt } from './attempts';
 import { readResults } from './attemptResults';
 import { AttemptScreen } from './AttemptScreen';
-import { readAssessData, useReadOnChange } from './pendingWork';
+import { isSuspendedInstitution, readAssessData, useReadOnChange } from './pendingWork';
 import { ResultsScreen } from './ResultsScreen';
 import { StartScreen } from './StartScreen';
 import { sessionDay } from './assessmentTexts';
@@ -48,6 +48,7 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
     async (database: SyncDatabase, now: Date) => ({
       ...(await readAssessData(database, { userId, institutionId, now })),
       rejections: await readRejections(database, userId),
+      isSuspended: await isSuspendedInstitution(database, institutionId),
     }),
     [userId, institutionId],
   );

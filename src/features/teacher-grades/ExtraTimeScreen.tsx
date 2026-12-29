@@ -16,7 +16,7 @@ import { fromServer, momentText } from '../teacher-assessments/texts';
 import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import { errorMessage } from '../teacher/texts';
 import { checkGrant, EMPTY_GRANT, type GrantErrors, type GrantForm, grantedText, grantOf, hasTimeLimit, isClosedFor, MAX_REASON } from './grant';
-import { countingOf, decimal, statusText } from './texts';
+import { countingOf, gradeText, statusText } from './texts';
 
 export const MINUTES_NOT_ENOUGH =
   'Los minutos quedaron guardados, pero la evaluación ya cerró: elige hasta cuándo puede presentarla este estudiante.';
@@ -146,7 +146,7 @@ function Target({ client, assessment, studentId, form, onForm, onOther }: Target
           return (
             <>
               <Text style={typography.heading}>{student.name}</Text>
-              {counting ? <Text style={typography.body}>{`Ya la presentó: nota ${decimal(counting.grade)}, intento ${counting.attemptNumber}.`}</Text> : null}
+              {counting ? <Text style={typography.body}>{`Ya la presentó: nota ${gradeText(counting.grade)}, intento ${counting.attemptNumber}.`}</Text> : null}
               {granted ? <Text style={typography.body}>{`Ya tiene ${granted}. Lo que dejes vacío queda igual.`}</Text> : null}
               {hasTimeLimit(grades.assessment) ? (
                 <TextField

@@ -25,6 +25,7 @@ jest.mock('expo-router', () => {
 const mockUser = { id: 3, memberships: [{ institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null }] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
+import { countToday, readPending } from '../pendingWork';
 import { AssessRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -75,8 +76,34 @@ it('shows the assessments of the phone without a connection, and reads them agai
   await act(async () => mockFocus());
   expect(await screen.findByRole('header', { name: 'Unidad 2' })).toBeTruthy();
   expect(screen.getByText(/^Pendiente · cierra en 3 días, el /)).toBeTruthy();
-  expect(screen.getByText('3 preguntas · 25 minutos · dominio mínimo 80 %')).toBeTruthy();
+  expect(screen.getByText('3 preguntas · 25 minutos · meta: 80 % de aciertos')).toBeTruthy();
   expect(screen.getByText('La fecha o el tiempo están ajustados para ti.')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Cerradas' })).toBeTruthy();
   expect(screen.queryByText(/^No tienes evaluaciones/)).toBeNull();
+});
+
+it('separates what can be done today, which the number of the tab counts, from what cannot', async () => {
+  const node = await openNodeDb();
+  mockDb = node.db;
+  seedTwoInstitutions(node.raw);
+  seedSection(node.raw);
+  addAssessment(node.raw, 1, { title: 'Abierta', opensAt: fromNow(-1), closesAt: fromNow(3) });
+  addAssessment(node.raw, 2, { title: 'Futura', opensAt: fromNow(1), closesAt: fromNow(3) });
+  addAssessment(node.raw, 3, { title: 'De otro teléfono', opensAt: fromNow(-1), closesAt: fromNow(3) });
+  node.raw.exec(`INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at) VALUES ('other', 3, 3, '${fromNow(-0.1)}')`);
+  await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <AssessRoute />
+    </SafeAreaProvider>,
+  );
+  await screen.findByRole('header', { name: 'Para hacer hoy' });
+  const headers = () => screen.getAllByRole('header').map((header) => header.props.children);
+  expect(headers()).toEqual(['Evaluar', 'Para hacer hoy', 'Abierta', 'Más adelante o en otro teléfono', 'De otro teléfono', 'Futura']);
+  const { pending } = await readPending(mockDb, { userId: 3, institutionId: 1, now: new Date() });
+  expect(countToday(pending)).toBe(1);
+
+  node.raw.exec("UPDATE institution SET status = 'suspended'");
+  await act(async () => mockFocus());
+  expect(headers().slice(1, 2)).toEqual(['Pendientes']);
+  await screen.unmount();
 });

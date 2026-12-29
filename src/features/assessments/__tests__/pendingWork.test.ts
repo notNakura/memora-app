@@ -7,7 +7,7 @@ jest.mock('expo-router', () => ({}));
 jest.mock('expo-crypto', () => ({}));
 jest.mock('expo-secure-store', () => ({}));
 
-const assessment = (isElsewhere: boolean) => ({ isElsewhere }) as AssessmentSummary;
+const assessment = (isElsewhere: boolean) => ({ isElsewhere, phase: 'open' }) as AssessmentSummary;
 const plan = (day: number, next: number) => ({ plan: { days: 3, day, total: 3, done: 1, pending: [{ cardId: 1, day: next }] } }) as AttemptResult;
 
 it('counts what can be done today on this phone: not what goes on in another one, nor the cards of the next days', () => {

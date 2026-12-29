@@ -16,7 +16,7 @@ import { forSex } from '../../services/genderedText';
 import { colors, depth, fonts, radius, sizes, spacing, typography } from '../../theme';
 import type { AssessmentSummary } from '../assessments/assessmentList';
 import { CurrentCard, PlanCard } from '../assessments/AssessScreen';
-import type { Pending } from '../assessments/pendingWork';
+import type { Pending, PendingElsewhere } from '../assessments/pendingWork';
 import type { ChallengeOffer } from '../challenge/challenge';
 import { OfferCard } from '../challenge/OfferCard';
 import { masteryText } from '../decks/masteryText';
@@ -24,12 +24,12 @@ import { plural } from '../review/reviewTexts';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { LoadGate, type Loaded, SectionTitle } from '../teacher/parts';
 import type { TodayData, TodayDeck } from './todayData';
-import { compositionText, DONE_TITLE, doneText, examText, greeting, NO_DECKS, NO_DECKS_IN_SECTION, NO_MORE_REVIEWS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
+import { compositionText, DONE_TITLE, doneText, elsewhereText, examText, greeting, NO_DECKS, NO_DECKS_IN_SECTION, NO_MORE_REVIEWS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
 type Props = {
-  user: Pick<User, 'firstNames' | 'sex'>;
+  user: Pick<User, 'firstNames' | 'sex' | 'memberships'>;
   /** `at`: when it was read; the greeting follows it. */
-  state: Loaded<TodayData & { at: Date; challenge: ChallengeOffer | null; pending: Pending }>;
+  state: Loaded<TodayData & { at: Date; challenge: ChallengeOffer | null; pending: Pending; elsewhere: PendingElsewhere[] }>;
   onRetry: () => void;
   onStart: () => void;
   /** Opens its rules, or goes on with it. */
@@ -37,6 +37,8 @@ type Props = {
   /** Why the last one could not be opened. */
   assessmentError: string | null;
   onStartPlan: (attemptId: string) => void;
+  /** Makes the institution the active one and opens its Evaluar. */
+  onOpenElsewhere: (institutionId: number) => void;
   onOpenProgress: () => void;
   onAcceptChallenge: () => void;
   onPostponeChallenge: () => void;
@@ -50,7 +52,7 @@ type Props = {
 };
 
 export function TodayScreen(props: Props) {
-  const { user, state, onRetry, onStart, onOpenAssessment, assessmentError, onStartPlan, onOpenProgress, onAcceptChallenge, onPostponeChallenge } = props;
+  const { user, state, onRetry, onStart, onOpenAssessment, assessmentError, onStartPlan, onOpenElsewhere, onOpenProgress, onAcceptChallenge, onPostponeChallenge } = props;
   const { onJoinSection, onOpenDeck, onOpenDecks, action, footer } = props;
   const paddingBottom = useTabBarSpace();
   return (
@@ -62,8 +64,9 @@ export function TodayScreen(props: Props) {
             {action}
           </View>
           <LoadGate state={state} onRetry={onRetry}>
-            {({ at, exam, review, summary, decks, hasNoDecks, inSection, challenge, pending }) => {
-              const isPending = pending.assessments.length + pending.results.length > 0;
+            {({ at, exam, review, summary, decks, hasNoDecks, inSection, challenge, pending, elsewhere }) => {
+              const isPendingHere = pending.assessments.length + pending.results.length > 0;
+              const isPending = isPendingHere || elsewhere.length > 0;
               return (
                 <>
                   <View>
@@ -87,7 +90,7 @@ export function TodayScreen(props: Props) {
                       <ReviewCard review={review} onStart={onStart} />
                     )}
                   </View>
-                  {isPending ? (
+                  {isPendingHere ? (
                     <View style={styles.pending}>
                       <SectionTitle>Pendiente en Evaluar</SectionTitle>
                       {assessmentError ? <Notice tone="error" message={assessmentError} /> : null}
@@ -96,6 +99,19 @@ export function TodayScreen(props: Props) {
                       ))}
                       {pending.results.map((r) => (
                         <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
+                      ))}
+                    </View>
+                  ) : null}
+                  {elsewhere.length ? (
+                    <View style={styles.pending}>
+                      <SectionTitle>Pendiente en otra institución</SectionTitle>
+                      {elsewhere.map((other) => (
+                        <ElsewhereCard
+                          key={other.institutionId}
+                          name={user.memberships.find((m) => m.institutionId === other.institutionId)?.institutionName ?? 'Otra institución'}
+                          text={elsewhereText(other)}
+                          onOpen={() => onOpenElsewhere(other.institutionId)}
+                        />
                       ))}
                     </View>
                   ) : null}
@@ -180,6 +196,16 @@ function Message({ title, text, children }: { title: string; text: string; child
   );
 }
 
+function ElsewhereCard({ name, text, onOpen }: { name: string; text: string; onOpen: () => void }) {
+  return (
+    <Card3D tone="dark" contentStyle={styles.card}>
+      <Text style={styles.elsewhereName}>{name}</Text>
+      <Text style={styles.elsewhereText}>{`${text}. Al ir, pasas a esta institución.`}</Text>
+      <Button3D label="Ir a Evaluar" accessibilityLabel={`Ir a Evaluar de ${name}`} size="secondary" onPress={onOpen} style={styles.action} />
+    </Card3D>
+  );
+}
+
 function Decks({ decks, onOpen, onOpenAll }: { decks: TodayDeck[]; onOpen: (deckId: number) => void; onOpenAll: () => void }) {
   // Wider with a larger system letter, so words are not cut in the middle.
   const width = 164 * Math.min(1.8, Math.max(1, useWindowDimensions().fontScale));
@@ -248,6 +274,8 @@ const styles = StyleSheet.create({
   messageTitle: { fontFamily: fonts.display, fontSize: 24, color: colors.textOnLight },
   action: { alignSelf: 'flex-start', marginTop: 10 },
   pending: { gap: 12 },
+  elsewhereName: { fontFamily: fonts.bodySemi, fontSize: 16, lineHeight: 21, color: colors.textOnDark },
+  elsewhereText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.textSecondaryOnDark },
   decks: { gap: 8 },
   decksHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   decksTitle: { fontFamily: fonts.display, fontSize: 24, color: colors.textOnDark },

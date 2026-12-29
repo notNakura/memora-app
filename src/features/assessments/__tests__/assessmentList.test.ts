@@ -56,9 +56,9 @@ it('applies the exception and the time factor of the person, and not those of so
   expect(adjusted).toMatchObject({ phase: 'open', isAdjusted: true, closesAt: new Date('2026-12-21T22:00:00Z') });
   // 20 min × 1.5 + 5 min; per question, 60 s × 1.5 and its share of the 5 minutes.
   expect(adjusted.limits).toEqual({ totalMs: 35 * 60_000, questionMs: 190_000 });
-  expect(factsText(adjusted)).toBe('3 preguntas · 35 minutos · 3 min 10 s por pregunta · dominio mínimo 80\u00a0%');
+  expect(factsText(adjusted)).toBe('3 preguntas · 35 minutos · 3 min 10 s por pregunta · meta: 80\u00a0% de aciertos');
   expect(plain).toMatchObject({ isAdjusted: false, closesAt: new Date('2026-12-23T22:00:00Z') });
-  expect(factsText(plain)).toBe('3 preguntas · sin límite de tiempo · dominio mínimo 80\u00a0%');
+  expect(factsText(plain)).toBe('3 preguntas · sin límite de tiempo · meta: 80\u00a0% de aciertos');
 });
 
 it('only lists published assessments of the active sections of the institution', async () => {
@@ -98,6 +98,8 @@ it('tells the rules of each assessment as it was set up', async () => {
     'Tienes 1 minuto por pregunta. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba el de una pregunta, cuenta como fallada y pasas a la siguiente.',
   );
   expect(rules({ limits: { totalMs: second, questionMs: null } })[2]).toContain('si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo');
+  expect(rules({})[2]).toBe('Si sales, queda en pausa. Sigues después en este teléfono, desde la misma pregunta, y puedes terminarla aunque ya haya cerrado.');
+  expect(rules({ closesAt: null })[2]).not.toContain('cerrado');
   expect(rules({ allowsRetake: false })[3]).toBe('Tienes un solo intento. La meta es 80\u00a0% de aciertos.');
   expect(rules({ allowsRetake: true, createsPlan: false, closesAt: null })[3]).toBe(
     'Puedes tener un segundo intento. La meta es 80\u00a0% de aciertos. Si no llegas, podrás presentarla una vez más.',

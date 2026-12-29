@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import type { SyncDatabase } from '../../services/sync/database';
 import { readOffer } from '../challenge/challenge';
 import { readTimeScale } from '../challenge/useChallenge';
-import { readPending, useReadOnChange } from '../assessments/pendingWork';
+import { readPending, readPendingElsewhere, useReadOnChange } from '../assessments/pendingWork';
 import { useInstitutionData } from '../shell/useInstitutionData';
 import { loadToday } from './todayData';
 
@@ -12,10 +12,13 @@ export function useToday(userId: number, institutionIds: number[], activeInstitu
   const ids = institutionIds.join(',');
   const read = useCallback(
     async (db: SyncDatabase, now: Date) => {
-      const today = await loadToday(db, { userId, institutionIds: ids.split(',').map(Number), activeInstitutionId, now });
+      const institutionIds = ids.split(',').map(Number);
+      const today = await loadToday(db, { userId, institutionIds, activeInstitutionId, now });
       // Without it, Hoy still works.
       const challenge = await readOffer(db, { studentId: userId, now, timeScale: await readTimeScale() }).catch(() => null);
-      return { ...today, challenge, ...(await readPending(db, { userId, institutionId: activeInstitutionId, now })) };
+      const { assessments, pending } = await readPending(db, { userId, institutionId: activeInstitutionId, now });
+      const others = await readPendingElsewhere(db, { userId, institutionIds: institutionIds.filter((id) => id !== activeInstitutionId), now });
+      return { ...today, challenge, pending, elsewhere: others.elsewhere, assessments: [...assessments, ...others.assessments] };
     },
     [userId, ids, activeInstitutionId],
   );

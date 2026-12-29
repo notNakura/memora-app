@@ -23,6 +23,7 @@ const CHALLENGE = '/challenge' as Href;
 const JOIN_SECTION = '/join-section' as Href;
 const PROGRESS = '/progress' as Href;
 const DECKS = '/student/decks' as Href;
+const ASSESS = '/student/assess' as Href;
 
 export function TodayRoute() {
   const { activeInstitutionId } = useSession();
@@ -34,6 +35,7 @@ export function TodayRoute() {
 
 function Today({ user, institutionId }: { user: User; institutionId: number }) {
   const router = useRouter();
+  const { setActiveInstitution } = useSession();
   const db = useSQLiteContext();
   const institutionIds = user.memberships.filter((m) => m.role === 'student' && m.status === 'active').map((m) => m.institutionId);
   const { state, retry, reload } = useToday(user.id, institutionIds, institutionId);
@@ -62,6 +64,7 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
       onOpenAssessment={(assessment) => void goTo(assessment)}
       assessmentError={error}
       onStartPlan={(attemptId) => open(`/reinforcement/${attemptId}` as Href)}
+      onOpenElsewhere={(id) => void setActiveInstitution(id, 'student').then(() => router.navigate(ASSESS))}
       onOpenProgress={() => open(PROGRESS)}
       onAcceptChallenge={() => open(CHALLENGE)}
       // If it cannot be saved, the card stays: it can be tapped again.

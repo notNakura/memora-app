@@ -84,9 +84,12 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   cambia de institución.
 - **Pendiente en Evaluar:** Inicio (6) muestra las mismas tarjetas de Evaluar (12) para lo que falta: una evaluación por presentar abre
   Antes de empezar (12b), una a medias vuelve a su pregunta (13) y un plan abre su repaso. Mientras quede algo, no dice «¡Estás listo por hoy!».
+- **Pendiente en otra institución:** el repaso de Hoy reúne todas las instituciones de la persona, así que Inicio (6) también dice en cuál
+  otra queda una evaluación o un plan. «Ir a Evaluar» la hace la institución activa y abre su Evaluar (12). Una suspendida no cuenta.
 - **Antes de empezar (12b):** una evaluación pasa por la pantalla de sus reglas antes de su primera pregunta (13). «Empezar ahora» crea
   el intento y pone a correr el reloj; volver atrás no lo crea. El Reto de dominio (11) también espera «Empezar ahora».
-- **Salir de una evaluación (13):** la X, el botón atrás del teléfono y abrir un aviso o un enlace la dejan en pausa, igual que «Pausar». Un solo toque
+- **Salir de una evaluación (13):** la X, el botón atrás del teléfono y abrir un aviso o un enlace la dejan en pausa, igual que «Pausar», también
+  si se tocan mientras se guarda una respuesta: la respuesta queda guardada. Un solo toque
   en «Continuar» la sigue desde la misma pregunta. Cerrar la aplicación o cambiar a otra sin salir no la pausa: el tiempo sigue corriendo.
 - **Intento en otro teléfono:** Evaluar (12) no lo abre: dice que se termina allí o, si ese teléfono se perdió, que el profesor
   puede anularlo. Si lo anulan con Presentar evaluación (13) abierta, la pantalla lo explica y vuelve a Evaluar (12).

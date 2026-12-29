@@ -91,7 +91,7 @@ export function BottomNav({
             <View>
               <Icon color={color} />
               {pending ? (
-                <View aria-hidden style={styles.badge}>
+                <View aria-hidden testID="nav-badge" style={[styles.badge, large && styles.badgeLarge]}>
                   <Text maxFontSizeMultiplier={1.4} style={styles.badgeText}>
                     {pending > 9 ? '9+' : pending}
                   </Text>
@@ -138,7 +138,10 @@ const styles = StyleSheet.create({
   },
   under: { paddingTop: TIGHT_INSET, paddingHorizontal: TIGHT_INSET, backgroundColor: colors.appBackground },
   item: { flex: 1, maxWidth: TAB_MAX_WIDTH, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  badge: { position: 'absolute', top: -7, left: 13, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderRadius: radius.pill, backgroundColor: colors.amber },
+  // Held by its lower left corner: with a large letter it grows away from the icon.
+  badge: { position: 'absolute', bottom: 12, left: 13, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderRadius: radius.pill, backgroundColor: colors.amber },
+  // In two rows, above there is the label of another tab: the number goes next to the icon.
+  badgeLarge: { bottom: -1, left: 25 },
   badgeText: { fontFamily: fonts.bodySemi, fontSize: 12, lineHeight: 17, color: colors.textOnLight },
   label: { fontSize: LABEL_SIZE, textAlign: 'center' },
 });

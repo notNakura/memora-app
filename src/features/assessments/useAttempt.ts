@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { timeLeft } from './attemptClock';
+import { leaveScreen, showOnScreen } from './onScreen';
 import { answerQuestion, type AttemptView, openAttempt, pauseAttempt, resumeAttempt } from './attempts';
 
 const TICK_MS = 500;
@@ -20,6 +21,8 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   const [wasVoided, setWasVoided] = useState(false);
   const shown = useRef<AttemptView | null>(null);
   const busy = useRef({ step: false, reading: false });
+  /** The answer being saved, or the last one. */
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   /**
    * One step at a time: a second tap while the first one is being saved does nothing. Reading again never makes a step
@@ -57,8 +60,13 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   );
 
   const reload = useCallback(() => run(openAttempt), [run]);
-  const pause = useCallback(() => run(pauseAttempt), [run]);
+  /** Every other tap while an answer is being saved is lost; the one to leave waits for it. */
+  const pause = useCallback(async () => {
+    await saving.current;
+    await run(pauseAttempt);
+  }, [run]);
   useEffect(() => {
+    showOnScreen(attemptId);
     void reload();
     const stopSync = onSyncFinished((outcome) => {
       if (outcome.voidedAttempts?.includes(attemptId)) setWasVoided(true);
@@ -71,7 +79,9 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
       stopSync();
       subscription.remove();
       // However the person leaves the screen, the clock stops. If it cannot be saved, Evaluar says that it still runs.
-      pauseAttempt(db, { studentId, attemptId, now: new Date() }).catch(() => undefined);
+      void pauseAttempt(db, { studentId, attemptId, now: new Date() })
+        .catch(() => undefined)
+        .then(() => leaveScreen(attemptId));
     };
   }, [db, studentId, reload, attemptId]);
 
@@ -97,8 +107,10 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     /** Its teacher voided it: it is no longer on the phone. */
     wasVoided,
     reload,
-    answer: (questionId: number, optionId: number | null) =>
-      run((database, step) => answerQuestion(database, step, questionId, optionId), 1),
+    answer: (questionId: number, optionId: number | null) => {
+      if (!busy.current.step) saving.current = run((database, step) => answerQuestion(database, step, questionId, optionId), 1);
+      return saving.current;
+    },
     pause,
     resume: () => run(resumeAttempt),
   };

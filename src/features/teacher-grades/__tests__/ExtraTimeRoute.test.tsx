@@ -73,7 +73,7 @@ beforeEach(() => {
 
 it('grants the minutes with their reason, once, and shows what the student has now', async () => {
   await show([UNIT_2]);
-  expect(screen.getByText('Ya la presentó: nota 10, intento 1.')).toBeTruthy();
+  expect(screen.getByText('Ya la presentó: nota 10/20, intento 1.')).toBeTruthy();
   await press('Conceder');
   expect(screen.getByText('Escribe el motivo.')).toBeTruthy();
   expect(grant).not.toHaveBeenCalled();

@@ -60,6 +60,18 @@ describe('BottomNav', () => {
     }
   });
 
+  it('with a large letter the number goes next to the icon, without covering it nor the tab above', async () => {
+    const window = { width: 360, height: 800, scale: 2, fontScale: 2 };
+    const initial = Dimensions.get('window');
+    await act(async () => Dimensions.set({ window }));
+    await renderNav({ items: studentNavItems.map((item) => (item.key === 'assess' ? { ...item, pending: 2 } : item)) });
+    const { left, bottom } = StyleSheet.flatten(screen.getByTestId('nav-badge', { includeHiddenElements: true }).props.style);
+    // The icon is 22 wide.
+    expect(left).toBeGreaterThanOrEqual(22);
+    expect(bottom).toBeLessThanOrEqual(0);
+    await act(async () => Dimensions.set({ window: initial }));
+  });
+
   it('with the letter at 200 % the admin tabs take two rows, whole and without floating over the screen', async () => {
     const window = { width: 390, height: 844, scale: 2, fontScale: 2 };
     const initial = Dimensions.get('window');

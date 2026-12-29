@@ -32,6 +32,7 @@ jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, ac
 
 import { inProgress } from '../../shell/inProgress';
 import { hourText } from '../assessmentTexts';
+import { startAttempt } from '../attempts';
 import { AssessRoute, AttemptRoute, StartRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -332,11 +333,11 @@ it('shows the results of the phone at once and changes them for the ones of the 
     await press(option.startsWith('Opción 12') ? 'Terminar' : 'Siguiente');
   }
   expect(screen.getByText('66,67\u00a0%')).toBeTruthy();
-  expect(screen.getByText('Meta: 80\u00a0%')).toBeTruthy();
+  expect(screen.getByText('Meta: 80\u00a0% de aciertos')).toBeTruthy();
   expect(screen.getByText('Te faltan 13,33 puntos para la meta.')).toBeTruthy();
   expect(screen.getByLabelText('1 respuesta fallada: verás esa tarjeta más seguido')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Plan de refuerzo' })).toBeTruthy();
-  expect(screen.getByText('Nota de la evaluación: 13,33 / 20')).toBeTruthy();
+  expect(screen.getByText('Nota de la evaluación: 13,33/20')).toBeTruthy();
   expect(screen.getByText(/^Resultado calculado en el teléfono/)).toBeTruthy();
 
   node.raw.exec('UPDATE attempt SET mastery_pct = 100, grade = 20');
@@ -349,7 +350,7 @@ it('shows the results of the phone at once and changes them for the ones of the 
 
   await show(<AssessRoute />);
   mockRouter.push.mockClear();
-  await press('Unidad 2. Intento 1 · 100\u00a0% de dominio. Presentada hoy a las ' + hourText(new Date()) + ' · cierra en 3 días, el 23 dic a las ' + hourText(new Date('2026-12-23T22:00:00Z')) + '. Nota 20 de 20');
+  await press('Unidad 2. Intento 1 · 100\u00a0% de aciertos. Presentada hoy a las ' + hourText(new Date()) + ' · cierra en 3 días, el 23 dic a las ' + hourText(new Date('2026-12-23T22:00:00Z')) + '. Nota 20 de 20');
   expect(mockRouter.push).toHaveBeenCalledWith(`/attempt/${mockAttemptId}`);
 });
 
@@ -445,4 +446,56 @@ it('who is not a student does not open an assessment', async () => {
   mockUser = { id: 3, memberships: [{ ...STUDENT, role: 'teacher' }] };
   await show(<AttemptRoute />);
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('the X while an answer is being saved ends in the pause with one touch, and the answer is kept', async () => {
+  await begin({ totalMin: 10 });
+  await choose('Opción 10-2');
+  const next = button('Siguiente');
+  const exit = button('Salir de la evaluación');
+  await act(async () => {
+    await fireEvent.press(next);
+    await fireEvent.press(next);
+    await fireEvent.press(exit);
+  });
+  await settle();
+  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
+  expect(screen.queryByText(/^Se acabó el tiempo/)).toBeNull();
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
+  expect(attempts()).toEqual([{ paused_at: '2026-12-20T15:00:01.000Z', extra_time_sec: 0 }]);
+});
+
+it('Evaluar never says "En curso" of the attempt that is on screen: it is paused on the way back', async () => {
+  addAssessment(node.raw, 1, { title: 'Unidad 2', totalMin: 10 });
+  const started = await startAttempt(mockDb, { studentId: 3, assessmentId: 1, now: new Date() });
+  mockAttemptId = (started as { attemptId: string }).attemptId;
+  const both = (attempt: boolean) => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <AssessRoute />
+      {attempt ? <AttemptRoute /> : null}
+    </SafeAreaProvider>
+  );
+  await render(both(true));
+  await settle();
+  await wait(1000);
+  expect(attempts()).toEqual([{ paused_at: null, extra_time_sec: 0 }]);
+  expect(screen.getByText(/^En pausa · /)).toBeTruthy();
+  await screen.rerender(both(false));
+  expect(screen.queryByText(/^En curso · /)).toBeNull();
+  await settle();
+  expect(screen.getByText(/^En pausa · /)).toBeTruthy();
+  expect(attempts()).toMatchObject([{ paused_at: expect.any(String) }]);
+});
+
+it.each([
+  ['1', '0 respuestas falladas: respondiste todas bien'],
+  ['2', '0 respuestas correctas: repasar te ayudará a recordarlas'],
+])('with nothing failed or nothing right the results have their own text (option %s)', async (option, text) => {
+  await begin({});
+  for (const card of [10, 11, 12]) {
+    await choose(`Opción ${card}-${option}`);
+    await press(card === 12 ? 'Terminar' : 'Siguiente');
+  }
+  expect(screen.getByLabelText(text)).toBeTruthy();
+  expect(screen.queryByLabelText(/^0 .*verás/)).toBeNull();
 });

@@ -1,5 +1,6 @@
 import type { DaySummary } from '../review/sessionData';
 import { plural, tomorrowText } from '../review/reviewTexts';
+import type { PendingElsewhere } from '../assessments/pendingWork';
 import type { TodayData } from './todayData';
 
 /** "Buenas tardes, Luis" */
@@ -38,6 +39,9 @@ export const DONE_TITLE = {
 };
 /** Nothing to review, but there is something else to do. */
 export const NO_MORE_REVIEWS = 'No tienes más repasos hoy';
+/** "1 evaluación y 2 planes de refuerzo" */
+export const elsewhereText = ({ assessments, plans }: PendingElsewhere) =>
+  [...(assessments ? [plural(assessments, 'evaluación', 'evaluaciones')] : []), ...(plans ? [plural(plans, 'plan de refuerzo', 'planes de refuerzo')] : [])].join(' y ');
 export const WELCOME_TITLE = {
   female: '¡Bienvenida!',
   male: '¡Bienvenido!',
