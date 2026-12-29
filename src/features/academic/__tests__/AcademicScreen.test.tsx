@@ -328,6 +328,25 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     expect(screen.getByRole('button', { name: 'Materia: BD1 · Base de Datos' })).toBeTruthy();
   });
 
+  it('without an area, a new section takes to Áreas (34)', async () => {
+    const onOpenAreas = jest.fn();
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <AcademicScreen
+          client={fakeClient({ overview: jest.fn(async () => ({ ...overview, areas: [] })) })}
+          roleLabel="Administrador"
+          onOpenAreas={onOpenAreas}
+          open="section"
+        />
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByLabelText('Falta un área: es donde se crean las materias y sus secciones.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Crear materia' })).toBeNull();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Ir a Áreas' }).at(-1)!);
+    expect(onOpenAreas).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+  });
+
   it('a closed term does not let fill in a new section, and only the institution admin can fix it', async () => {
     const closed = { ...overview, terms: [{ ...term, status: 'closed' as const }] };
     await renderScreen({ client: fakeClient({ overview: jest.fn(async () => ({ ...closed, canManageTerms: false })) }), onOpenUsers: undefined });

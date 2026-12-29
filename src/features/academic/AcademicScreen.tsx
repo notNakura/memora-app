@@ -296,6 +296,13 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, onOpenAreas, op
     }
   };
 
+  const toAreas = onOpenAreas
+    ? () => {
+        closeSheet();
+        onOpenAreas();
+      }
+    : undefined;
+
   /** The open form or question. All of them are the same sheet, so one can follow another. */
   const sheetView = (now: SheetState): { title: string; label?: string; body: ReactNode } => {
     switch (now.kind) {
@@ -318,7 +325,7 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, onOpenAreas, op
           title: 'Nueva sección',
           label: 'Formulario de sección',
           body: !isLoaded ? (
-            <Text style={styles.muted}>{area ? 'Cargando…' : NO_AREAS}</Text>
+            <Text style={styles.muted}>Cargando…</Text>
           ) : term && canOpenSection(term, subjects) ? (
             <SectionForm
               subjects={subjects}
@@ -330,6 +337,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, onOpenAreas, op
           ) : (
             <MissingForSection
               term={term}
+              hasArea={area !== null}
+              onOpenAreas={toAreas}
               hasSubjects={subjects.length > 0}
               canManageTerms={canManageTerms}
               onNewTerm={() => openSheet({ kind: 'newTerm', forSection: true })}

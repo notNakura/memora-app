@@ -403,7 +403,7 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await renderScreen();
     const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
     await press('Importar CSV');
-    for (const column of ['cedula', 'nombres', 'apellidos', 'correo', 'rol', 'seccion']) expect(screen.getByText(new RegExp(`^${column}\\.`))).toBeTruthy();
+    for (const column of ['cedula', 'nombres, apellidos', 'correo', 'rol', 'seccion']) expect(screen.getByText(new RegExp(`^${column}\\.`))).toBeTruthy();
     expect(screen.getByText(/^seccion\..*Está en Gestión académica › Secciones/)).toBeTruthy();
     mockSaveCsv.mockResolvedValueOnce(false);
     await press('Descargar plantilla');

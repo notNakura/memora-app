@@ -152,8 +152,11 @@ export function TermBar({
 type MissingProps = {
   /** Null when there is none. */
   term: Term | null;
+  hasArea: boolean;
   hasSubjects: boolean;
   canManageTerms: boolean;
+  /** Only who can create the areas has it. */
+  onOpenAreas?: () => void;
   onNewTerm: () => void;
   onNewSubject: () => void;
 };
@@ -162,7 +165,7 @@ type MissingProps = {
 export const canOpenSection = (term: Term | null, subjects: Subject[]) => term?.status === 'open' && subjects.length > 0;
 
 /** In the place of the form of a new section: what is missing and where it is done. */
-export function MissingForSection({ term, hasSubjects, canManageTerms, onNewTerm, onNewSubject }: MissingProps) {
+export function MissingForSection({ term, hasArea, hasSubjects, canManageTerms, onOpenAreas, onNewTerm, onNewSubject }: MissingProps) {
   const needsTerm = term?.status !== 'open';
   const why = term ? `El lapso ${term.name} está cerrado.` : 'Falta un lapso, el período en que se dicta la sección.';
   const how = canManageTerms
@@ -170,6 +173,14 @@ export function MissingForSection({ term, hasSubjects, canManageTerms, onNewTerm
       ? ' Reábrelo, elige otro o crea uno nuevo.'
       : ''
     : ' Lo crea o lo reabre el administrador de la institución.';
+  if (!hasArea) {
+    return (
+      <>
+        <Notice message="Falta un área: es donde se crean las materias y sus secciones." />
+        {onOpenAreas ? <Button3D label="Ir a Áreas" tone="amber" onPress={onOpenAreas} /> : null}
+      </>
+    );
+  }
   return (
     <>
       {needsTerm ? (
@@ -266,8 +277,10 @@ export function SubjectCard({
         <View key={u.unitId} style={styles.unit}>
           <View style={styles.unitRow}>
             <Text style={[styles.rowText, styles.unitName]}>{`Unidad ${u.number} · ${u.name}`}</Text>
-            <TextLink label="Editar" accessibilityLabel={`Editar ${unitName(u, subject)}`} onPress={() => onEditUnit(u)} />
-            <TextLink label="Quitar" accessibilityLabel={`Quitar ${unitName(u, subject)}`} onPress={() => onAskRemoveUnit(u.unitId)} />
+            <View style={styles.unitLinks}>
+              <TextLink label="Editar" accessibilityLabel={`Editar ${unitName(u, subject)}`} onPress={() => onEditUnit(u)} />
+              <TextLink label="Quitar" accessibilityLabel={`Quitar ${unitName(u, subject)}`} onPress={() => onAskRemoveUnit(u.unitId)} />
+            </View>
           </View>
           {removing === u.unitId ? (
             <Confirmation
@@ -292,8 +305,8 @@ export function SubjectCard({
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 18 },
-  bannerTexts: { flex: 1 },
+  banner: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 18 },
+  bannerTexts: { flex: 1, minWidth: 180 },
   bannerTitle: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textOnLight },
   bannerText: { fontFamily: fonts.body, fontSize: 13, color: colors.textOnLight },
   list: { gap: 10 },
@@ -356,5 +369,6 @@ const styles = StyleSheet.create({
   unit: { gap: 8, paddingLeft: spacing.screenX / 2 },
   // With a large letter the two links go under the name.
   unitRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14 },
+  unitLinks: { flexDirection: 'row', gap: 14 },
   unitName: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
 });

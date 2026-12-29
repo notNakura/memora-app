@@ -10,8 +10,7 @@ import { TEMPLATE_NAME, templateCsv, type RosterKind } from './template';
 
 const COLUMNS = [
   { name: 'cedula', text: 'Con su letra: V-12345678.' },
-  { name: 'nombres', text: 'Uno o los dos.' },
-  { name: 'apellidos', text: 'Uno o los dos.' },
+  { name: 'nombres, apellidos', text: 'Como están en la cédula.' },
   { name: 'correo', text: 'El que cada persona usará para crear su cuenta.' },
 ];
 const INSTITUTION_COLUMNS = [

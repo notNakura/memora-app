@@ -197,7 +197,10 @@ export function AreasScreen({ institutionName, service, onOpenStep, visits = 0, 
               <View style={styles.codeCard}>
                 <View style={styles.codeText}>
                   <Text style={styles.codeLabel}>Código de la institución</Text>
-                  <Text style={styles.code}>{data.join.code}</Text>
+                  {/* Cut in two lines it would read as two codes. */}
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={styles.code} accessibilityLabel={`Código ${data.join.code.split('').join(' ')}`}>
+                    {data.join.code}
+                  </Text>
                   <Text style={styles.codeLine}>{joinLine(data.join.joinMode, data.join.pendingCount)}</Text>
                   {data.join.codeExpired ? <Text style={styles.codeLine}>El código venció.</Text> : null}
                 </View>

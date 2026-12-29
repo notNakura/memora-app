@@ -313,16 +313,17 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 2. La aplicación muestra el formulario con nombre y tipo (universidad, instituto o curso) y el correo verificado de la cuenta como contacto.
 3. El usuario completa los datos y toca Registrar institución.
 4. La aplicación crea la institución, genera su código de 8 caracteres y registra al usuario como administrador de la institución.
-5. La aplicación muestra el panel de la institución con los pasos siguientes: crear áreas, cargar usuarios o compartir el código.
+5. La aplicación muestra el panel de la institución con sus primeros pasos, en orden: crear un área, un lapso, una materia y una sección, asignarle un profesor y repartir su código. Cada paso lleva al lugar donde se hace y se marca solo cuando ya está hecho; la lista desaparece al completarlos.
 
 **Flujos alternos y excepciones**
 
 - 1a. Si la persona no tiene cuenta, primero completa el registro con verificación del correo (CU-01).
 - 4a. Si ya existe una institución con el mismo nombre, la aplicación lo advierte y pide confirmar que se trata de otra.
+- 4b. Si es un curso, la aplicación crea también su área «General» y los primeros pasos empiezan por el lapso. Puede crear más áreas cuando quiera.
 
 - **Postcondiciones:** La institución existe, está activa y tiene un administrador.
 - **Requerimientos:** RF-57, RF-68
-- **Tablas:** institution, membership, app_user
+- **Tablas:** institution, membership, app_user, area
 
 ### CU-34. Gestionar áreas y administradores
 
@@ -415,7 +416,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 1. El profesor abre Invitar a la sección desde Mi sección.
 2. La aplicación muestra el código SK3A26, el enlace de invitación, el código QR, el modo de ingreso, el cupo y la fecha de vencimiento.
 3. El profesor elige el modo Solo inscritos y carga la lista de inscritos desde un archivo CSV.
-4. La aplicación valida el archivo y marca a cada persona de la lista como invitada.
+4. La aplicación explica las columnas y ofrece una plantilla, valida el archivo, marca a cada persona de la lista como invitada y dice qué sigue: Memora no les avisa, así que el responsable les pide crear su cuenta con el mismo correo de la lista.
 5. El profesor comparte el QR en clase o envía el enlace por mensaje.
 6. Los estudiantes de la lista que usan el código quedan inscritos de inmediato; los que no están en la lista quedan en Por confirmar y la aplicación avisa al profesor.
 7. El profesor abre Solicitudes de ingreso, revisa la marca En la lista o No está en la lista y toca Aprobar o Rechazar en cada fila o en bloque.
