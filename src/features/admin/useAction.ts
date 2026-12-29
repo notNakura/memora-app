@@ -31,5 +31,8 @@ export function useAction() {
     }
   }, []);
 
-  return { busy, error, fields, run };
+  /** So a question that opens does not show why something else failed. */
+  const clearError = useCallback(() => setError(null), []);
+
+  return { busy, error, fields, run, clearError };
 }

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
+import { Confirmation, NewCodeConfirmation } from '../../components/Confirmation';
 import { SelectField } from '../../components/form/SelectField';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
@@ -72,6 +73,8 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
   const [reviewingId, setReviewingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingClose, setConfirmingClose] = useState(false);
+  /** What the open section asks to confirm. */
+  const [confirming, setConfirming] = useState<'code' | 'archive' | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -129,6 +132,12 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
 
   const closeSheet = () => {
     setSheet(null);
+    setConfirming(null);
+    setActionError(null);
+  };
+
+  const cancelQuestion = () => {
+    setConfirming(null);
     setActionError(null);
   };
 
@@ -162,6 +171,11 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
 
   const replaceSection = (next: Section) =>
     setSections((list) => list.map((s) => (s.sectionId === next.sectionId ? next : s)));
+  const setArchived = (s: Section, isArchived: boolean) =>
+    act(async () => {
+      replaceSection(await client.updateSection(s.sectionId, { isArchived }));
+      setConfirming(null);
+    });
   const replaceTerm = (next: Term) =>
     setOverview((o) => (o ? { ...o, terms: o.terms.map((t) => (t.termId === next.termId ? next : t)) } : o));
 
@@ -333,25 +347,42 @@ export function AcademicScreen({ client, roleLabel, onOpenUsers, visits = 0, act
             <Text style={styles.fieldLabel}>Código de ingreso</Text>
             <Text style={styles.bigCode}>{openSection.joinCode}</Text>
             <Text style={styles.muted}>El enlace y el QR usan este mismo código.</Text>
-            {actionError ? <Notice tone="error" message={actionError} /> : null}
-            <View style={styles.actions}>
-              <PillButton
-                label="Generar código nuevo"
-                tone="light"
-                disabled={busy}
-                onPress={() => act(async () => replaceSection(await client.renewSectionCode(openSection.sectionId)))}
-              />
-              <PillButton
-                label={openSection.isArchived ? 'Restaurar sección' : 'Archivar sección'}
-                tone="outline"
-                disabled={busy}
-                onPress={() =>
-                  act(async () =>
-                    replaceSection(await client.updateSection(openSection.sectionId, { isArchived: !openSection.isArchived })),
-                  )
+            {actionError && !confirming ? <Notice tone="error" message={actionError} /> : null}
+            {confirming === null ? (
+              <View style={styles.actions}>
+                <PillButton label="Generar código nuevo" tone="outline" disabled={busy} onPress={() => setConfirming('code')} />
+                <PillButton
+                  label={openSection.isArchived ? 'Restaurar sección' : 'Archivar sección'}
+                  tone="outline"
+                  disabled={busy}
+                  onPress={() => (openSection.isArchived ? setArchived(openSection, false) : setConfirming('archive'))}
+                />
+              </View>
+            ) : null}
+            {confirming === 'code' ? (
+              <NewCodeConfirmation
+                busy={busy}
+                error={actionError}
+                onConfirm={() =>
+                  act(async () => {
+                    replaceSection(await client.renewSectionCode(openSection.sectionId));
+                    setConfirming(null);
+                  })
                 }
+                onCancel={cancelQuestion}
               />
-            </View>
+            ) : null}
+            {confirming === 'archive' ? (
+              <Confirmation
+                title="¿Archivar la sección?"
+                message="Su código dejará de funcionar y saldrá del panel del profesor, que ya no podrá atender solicitudes ni crear evaluaciones en ella. Podrás restaurarla cuando quieras."
+                confirmLabel="Sí, archivar sección"
+                busy={busy}
+                error={actionError}
+                onConfirm={() => setArchived(openSection, true)}
+                onCancel={cancelQuestion}
+              />
+            ) : null}
           </View>
         ) : null}
         {sheet?.kind === 'newSection' || openSection ? (

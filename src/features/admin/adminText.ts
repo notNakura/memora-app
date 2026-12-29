@@ -2,7 +2,7 @@
 // here: the admin never sees a member's sex individually (RNF-12), so member rows use the generic form.
 import type { MembershipRole } from '../../services/api/client';
 import { parseUtc } from '../../services/review/dates';
-import type { AgeGroup, AreaEntry, AuditEntry, JoinMode, MemberStatus, SexGroup } from '../../services/api/admin';
+import type { AdminEntry, AgeGroup, AreaEntry, AuditEntry, JoinMode, MemberStatus, SexGroup } from '../../services/api/admin';
 
 export const JOIN_MODES: { value: JoinMode; title: string; description: string }[] = [
   { value: 'open', title: 'Abierto', description: 'Entra quien tenga el código. Los profesores siempre quedan por confirmar.' },
@@ -33,6 +33,20 @@ export function areaLine(area: AreaEntry): string {
     : 'sin administrador de área';
   if (area.subjectCount === 0) return capitalize(admins);
   return `${area.subjectCount} ${area.subjectCount === 1 ? 'materia' : 'materias'} · ${admins}`;
+}
+
+export const adminScope = (admin: AdminEntry) => (admin.areaName ? `el área ${admin.areaName}` : 'toda la institución');
+
+/**
+ * What taking the role away does today: the membership ends, so whoever has no other one is out of the institution.
+ * `stays` is null when it could not be found out.
+ */
+export function removalText(admin: AdminEntry, stays: boolean | null): string {
+  const lost = `Dejará de administrar ${adminScope(admin)}.`;
+  const back = 'Podrás devolverle el rol con «Reincorporar», en Usuarios › Retirados.';
+  if (stays) return `${lost} Seguirá en la institución con su otro rol. ${back}`;
+  const out = 'saldrá de la institución y dejará de verla en su aplicación.';
+  return `${lost} ${stays === false ? `Como no tiene otro rol, ${out}` : `Si no tiene otro rol, ${out}`} ${back}`;
 }
 
 export const ROLE_TITLES: Record<MembershipRole, string> = {

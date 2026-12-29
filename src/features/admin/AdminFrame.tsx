@@ -1,9 +1,10 @@
 // Frame of the admin screens (34, 36, 37): role line, title, scrollable content and room for the tab bar.
 // The content column grows to 720 px and centers, so a wider web layout needs no fixed phone width.
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Notice } from '../../components/Notice';
+import { RevealScrollView } from '../../components/Reveal';
 import { colors, fonts, radius, sizes, spacing } from '../../theme';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
 
@@ -19,7 +20,7 @@ export function AdminFrame({ overline, title, action, children }: Props) {
   const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom }]} keyboardShouldPersistTaps="handled">
+      <RevealScrollView covered={paddingBottom} contentContainerStyle={[styles.scroll, { paddingBottom }]} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.header}>
             <View style={styles.headerTexts}>
@@ -32,7 +33,7 @@ export function AdminFrame({ overline, title, action, children }: Props) {
           </View>
           {children}
         </View>
-      </ScrollView>
+      </RevealScrollView>
     </SafeAreaView>
   );
 }

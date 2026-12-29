@@ -344,7 +344,9 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - 3a. Si ya existe un área con ese nombre en la institución, la aplicación lo indica y no la crea.
 - 6a. El administrador puede nombrar a la persona administradora de toda la institución en lugar de un área.
+- 6b. La aplicación no ofrece a quien ya tiene ese mismo rol de administrador.
 - 7a. Si el administrador intenta quitarse el rol siendo el último administrador activo, la aplicación lo impide y le pide nombrar a otro primero.
+- 7b. Al quitar un rol, la aplicación explica antes lo que pasa y pide confirmación: si la persona no tiene otro rol, sale de la institución. Se le devuelve con Reincorporar, en Usuarios.
 
 - **Postcondiciones:** El área existe y tiene, si se asignó, un administrador con acceso solo a ella.
 - **Requerimientos:** RF-58, RF-61
@@ -422,10 +424,10 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujos alternos y excepciones**
 
 - 3a. Si elige Abierto, todo el que use el código entra directo; si elige Con aprobación, todos quedan por confirmar.
-- 5a. Si el código se filtró, el profesor toca Generar código nuevo; el código, el enlace y el QR anteriores dejan de funcionar.
+- 5a. Si el código se filtró, el profesor o el administrador toca Generar código nuevo y lo confirma; el código, el enlace y el QR anteriores dejan de funcionar.
 - 6a. Si la sección llegó a su cupo o el código venció, la aplicación informa al estudiante que no se aceptan más ingresos.
 - 6b. Si quien usa el código de la institución se une como profesor, queda por confirmar aunque el modo sea abierto, salvo que figure como profesor en la lista de inscritos.
-- 7a. Si hay muchas solicitudes, el profesor usa Aprobar los de la lista o Rechazar los demás.
+- 7a. Si hay muchas solicitudes, el responsable aprueba a los de la lista, rechaza a los que no están o marca a varias personas. La aplicación muestra a cuántas y a quiénes afecta y pide confirmación; rechazar a los que no están en la lista nunca incluye a quien está marcado.
 
 - **Postcondiciones:** Solo quedan activas las personas autorizadas y cada decisión queda registrada.
 - **Requerimientos:** RF-45, RF-48, RF-63 a RF-68
