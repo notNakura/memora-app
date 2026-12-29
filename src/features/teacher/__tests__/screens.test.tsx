@@ -154,6 +154,21 @@ describe('Invitar a la sección (26)', () => {
     expect(await screen.findByText('Guardamos el modo de ingreso.')).toBeTruthy();
   });
 
+  it('says how it ended next to what was touched, once', async () => {
+    const updateJoinSettings = jest.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Sin conexión.'));
+    await renderInvite(fakeClient({ updateJoinSettings }));
+    await fireEvent.press(await screen.findByText('Con aprobación'));
+    expect(await screen.findAllByRole('alert', { name: 'Sin conexión.' })).toHaveLength(1);
+    const shown = JSON.stringify(screen.toJSON());
+    expect(shown.indexOf('Con aprobación')).toBeLessThan(shown.indexOf('Sin conexión.'));
+    expect(shown.indexOf('Sin conexión.')).toBeLessThan(shown.indexOf('Lista de inscritos'));
+
+    await fireEvent.press(screen.getByText('GENERAR CÓDIGO NUEVO'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.press(screen.getByText('SÍ, GENERAR CÓDIGO NUEVO'));
+    expect(await screen.findByLabelText('Listo: el código nuevo es TQ7W9M.')).toBeTruthy();
+  });
+
   it('edits capacity and expiry, showing the server field error', async () => {
     const updateJoinSettings = jest
       .fn()

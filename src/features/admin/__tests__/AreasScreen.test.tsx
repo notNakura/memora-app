@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ApiError } from '../../../services/api/client';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { Member, Overview } from '../../../services/api/admin';
 import { AreasScreen } from '../AreasScreen';
 
@@ -182,14 +182,44 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ingreso' }));
     await fireEvent.press(screen.getByRole('radio', { name: /^Solo inscritos/ }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ joinMode: 'roster' }));
+    expect(await screen.findByLabelText('Guardamos el modo de ingreso.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Vence el (AAAA-MM-DD)'), '2027-01-31');
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ codeExpiresOn: '2027-01-31' }));
+    expect(await screen.findByLabelText('Guardamos el vencimiento.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Generar código nuevo' }));
     expect(screen.getByText(/^El código, el enlace y el QR anteriores dejarán de funcionar/)).toBeTruthy();
     expect(service.regenerateCode).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Sí, generar código nuevo' }));
     await waitFor(() => expect(service.regenerateCode).toHaveBeenCalled());
+    expect(await screen.findByLabelText('Listo: el código nuevo es NEWCODE2.')).toBeTruthy();
+  });
+
+  it('without connection offers to try again', async () => {
+    const service = makeService();
+    service.overview.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <AreasScreen institutionName="UNERG" service={service} />
+      </SafeAreaProvider>,
+    );
+    expect(screen.queryByText(/^Aún no hay áreas/)).toBeNull();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('UNERGK26')).toBeTruthy();
+  });
+
+  it('says how naming an administrator ended next to its button', async () => {
+    const service = makeService();
+    service.assignAdmin.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agregar' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Luis Pérez. luis@gmail.com' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Nombrar administrador' }));
+    expect(await screen.findAllByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toHaveLength(1);
+    // The person who was chosen stays chosen.
+    await fireEvent.press(screen.getByRole('button', { name: 'Nombrar administrador' }));
+    expect(await screen.findByLabelText('Luis Pérez ya administra toda la institución.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nombrar administrador' })).toBeNull();
   });
 
   it('the screen reader hears the subjects and the admin of each area', async () => {

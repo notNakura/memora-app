@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Notice } from '../../components/Notice';
 import { RevealScrollView } from '../../components/Reveal';
 import { colors, fonts, radius, sizes, spacing } from '../../theme';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
@@ -100,10 +99,6 @@ export function AdminRow({ title, line, children }: { title: string; line?: stri
   );
 }
 
-/** Error notice of a failed call; nothing when there is no message. */
-export const ErrorNotice = ({ message }: { message: string | null }) =>
-  message ? <Notice tone="error" message={message} /> : null;
-
 export const adminStyles = StyleSheet.create({
   panel: {
     gap: 12,
@@ -126,9 +121,12 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.display, fontSize: 30, color: colors.textOnDark },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   headerTexts: { flex: 1, gap: 8 },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
+  // Everything on one line wraps: with a large letter the button goes under the text instead of off the screen.
+  sectionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 8 },
   section: { flexShrink: 1, fontFamily: fonts.displaySemi, fontSize: 20, color: colors.textOnDark },
   pill: {
+    maxWidth: '100%',
+    paddingVertical: 4,
     minHeight: sizes.minTouch,
     paddingHorizontal: 16,
     borderRadius: radius.pill,
@@ -137,7 +135,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pillText: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textOnDark },
+  pillText: { textAlign: 'center', fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textOnDark },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -153,5 +151,5 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 160, gap: 2 },
   rowTitle: { fontFamily: fonts.bodySemi, fontSize: 16, color: colors.textOnDark },
   rowLine: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnDark },
-  rowActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rowActions: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
