@@ -54,6 +54,13 @@ const EMPTY: Record<LocalTab, Record<DeckRole, { title: string; message: string 
   },
 };
 
+/** Míos of a student without a section: the + button would lead nowhere. */
+const NO_SECTION = {
+  title: 'Aún no tienes mazos propios',
+  message:
+    'Para crear uno necesitas una sección, porque cada mazo es de una de sus materias. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
+};
+
 type Props = {
   role: DeckRole;
   state: Loaded<MyDecks>;
@@ -103,7 +110,14 @@ export function DecksScreen(props: Props) {
             <LoadGate state={state} onRetry={onRetry}>
               {(lists) =>
                 lists[tab].length === 0 && !(tab === 'mine' && lists.drafts.length > 0) ? (
-                  <EmptyState {...EMPTY[tab][role]} />
+                  tab === 'mine' && onJoinSection && lists.canCreate === false ? (
+                    <View style={styles.list}>
+                      <EmptyState {...NO_SECTION} />
+                      <Button3D label="Unirme a una sección" onPress={onJoinSection} />
+                    </View>
+                  ) : (
+                    <EmptyState {...EMPTY[tab][role]} />
+                  )
                 ) : (
                   <View style={styles.list}>
                     {tab === 'mine' ? <DraftList drafts={lists.drafts} onOpen={onOpenDraft} onDelete={onDeleteDraft} /> : null}

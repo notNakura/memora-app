@@ -12,7 +12,7 @@ import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtur
 jest.setTimeout(20_000);
 
 let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
-const mockRouter = { canGoBack: () => true, back: jest.fn(), dismissTo: jest.fn() };
+const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), dismissTo: jest.fn() };
 const mockSync = jest.fn();
 let mockParams: { draft?: string };
 let mockUnsaved: boolean;
@@ -419,6 +419,8 @@ it('without a section there is no subject to choose, and it says what to do', as
   mockFixture.raw.exec('DELETE FROM enrollment');
   await show();
   expect(screen.getByText('Aún no tienes materias')).toBeTruthy();
+  await press('Unirme a una sección');
+  expect(mockRouter.push).toHaveBeenCalledWith('/join-section');
 });
 
 it('a long deck draws only the cards in view', async () => {

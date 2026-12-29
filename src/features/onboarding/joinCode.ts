@@ -1,6 +1,6 @@
 // Join codes (RNF-14): only the digits 2-9 and the letters without I and O. Section codes have 6 characters,
 // institution codes 8 (screens 5 and 22). The server upper-cases and removes spaces too; the app does it
-// while typing so the person sees exactly what is sent.
+// while typing so the person sees exactly what is sent. Both screens take the two kinds: the length says which one it is.
 import { ApiError } from '../../services/api/client';
 import type { JoinOutcome } from '../../services/api/onboarding';
 
@@ -10,14 +10,15 @@ export const INSTITUTION_CODE_LENGTH = 8;
 const CODE_ALPHABET = /^[2-9A-HJ-NP-Z]*$/;
 
 export const CODE_ALPHABET_ERROR = 'El código solo usa los números del 2 al 9 y letras sin I ni O.';
+export const CODE_LENGTH_ERROR = 'Escribe un código de 6 u 8 caracteres.';
 export const UNEXPECTED_ERROR = 'Ocurrió un error inesperado. Intenta de nuevo.';
 
-/** Upper-cases and drops spaces, dashes and anything that is not a letter or digit. */
-export function normalizeCode(text: string, maxLength: number): string {
+/** Upper-cases and drops spaces, dashes and anything that is not a letter or digit, up to the longest kind of code. */
+export function normalizeCode(text: string): string {
   return text
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
-    .slice(0, maxLength);
+    .slice(0, INSTITUTION_CODE_LENGTH);
 }
 
 export function isValidCodeAlphabet(code: string): boolean {
@@ -45,7 +46,7 @@ export function joinErrorMessage(err: unknown): { code?: string; form?: string }
 
 export const SECTION_OUTCOME_MESSAGES: Record<JoinOutcome, string> = {
   active: '¡Listo! Ya estás en la sección.',
-  pending: 'Tu solicitud quedó por confirmar. La institución la revisará.',
+  pending: 'Tu solicitud quedó por confirmar. Tu profesor o la institución la revisará.',
   already: 'Ya perteneces a esta sección.',
 };
 

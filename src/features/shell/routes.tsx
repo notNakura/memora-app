@@ -1,5 +1,5 @@
 // Shell screens connected to the session and to Expo Router.
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSession } from '../auth/session';
 import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
@@ -49,6 +49,7 @@ export function InstitutionsRoute() {
   const { user, signupChoice, activeInstitutionId, activeRole, setActiveInstitution, previewInstitution, joinInstitution, signOut } =
     useSession();
   const router = useRouter();
+  const { code } = useLocalSearchParams<{ code?: string }>();
   if (!user) return null;
   return (
     <MyInstitutionsScreen
@@ -62,6 +63,7 @@ export function InstitutionsRoute() {
       }}
       onPreviewInstitution={previewInstitution}
       onJoinInstitution={joinInstitution}
+      initialCode={typeof code === 'string' ? code : undefined}
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
       onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}

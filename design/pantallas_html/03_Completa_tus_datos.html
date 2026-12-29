@@ -12,8 +12,6 @@ a{color:#FFFFFF}a:hover{color:#F2A93B}
 </style>
 <div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #0E1430; font-family: 'Inter', sans-serif; color: #FFFFFF; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 16px">
 <div style="display: flex; align-items: center; gap: 14px">
-<button aria-label="Volver al paso 2" style="width: 44px; height: 44px; border-radius: 999px; background: #1B2347; border: 2px solid #2E3970; color: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 #2E3970">
-<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
 <div style="display: flex; flex-direction: column"><h1 style="margin: 0; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 28px">Completa tus datos</h1><span style="font-size: 13px; color: #B4BBD8">Crear cuenta · paso 3 de 3</span></div>
 </div>
 
@@ -24,7 +22,14 @@ a{color:#FFFFFF}a:hover{color:#F2A93B}
 
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="dt-cedula" style="font-size: 14px; font-weight: 600; color: #B4BBD8">Cédula de identidad</label>
-<input id="dt-cedula" value="V-20.000.001" style="height: 52px; border-radius: 16px; border: 2px solid #6873B0; background: #1B2347; padding: 0 16px; font-family: 'Inter', sans-serif; font-size: 16px; color: #FFFFFF">
+<div style="display: flex; gap: 10px">
+<div role="radiogroup" aria-label="Tipo de cédula" style="display: flex; gap: 6px; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18px">
+<span role="radio" aria-checked="true" aria-label="V, venezolana" style="width: 48px; height: 52px; box-sizing: border-box; border-radius: 16px; border: 2px solid #F2A93B; background: #F2A93B; color: #0E1430; display: flex; align-items: center; justify-content: center; text-decoration: underline">V</span>
+<span role="radio" aria-checked="false" aria-label="E, extranjera" style="width: 48px; height: 52px; box-sizing: border-box; border-radius: 16px; border: 2px solid #6873B0; background: #1B2347; display: flex; align-items: center; justify-content: center">E</span>
+</div>
+<input id="dt-cedula" inputmode="numeric" value="20000001" style="flex: 1; min-width: 0; box-sizing: border-box; height: 52px; border-radius: 16px; border: 2px solid #6873B0; background: #1B2347; padding: 0 16px; font-family: 'Inter', sans-serif; font-size: 16px; color: #FFFFFF">
+</div>
+<span style="font-size: 13px; color: #B4BBD8">Elige V o E y escribe solo los números.</span>
 </div>
 <div style="display: flex; flex-direction: column; gap: 6px">
 <label for="dt-nombres" style="font-size: 14px; font-weight: 600; color: #B4BBD8">Nombres</label>
@@ -47,7 +52,7 @@ a{color:#FFFFFF}a:hover{color:#F2A93B}
 </div>
 <span style="font-size: 13px; line-height: 1.4; color: #B4BBD8">La fecha de nacimiento y el sexo son opcionales. Sirven para dirigirnos a ti correctamente en los mensajes y para estadísticas generales; tu profesor no los ve.</span>
 
-<button style="margin-top: auto; height: 56px; border: none; border-radius: 999px; background: #FFFFFF; color: #0E1430; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 17px; box-shadow: 0 4px 0 #C9CEDD; text-transform: uppercase; letter-spacing: 0.8px">Crear cuenta</button>
+<button style="margin-top: auto; height: 56px; border: none; border-radius: 999px; background: #FFFFFF; color: #0E1430; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 17px; box-shadow: 0 4px 0 #C9CEDD; text-transform: uppercase; letter-spacing: 0.8px">Guardar y continuar</button>
 </div>
 </body>
 </html>

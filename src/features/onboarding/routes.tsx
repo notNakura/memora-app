@@ -34,7 +34,7 @@ export function GuideRoute() {
 }
 
 export function JoinSectionRoute({ pushed = false, initialCode }: Pushed & { initialCode?: string }) {
-  const { user, previewSection, joinSection } = useSession();
+  const { user, previewSection, joinSection, signOut } = useSession();
   const router = useRouter();
   const backToStart = useBackToStart();
   if (!user) return null;
@@ -45,6 +45,8 @@ export function JoinSectionRoute({ pushed = false, initialCode }: Pushed & { ini
       onPreview={previewSection}
       onJoin={joinSection}
       onOpenInstitutions={() => router.push(MY_INSTITUTIONS)}
+      onInstitutionCode={(code) => router.push(`${MY_INSTITUTIONS}?code=${encodeURIComponent(code)}` as Href)}
+      onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={pushed ? () => router.back() : undefined}
       onJoined={(outcome: JoinOutcome) => {
         if (outcome === 'active') backToStart();

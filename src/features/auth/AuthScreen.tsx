@@ -30,6 +30,8 @@ type Props = {
   initialMode?: AuthMode;
   /** Prefilled after "Cambiar correo" on screen 02 and after recovering the password. */
   initialEmail?: string | null;
+  /** What they had chosen before "Cambiar correo". */
+  initialChoice?: SignupChoice | null;
   /** Shown on Iniciar sesión, e.g. the password was just changed. */
   notice?: string | null;
   onSignIn: (email: string, password: string) => Promise<void>;
@@ -41,6 +43,7 @@ type Props = {
 export function AuthScreen({
   initialMode = 'register',
   initialEmail,
+  initialChoice,
   notice,
   onSignIn,
   onRegister,
@@ -49,7 +52,7 @@ export function AuthScreen({
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState(initialEmail ?? '');
   const [password, setPassword] = useState('');
-  const [choice, setChoice] = useState<SignupChoice>('student');
+  const [choice, setChoice] = useState<SignupChoice>(initialChoice ?? 'student');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);

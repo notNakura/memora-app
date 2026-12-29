@@ -25,11 +25,12 @@ export function validateNewPassword(email: string, password: string): FieldError
   return errors;
 }
 
+/** `nationalId` comes from NationalIdField, which always writes its letter. */
 export function validatePersonalData(data: { nationalId: string; firstNames: string; lastNames: string }) {
   const errors: FieldErrors = {};
-  const id = data.nationalId.toUpperCase().replace(/[\s.]/g, '');
-  if (!id) errors.nationalId = 'Escribe tu cédula.';
-  else if (!/^[VE]-?\d{6,8}$/.test(id)) errors.nationalId = 'Escribe la cédula como V-20.000.001 o E-80.000.001.';
+  const digits = data.nationalId.replace(/\D/g, '');
+  if (!digits) errors.nationalId = 'Escribe tu cédula.';
+  else if (!/^\d{6,8}$/.test(digits)) errors.nationalId = 'La cédula tiene entre 6 y 8 números. Revísala.';
   if (!data.firstNames.trim()) errors.firstNames = 'Escribe tus nombres.';
   if (!data.lastNames.trim()) errors.lastNames = 'Escribe tus apellidos.';
   return errors;
