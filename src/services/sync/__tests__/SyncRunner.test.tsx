@@ -66,6 +66,30 @@ it('does not show the notices of another account that was still syncing', async 
   expect(screen.toJSON()).toBeNull();
 });
 
+describe('the notice of an institution', () => {
+  const finish = (o: Partial<SyncOutcome>) => act(() => mockFinished?.({ ...outcome([]), ...o }, 7));
+  const lost = (kind: 'suspended' | 'removed', message: string): Partial<SyncOutcome> => ({
+    notices: [message, 'Otro aviso.'],
+    accessNotices: [{ message, kind, institutionId: 1 }],
+    access: { active: kind === 'removed' ? [1, 2] : [2], joined: kind === 'removed' ? [2] : [1, 2] },
+  });
+
+  it.each([
+    ['suspended', 'UNERG está suspendida.', { active: [2], joined: [1, 2] }],
+    ['removed', 'Ya no perteneces a UNERG.', { active: [1, 2], joined: [2] }],
+  ] as const)('stays while it is true and goes away with the sync that brings it back (%s)', async (kind, message, still) => {
+    await render(<SyncRunner />);
+    await finish(lost(kind, message));
+    expect(screen.getByText(message)).toBeTruthy();
+    await finish({ access: still });
+    await finish({ result: 'failed', offline: true, error: 'sin red' });
+    expect(screen.getByText(message)).toBeTruthy();
+    await finish({ access: { active: [1, 2], joined: [1, 2] } });
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByText('Otro aviso.')).toBeTruthy();
+  });
+});
+
 it('shows nothing for a sync without notices', async () => {
   await render(<SyncRunner />);
   await act(() => mockFinished?.(outcome([]), 7));

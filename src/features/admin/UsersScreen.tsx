@@ -75,8 +75,8 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
   const [openMember, setOpenMember] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState('');
-  /** The open member is being asked to confirm the password reset. */
-  const [resetting, setResetting] = useState(false);
+  /** What the open member's options ask to confirm. */
+  const [confirming, setConfirming] = useState<'reset' | 'remove' | null>(null);
   const [importing, setImporting] = useState(false);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState('');
@@ -359,7 +359,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
                     onPress={() => {
                       setNotice(null);
                       setEmailDraft(m.email);
-                      setResetting(false);
+                      setConfirming(null);
                       setOpenMember(openMember === m.membershipId ? null : m.membershipId);
                     }}
                   />
@@ -380,18 +380,33 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
                         }
                       />
                     ) : null}
-                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => setResetting(true)} />
-                    <PillButton
-                      label="Retirar de la institución"
-                      disabled={busy}
-                      onPress={() => void change(() => service.removeMember(m.membershipId))}
-                    />
+                    <PillButton label="Restablecer contraseña" disabled={busy} onPress={() => setConfirming('reset')} />
+                    <PillButton label="Retirar de la institución" disabled={busy} onPress={() => setConfirming('remove')} />
                   </View>
-                  {resetting ? (
+                  {confirming === 'remove' ? (
+                    <View style={styles.list} accessibilityLiveRegion="polite">
+                      <Text accessibilityRole="header" style={adminStyles.strong}>
+                        {`¿Retirar a ${m.name} de la institución?`}
+                      </Text>
+                      <Text style={adminStyles.muted}>
+                        Dejará de ver sus secciones, mazos y evaluaciones. Lo que ya hizo se conserva, y puedes reincorporar a esta persona cuando quieras.
+                      </Text>
+                      <View style={adminStyles.actions}>
+                        <PillButton
+                          label={busy ? 'Retirando…' : 'Sí, retirar'}
+                          tone="amber"
+                          disabled={busy}
+                          onPress={() => void change(() => service.removeMember(m.membershipId))}
+                        />
+                        <PillButton label="Cancelar" disabled={busy} onPress={() => setConfirming(null)} />
+                      </View>
+                    </View>
+                  ) : null}
+                  {confirming === 'reset' ? (
                     <PasswordReset
                       member={m}
                       onSend={() => service.resetMemberPassword(m.membershipId)}
-                      onClose={() => setResetting(false)}
+                      onClose={() => setConfirming(null)}
                     />
                   ) : null}
                   {m.emailEditable ? (

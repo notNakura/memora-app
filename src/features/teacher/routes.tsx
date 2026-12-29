@@ -11,6 +11,7 @@ import { EndorsementsScreen } from './EndorsementsScreen';
 import { InviteScreen } from './InviteScreen';
 import { RequestsScreen } from './RequestsScreen';
 import { ReviewDeckScreen } from './ReviewDeckScreen';
+import { rosterChanged, useRosterVisits } from './rosterChanges';
 import { SectionScreen } from './SectionScreen';
 import { StudentScreen } from './StudentScreen';
 import { TeacherDashboardScreen } from './TeacherDashboardScreen';
@@ -59,7 +60,7 @@ export function TeacherDashboardRoute() {
   const { user, activeInstitutionId } = useSession();
   const client = useTeacherClient();
   const router = useRouter();
-  const visits = useVisits();
+  const visits = useRosterVisits();
   const open = useOpenOnce();
   if (!user || !client) return null;
   const name = [user.firstNames, user.lastNames].filter(Boolean).join(' ');
@@ -84,7 +85,7 @@ export const SectionRoute = whileTeacher('Mi sección', function Section() {
   const client = useTeacherClient();
   const router = useRouter();
   const back = useBack();
-  const visits = useVisits();
+  const visits = useRosterVisits();
   const sectionId = toId(useLocalSearchParams<{ sectionId: string }>().sectionId);
   if (!client || sectionId === null) return null;
   return (
@@ -177,14 +178,22 @@ export const StudentRoute = whileTeacher('Estudiante', function Student() {
   if (!client || sectionId === null || studentId === null) return null;
   return (
     <StudentScreen
-      client={client}
+      client={{
+        ...client,
+        removeStudent: async (...ids) => {
+          await client.removeStudent(...ids);
+          rosterChanged();
+        },
+      }}
       sectionId={sectionId}
       studentId={studentId}
       onBack={back}
       onExtraTime={() => open(teacherHrefs.extraTime(sectionId, studentId, toId(params.assessment)))}
-      // They may have gone back with the phone's own button while the screen was closing.
+      // They may have gone back with the phone's own button while the screen was closing, or opened another one over it.
       onRemoved={() => {
-        if (navigation.isFocused()) back();
+        const closes = navigation.isFocused();
+        if (closes) back();
+        return closes;
       }}
     />
   );

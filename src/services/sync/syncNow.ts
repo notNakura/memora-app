@@ -2,7 +2,7 @@
 // It never throws: without network the queue stays and the run is logged as failed.
 import { ApiError } from '../api/client';
 import type { OutgoingChange, SyncApi } from '../api/sync';
-import { applyPull } from './applyPull';
+import { type Access, type AccessNotice, applyPull } from './applyPull';
 import { publishDrafts } from './deckDrafts';
 import { type SyncDatabase, withForeignKeysOff } from './database';
 import { hasHeld, type PendingRow, readUnsent } from './pending';
@@ -22,6 +22,10 @@ export type SyncOutcome = {
   rejected: number;
   /** Spanish messages for the person (suspended or removed institutions). */
   notices: string[];
+  /** Which of the notices are about losing the access to an institution: they are over once `access` has it again. */
+  accessNotices?: AccessNotice[];
+  /** Missing when nothing was received. */
+  access?: Access;
   /** Attempts of this phone it discarded because their teacher voided them. */
   voidedAttempts?: string[];
   /** Spanish message of the error that stopped the run. */
@@ -195,6 +199,8 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
       const applied = await applyPull(db, pull, userId);
       outcome.received += applied.received;
       applied.notices.forEach((notice) => notices.add(notice));
+      outcome.accessNotices = [...(outcome.accessNotices ?? []), ...applied.accessNotices];
+      outcome.access = applied.access;
       if (applied.voidedAttempts.length > 0) outcome.voidedAttempts = applied.voidedAttempts;
       cursor = pull.cursor;
     };
