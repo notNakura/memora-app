@@ -50,6 +50,8 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Profesor en espera:** en 5 y 22, Actualizar vuelve a preguntar si la institución ya aprobó la solicitud; si lo hizo, abre 24.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar, que pide confirmar, y Rechazar, que pide un comentario. Estas dos pantallas no tienen maqueta y requieren conexión.
+- **Leer un mazo reportado (CU-29):** Moderación (37) → Abrir el mazo muestra todas sus tarjetas, en solo lectura, con lo que se
+  reportó de cada una. Cerrar vuelve a Moderación, donde se decide. No tiene maqueta propia y requiere conexión.
 - **Anular un intento:** Notas de la evaluación (32) → Intentos sin terminar muestra quién tiene uno, desde cuándo y si se le
   acabó el tiempo → Anular pide confirmar y avisa que las respuestas que un teléfono no haya enviado se pierden. Requiere
   conexión y no se ofrece en una sección archivada. Queda en la bitácora (37).

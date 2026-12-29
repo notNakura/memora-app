@@ -10,19 +10,33 @@
 body{margin:0}
 a{color:#FFFFFF}a:hover{color:#F2A93B}
 </style>
-<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #0E1430; font-family: 'Inter', sans-serif; color: #FFFFFF; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 16px">
+<div style="width: 390px; min-height: 844px; box-sizing: border-box; background: #0E1430; font-family: 'Inter', sans-serif; color: #FFFFFF; padding: 20px 20px 28px; display: flex; flex-direction: column; gap: 16px">
 <div style="display: flex; flex-direction: column; gap: 4px">
 <span style="font-size: 14px; color: #B4BBD8">Administrador · UNERG</span>
 <h1 style="margin: 0; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 30px">Moderación</h1>
 </div>
 
-<div style="background: #FFFFFF; color: #0E1430; border-radius: 28px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 0 #C9CEDD">
-<span style="font-size: 13px; font-weight: 600; color: #B4531A">Reportado 3 veces · contenido inapropiado</span>
-<span style="font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 20px">Física I – fórmulas</span>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="background: #FFFFFF; color: #0E1430; border-radius: 28px; padding: 20px 22px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 0 #C9CEDD">
+<span style="font-size: 13px; font-weight: 600; color: #B4531A">Reportado 2 veces · contenido inapropiado</span>
+<span style="font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18px">Física I – fórmulas</span>
 <span style="font-size: 14px; color: #4A5370">Público para toda la institución · 40 tarjetas · 12 estudiantes lo usan</span>
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px">
-<button style="height: 44px; border-radius: 999px; background: #FFFFFF; border: 2px solid #C9CEDD; color: #0E1430; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 14px">Mantener</button>
-<button style="height: 44px; border: none; border-radius: 999px; background: #0E1430; color: #FFFFFF; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 14px; box-shadow: 0 4px 0 #03050F">Ocultar mazo</button>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button style="min-height: 44px; padding: 0 16px; border-radius: 999px; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 14px; background: #FFFFFF; border: 2px solid #0E1430; color: #0E1430">Abrir el mazo</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 999px; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 14px; background: #FFFFFF; border: 2px solid #0E1430; color: #0E1430">Mantener mazo</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 999px; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 14px; background: #F2A93B; border: 2px solid transparent; color: #0E1430">Ocultar mazo</button>
+</div>
+</div>
+<div style="background: #1B2347; border: 2px solid #2E3970; border-radius: 16px; padding: 14px; margin-top: 6px; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 14px; line-height: 20px; color: #B4BBD8">Tarjeta reportada 2 veces · contenido inapropiado</span>
+<span style="font-size: 16px; font-weight: 600">¿Quién nunca entiende la segunda ley?</span>
+<span style="font-size: 15px; line-height: 22px">Reverso: El de la última fila, como siempre</span>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid #6873B0"><span style="font-size: 14px; color: #B4BBD8">Reporte del 19 nov · ayer</span><span style="font-size: 15px; line-height: 22px">«Se burla de un compañero de la sección.»</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid #6873B0"><span style="font-size: 14px; color: #B4BBD8">Reporte del 15 nov · hace 5 días</span><span style="font-size: 15px; line-height: 22px">Sin comentario.</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button style="min-height: 44px; padding: 0 16px; border-radius: 999px; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 14px; background: transparent; border: 2px solid #6873B0; color: #FFFFFF">Mantener tarjeta</button>
+<button style="min-height: 44px; padding: 0 16px; border-radius: 999px; font-family: 'Inter', sans-serif; font-weight: 600; font-size: 14px; background: transparent; border: 2px solid #6873B0; color: #FFFFFF">Ocultar tarjeta</button>
+</div>
 </div>
 </div>
 
@@ -33,11 +47,10 @@ a{color:#FFFFFF}a:hover{color:#F2A93B}
 <span style="font-size: 14px; font-weight: 600; color: #B4BBD8">Mostrar</span>
 <button style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 16px; border-radius: 16px; border: 2px solid #6873B0; background: #1B2347; color: #FFFFFF; font-family: 'Inter', sans-serif; font-size: 16px"><span>Todas las acciones</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
 </div>
-<div style="display: flex; flex-direction: column; gap: 2px; border-radius: 16px; overflow: hidden">
-<div style="display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: #1B2347"><span style="font-size: 14px"><b>María Hernández</b> concedió 10 min extra a Carla Rojas</span><span style="font-size: 12px; color: #B4BBD8">Evaluación Unidad 2 · hoy, 10:12 a. m.</span></div>
-<div style="display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: #1B2347"><span style="font-size: 14px"><b>Carla Rojas</b> corrigió una tarjeta (versión 2)</span><span style="font-size: 12px; color: #B4BBD8">Normalización – resumen · ayer, 6:40 p. m.</span></div>
-<div style="display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: #1B2347"><span style="font-size: 14px"><b>Pedro Gómez</b> importó 30 usuarios</span><span style="font-size: 12px; color: #B4BBD8">inscritos_SI3_2026-II.csv · lunes, 9:05 a. m.</span></div>
-<div style="display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: #1B2347"><span style="font-size: 14px"><b>María Hernández</b> reabrió la Evaluación Unidad 1</span><span style="font-size: 12px; color: #B4BBD8">Para José Silva · 2 nov, 4:15 p. m.</span></div>
+<div style="display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid #2E3970"><span style="font-size: 16px; font-weight: 600">María Hernández</span><span style="font-size: 15px">dio tiempo extra a Carla Rojas en la evaluación Unidad 2 de la sección SI3 · Sección 1</span><span style="font-size: 14px; color: #B4BBD8">Motivo registrado · hoy, 10:12 a. m.</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid #2E3970"><span style="font-size: 16px; font-weight: 600">Pedro Gómez</span><span style="font-size: 15px">importó 30 usuarios</span><span style="font-size: 14px; color: #B4BBD8">inscritos_SI3_2026-II.csv · lunes, 9:05 a. m.</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid #2E3970"><span style="font-size: 16px; font-weight: 600">María Hernández</span><span style="font-size: 15px">generó un código nuevo de la sección SI3 · Sección 1</span><span style="font-size: 14px; color: #B4BBD8">2 nov, 4:15 p. m.</span></div>
 </div>
 </div>
 </body>

@@ -1,4 +1,5 @@
 // A card with its answer, as the teacher reads it before endorsing the deck.
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Card3D } from '../../components/Card3D';
 import type { TeacherCard } from '../../services/api/teacher';
@@ -12,7 +13,14 @@ import { teacherStyles as t } from './parts';
  * Read as a single element by screen readers, so hundreds of cards do not take several swipes each. Not the ones with an
  * image, which may have a button to download it.
  */
-export function CardToRead({ card, position, total }: { card: TeacherCard; position: number; total: number }) {
+type Props = {
+  card: TeacherCard;
+  position: number;
+  total: number;
+  /** In place of its image, for whoever should not see it without asking. */
+  picture?: ReactNode;
+};
+export function CardToRead({ card, position, total, picture: ownPicture }: Props) {
   const { unit, options } = card;
   const picture = pictureOf(card);
   const answer = card.type === 'ordering' ? stepsOf(card.back).map((step, i) => `${i + 1}. ${step}`) : [card.back];
@@ -26,10 +34,12 @@ export function CardToRead({ card, position, total }: { card: TeacherCard; posit
           {card.front}
         </Text>
         {picture ? (
-          <>
-            <CardImage picture={picture} revealed />
-            <ZoneList zones={picture.zones} />
-          </>
+          (ownPicture ?? (
+            <>
+              <CardImage picture={picture} revealed />
+              <ZoneList zones={picture.zones} />
+            </>
+          ))
         ) : (
           answer.map((line, i) => (
             <Text key={i} style={t.onLight}>

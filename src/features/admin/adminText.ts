@@ -215,6 +215,7 @@ export const AUDIT_GROUPS: { title: string; actions: { value: string; label: str
       { value: 'deck_kept', label: 'Mazos mantenidos' },
       { value: 'card_hidden', label: 'Tarjetas ocultadas' },
       { value: 'card_restored', label: 'Tarjetas restauradas' },
+      { value: 'card_report_dismissed', label: 'Tarjetas mantenidas' },
       { value: 'card_deleted', label: 'Tarjetas eliminadas' },
       { value: 'deck_deleted', label: 'Mazos eliminados' },
       { value: 'deck_visibility_changed', label: 'Cambios de quién ve un mazo' },
@@ -242,11 +243,23 @@ export const AUDIT_GROUPS: { title: string; actions: { value: string; label: str
 /** "SI3 · Sección 1"; the log keeps the whole section. */
 const sectionName = (v: Values) => [field(v, 'subjectCode'), field(v, 'name')].filter(Boolean).join(' · ');
 
-/** What the person did, after the name: "importó 30 usuarios", "ocultó el mazo Física I – fórmulas". */
+/**
+ * What the person did, after the name: "importó 30 usuarios", "ocultó el mazo Física I – fórmulas". Without its target (a
+ * server from before, or what no longer exists) it says it in general: "de una sección".
+ */
 export function auditDescription(entry: AuditEntry): string {
   const n = entry.newValue as Values;
   const o = entry.oldValue as Values;
   const name = field(n, 'name');
+  const t = entry.target;
+  const section = t?.section ? `la sección ${t.section.subjectCode} · ${t.section.name}` : 'una sección';
+  const inSection = t?.section ? ` en ${section}` : '';
+  const ofSection = t?.section ? ` de ${section}` : '';
+  const student = t?.person ?? 'un estudiante';
+  const deck = t?.deck ? `del mazo ${t.deck}` : '';
+  const ofArea = t?.area ? ` del área ${t.area}` : '';
+  const ofSubject = t?.subject ? ` de la materia ${t.subject}` : '';
+  const assessment = t?.assessment ? `la evaluación ${t.assessment}` : '';
   switch (entry.action) {
     case 'area_created':
       return `creó el área ${name}`;
@@ -259,7 +272,9 @@ export function auditDescription(entry: AuditEntry): string {
         ? `nombró a ${name} administrador del área ${field(n, 'areaName')}`
         : `nombró a ${name} administrador de la institución`;
     case 'admin_removed':
-      return `quitó el rol de administrador a ${name}`;
+      return field(o, 'role') === 'institution_admin'
+        ? `quitó el rol de administrador de la institución a ${name}`
+        : `quitó el rol de administrador${ofArea} a ${name}`;
     case 'join_settings_changed':
       return 'cambió el ingreso a la institución';
     case 'join_code_regenerated':
@@ -275,11 +290,11 @@ export function auditDescription(entry: AuditEntry): string {
     case 'membership_reinstated':
       return `reincorporó a ${name}`;
     case 'email_corrected':
-      return `corrigió un correo de la lista de inscritos (${field(n, 'email')})`;
+      return `corrigió ${t?.person ? `el correo de ${t.person}` : 'un correo'} de la lista de inscritos (${field(n, 'email')})`;
     case 'password_reset_requested':
       return `envió a ${name} un código para restablecer la contraseña`;
     case 'roster_imported':
-      return `importó ${plural(Number(field(n, 'created') || 0), 'usuario', 'usuarios')}`;
+      return `importó ${plural(Number(field(n, 'created') || 0), 'usuario', 'usuarios')}${inSection}`;
     case 'deck_hidden':
       return `ocultó el mazo ${name}`;
     case 'deck_restored':
@@ -287,29 +302,31 @@ export function auditDescription(entry: AuditEntry): string {
     case 'deck_kept':
       return `mantuvo el mazo ${name}`;
     case 'card_hidden':
-      return 'ocultó una tarjeta reportada';
+      return `ocultó una tarjeta reportada ${deck}`.trim();
     case 'card_restored':
-      return 'restauró una tarjeta';
+      return `restauró una tarjeta ${deck}`.trim();
+    case 'card_report_dismissed':
+      return `mantuvo una tarjeta reportada ${deck}`.trim();
     case 'card_deleted':
-      return 'eliminó una tarjeta de un mazo';
+      return `eliminó una tarjeta ${deck || 'de un mazo'}`;
     case 'deck_deleted':
       return name ? `eliminó el mazo ${name}` : 'eliminó un mazo privado';
     case 'deck_visibility_changed':
       return `cambió quién ve el mazo ${name}`;
     case 'deck_endorsed':
-      return `avaló el mazo ${name}`;
+      return `avaló el mazo ${name}${inSection}`;
     case 'deck_endorsement_rejected':
-      return `no avaló el mazo ${name}`;
+      return `no avaló el mazo ${name}${inSection}`;
     case 'deck_assigned':
-      return `asignó el mazo ${name} a una sección`;
+      return `asignó el mazo ${name} a ${section}`;
     case 'deck_assignment_updated':
-      return `cambió la fecha de examen del mazo ${name}`;
+      return `cambió la fecha de examen del mazo ${name}${inSection}`;
     case 'deck_unassigned':
-      return 'quitó un mazo asignado a una sección';
+      return t?.deck ? `quitó el mazo ${t.deck} de ${section}` : `quitó un mazo asignado a ${section}`;
     case 'teacher_approved':
-      return 'confirmó a un profesor';
+      return t?.person ? `confirmó a ${t.person} como profesor` : 'confirmó a un profesor';
     case 'teacher_rejected':
-      return 'rechazó a un profesor por confirmar';
+      return t?.person ? `rechazó a ${t.person} como profesor` : 'rechazó a un profesor por confirmar';
     case 'term_created':
       return `creó el lapso ${name}`;
     case 'term_updated':
@@ -321,17 +338,17 @@ export function auditDescription(entry: AuditEntry): string {
     case 'term_deleted':
       return `eliminó el lapso ${field(o, 'name')}`;
     case 'subject_created':
-      return `creó la materia ${name}`;
+      return `creó la materia ${name}${ofArea}`;
     case 'subject_updated':
-      return `editó la materia ${name}`;
+      return `editó la materia ${name}${ofArea}`;
     case 'subject_deleted':
-      return `eliminó la materia ${field(o, 'name')}`;
+      return `eliminó la materia ${field(o, 'name')}${ofArea}`;
     case 'unit_created':
-      return `creó la unidad ${name}`;
+      return `creó la unidad ${name}${ofSubject}`;
     case 'unit_updated':
-      return `editó la unidad ${name}`;
+      return `editó la unidad ${name}${ofSubject}`;
     case 'unit_deleted':
-      return `eliminó la unidad ${field(o, 'name')}`;
+      return `eliminó la unidad ${field(o, 'name')}${ofSubject}`;
     case 'section_created':
       return `creó la sección ${sectionName(n)}`;
     case 'section_updated':
@@ -341,48 +358,49 @@ export function auditDescription(entry: AuditEntry): string {
     case 'section_restored':
       return `restauró la sección ${sectionName(n)}`;
     case 'section_join_updated':
-      return 'cambió el ingreso a una sección';
+      return `cambió el ingreso a ${section}`;
     case 'section_code_renewed':
     case 'section_code_regenerated':
-      return 'generó un código nuevo de una sección';
+      return `generó un código nuevo de ${section}`;
     case 'enrollment_approved':
-      return 'aprobó el ingreso de un estudiante a una sección';
+      return `aprobó el ingreso de ${student} a ${section}`;
     case 'enrollment_rejected':
-      return 'rechazó el ingreso de un estudiante a una sección';
+      return `rechazó el ingreso de ${student} a ${section}`;
     case 'enrollment_left':
-      return 'salió de una sección';
+      return `salió de ${section}`;
     case 'student_removed':
       // Older entries do not keep the name.
-      return name ? `retiró a ${name} de una sección` : 'retiró a un estudiante de una sección';
+      return `retiró a ${name || student} de ${section}`;
     case 'unit_unlocked':
-      return 'desbloqueó una unidad a un estudiante';
+      return `desbloqueó ${t?.unit ? `la unidad ${t.unit}${ofSubject}` : 'una unidad'} a ${student}`;
     case 'assessment_published':
-      return `publicó la evaluación ${field(n, 'title')}`;
+      return `publicó la evaluación ${field(n, 'title')}${ofSection}`;
     case 'assessment_updated':
-      return 'editó una evaluación publicada';
+      return `editó ${assessment || 'una evaluación publicada'}${ofSection}`;
     case 'assessment_questions_changed':
-      return 'cambió las preguntas de una evaluación publicada';
+      return `cambió las preguntas de ${assessment || 'una evaluación publicada'}${ofSection}`;
     case 'assessment_closed':
-      return `cerró la evaluación ${field(n, 'title')}`;
+      return `cerró la evaluación ${field(n, 'title')}${ofSection}`;
     case 'assessment_reopened':
-      return `reabrió la evaluación ${field(n, 'title')}`;
+      return `reabrió la evaluación ${field(n, 'title')}${ofSection}`;
     case 'exception_granted':
-      return 'dio tiempo extra a un estudiante';
+      return `dio tiempo extra a ${student}${assessment && ` en ${assessment}`}${ofSection}`;
     case 'attempt_voided':
-      return 'anuló un intento de evaluación sin terminar';
+      return assessment
+        ? `anuló un intento sin terminar de ${student} en ${assessment}${ofSection}`
+        : 'anuló un intento de evaluación sin terminar';
     default:
       return 'hizo un cambio';
   }
 }
 
-/** Actions done for one student, always with a reason. */
+/** Actions done for one student, always with a reason. It may be about their health: the log only says that there is one. */
 const WITH_REASON = ['exception_granted', 'unit_unlocked'];
 
-/** Second line of a log entry: the file of an import or the reason of the extra time, or nothing extra, then the time. */
+/** Second line of a log entry: the file of an import, that there is a reason, or nothing extra, then the time. */
 export function auditDetail(entry: AuditEntry, now?: Date): string {
   const file = entry.action === 'roster_imported' ? field(entry.newValue, 'fileName') : '';
-  const reason = WITH_REASON.includes(entry.action) ? field(entry.newValue, 'reason') : '';
-  const extra = file || (reason && `Motivo: ${reason}`);
+  const extra = file || (WITH_REASON.includes(entry.action) ? 'Motivo registrado' : '');
   const when = whenText(entry.occurredAt, now);
   return extra ? `${extra} · ${when}` : capitalize(when);
 }
