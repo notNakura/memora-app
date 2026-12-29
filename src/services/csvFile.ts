@@ -13,7 +13,7 @@ export const FILE_TEXTS = {
   tooLarge: 'El archivo pesa más de 1 MB. Divídelo en varios más pequeños.',
   unknownSize: 'No pudimos saber cuánto pesa el archivo. Guárdalo en el teléfono y elígelo desde ahí.',
   notCsv: `Ese archivo no es un CSV. ${SAVE_AS}`,
-  encoding: `No pudimos leer los acentos del archivo: no está en UTF-8. ${SAVE_AS}`,
+  encoding: `No pudimos leer los acentos del archivo. ${SAVE_AS}`,
   unreadable: 'No pudimos leer el archivo. Guárdalo en el teléfono y vuelve a elegirlo.',
 };
 

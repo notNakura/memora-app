@@ -31,7 +31,7 @@ jest.mock('../../auth/session', () => ({ useSession: () => ({ user: { id: 3, mem
 
 import { ReviewRoute } from '../../review/routes';
 import { inProgress } from '../../shell/inProgress';
-import { DeckDiagnostic } from '../DeckDiagnostic';
+import { DeckDiagnostic, useDeckOffer } from '../DeckDiagnostic';
 import { DiagnosticRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -66,6 +66,7 @@ const show = async (route: React.ReactNode) => {
   await render(<SafeAreaProvider initialMetrics={metrics}>{route}</SafeAreaProvider>);
   await settle();
 };
+const OfDeck = () => <DeckDiagnostic offer={useDeckOffer(3, 5)} onStart={jest.fn()} />;
 /** `times` taps in a row, before the first one is saved. */
 const press = async (name: string, times = 1) => {
   const button = screen.getByRole('button', { name });
@@ -96,7 +97,7 @@ describe('before the review', () => {
     expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
     // It is still in the deck, while it has not been studied.
     await screen.unmount();
-    await show(<DeckDiagnostic userId={3} deckId={5} onStart={jest.fn()} />);
+    await show(<OfDeck />);
     expect(screen.getByRole('header', { name: TITLE })).toBeTruthy();
   });
 
@@ -105,7 +106,7 @@ describe('before the review', () => {
     expect(screen.queryByText(TITLE)).toBeNull();
     expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
     await screen.unmount();
-    await show(<DeckDiagnostic userId={3} deckId={5} onStart={jest.fn()} />);
+    await show(<OfDeck />);
     expect(screen.queryByText(TITLE)).toBeNull();
   });
 });

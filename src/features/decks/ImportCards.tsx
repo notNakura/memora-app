@@ -10,16 +10,24 @@ import { Notice } from '../../components/Notice';
 import { type CsvFile, fileErrorMessage, pickCsv } from '../../services/csvFile';
 import { colors, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { saveCsv } from '../teacher-grades/saveCsv';
 import { plural } from '../teacher/texts';
 import { type CardFile, MAX_ROWS, readCardFile } from './cardCsv';
 import { type FormCard, type FormSubject, GAP, MAX_CARDS } from './deckForm';
+import { EXAMPLE_CSV, EXAMPLE_NAME } from './exampleFile';
 
 const COLUMNS = [
-  { name: 'anverso', text: `Obligatoria. La pregunta. En «completar», marca el espacio con ${GAP}.` },
-  { name: 'reverso', text: 'Obligatoria. La respuesta. En «ordenar», escribe los pasos separados por |.' },
+  { name: 'anverso', text: `La pregunta. En «completar», marca el espacio con ${GAP}.` },
+  { name: 'reverso', text: 'La respuesta. En «ordenar», los pasos separados por |.' },
   { name: 'tipo', text: 'Opcional: pregunta, completar u ordenar. Sin ella, todas son preguntas.' },
+  { name: 'incorrecta_1, incorrecta_2, incorrecta_3', text: 'Opcionales. Respuestas falsas para elegir entre varias.' },
   { name: 'unidad', text: 'Opcional. El número de la unidad de la materia.' },
-  { name: 'incorrecta_1, incorrecta_2, incorrecta_3', text: 'Opcionales. Opciones falsas para las preguntas de selección.' },
+];
+
+const STEPS = [
+  'Cambia las tarjetas del ejemplo por las tuyas y deja la primera fila como está.',
+  'Guárdalo como CSV. En Excel elige «CSV UTF-8 (delimitado por comas)», para que se vean bien los acentos. En Google Sheets: Archivo, Descargar, «Valores separados por comas (.csv)».',
+  'Vuelve aquí y toca «Elegir archivo». Verás las tarjetas antes de agregarlas.',
 ];
 
 type Props = {
@@ -136,15 +144,28 @@ export function ImportCards({ units, countThatFit, onPickFile, onAdd, onClose }:
 }
 
 function Help() {
+  const [result, setResult] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const download = async () => {
+    setResult(null);
+    try {
+      if (await saveCsv(EXAMPLE_NAME, EXAMPLE_CSV)) setResult({ tone: 'info', text: `Guardamos «${EXAMPLE_NAME}». Ábrelo con Excel o Google Sheets.` });
+    } catch {
+      setResult({ tone: 'error', text: 'No pudimos guardar el ejemplo ahí. Elige otra carpeta.' });
+    }
+  };
   return (
     <>
       <Text style={typography.body}>
-        {`Elige un archivo CSV en UTF-8, separado por coma o punto y coma, de hasta ${MAX_ROWS} filas. Antes de agregar nada verás lo que trae.`}
+        Escribe tus tarjetas en una hoja de cálculo, como Excel o Google Sheets: una fila por tarjeta. Lo más fácil es empezar con el ejemplo.
       </Text>
+      <Button3D label="Descargar ejemplo" size="secondary" tone="dark" onPress={() => void download()} />
+      {result ? <Notice tone={result.tone} message={result.text} /> : null}
+      {STEPS.map((step, i) => (
+        <Text key={step} style={typography.body}>{`${i + 1}. ${step}`}</Text>
+      ))}
       <Text accessibilityRole="header" style={typography.heading}>
-        Columnas del archivo
+        Qué va en cada columna
       </Text>
-      <Text style={typography.secondary}>La primera fila lleva estos nombres:</Text>
       {COLUMNS.map(({ name, text }) => (
         <View key={name} accessible style={styles.row}>
           <Text style={typography.label}>{name}</Text>
@@ -152,7 +173,7 @@ function Help() {
         </View>
       ))}
       <Text style={typography.secondary}>
-        También sirve un archivo de solo dos columnas sin nombres: primero la pregunta y después la respuesta.
+        {`También sirve un archivo de solo dos columnas sin nombres: primero la pregunta y después la respuesta. Caben hasta ${MAX_ROWS} filas.`}
       </Text>
     </>
   );

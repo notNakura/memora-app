@@ -58,7 +58,7 @@ const open = async (shown = card) => {
   );
   await openAgain();
 };
-const openAgain = () => settle(() => fireEvent.press(screen.getByRole('link', { name: 'Reportar error' })));
+const openAgain = () => settle(() => fireEvent.press(screen.getByRole('link', { name: /^Reportar error en «.+»$/ })));
 const press = (name: string) => settle(() => fireEvent.press(screen.getByRole('button', { name })));
 const choose = (name: string) => settle(() => fireEvent.press(screen.getByRole('radio', { name })));
 const write = (text: string) => settle(() => fireEvent.changeText(screen.getByLabelText('Detalle (opcional)'), text));
@@ -88,7 +88,7 @@ it('without connection the report waits on the phone; when it is back it is sent
     fireEvent.press(send);
   });
   expect(screen.getByText(REPORT_TEXTS.saved)).toBeTruthy();
-  expect(screen.queryByRole('link', { name: 'Reportar error' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^Reportar error en «.+»$/ })).toBeNull();
   const saved = { card_id: 10, reason: 'missing_answer', description: 'También "clave principal".' };
   expect(local()).toEqual([{ report_id: -1, ...saved }]);
   expect(queued()).toEqual([{ record_id: '-1', institution_id: 1 }]);

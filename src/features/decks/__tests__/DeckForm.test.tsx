@@ -19,6 +19,7 @@ let mockUnsaved: boolean;
 let mockLeave: (event: object) => void;
 const mockDispatch = jest.fn();
 const mockPickCsv = jest.fn();
+const mockSaveCsv = jest.fn(async (_name: string, _csv: string) => true);
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
 jest.mock('expo-secure-store', () => ({}));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('node:crypto')>('node:crypto').randomUUID() }));
@@ -34,6 +35,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('../../../services/sync/requestSync', () => ({ requestSync: () => mockSync() }));
 jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
+jest.mock('../../teacher-grades/saveCsv', () => ({ saveCsv: (name: string, csv: string) => mockSaveCsv(name, csv) }));
 jest.mock('../useDeckScope', () => ({ useDeckScope: () => ({ userId: 3, institutionId: 1, role: 'student' }) }));
 jest.mock('../../auth/session', () => ({ useSession: () => ({ withAccess: (fn: (token: string) => unknown) => fn('tok') }) }));
 
@@ -42,8 +44,10 @@ import { FILE_TEXTS } from '../../../services/csvFile';
 import { runExclusive } from '../../../services/sync/database';
 import { listDrafts, saveDraft } from '../../../services/sync/deckDrafts';
 import { syncNow } from '../../../services/sync/syncNow';
-import { CSV_TEXTS } from '../cardCsv';
+import { CSV_TEXTS, readCardFile } from '../cardCsv';
+import { EXAMPLE_CSV, EXAMPLE_NAME } from '../exampleFile';
 import { DRAFT_TEXTS, NewDeckRoute } from '../formRoutes';
+import { savedDeck } from '../savedDeck';
 
 const settle = (work: () => unknown = () => undefined) =>
   act(async () => {
@@ -138,8 +142,8 @@ it('writes the three kinds of cards, corrects one, removes another and publishes
   await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Mi sección. Sección 1 · el profesor puede avalarlo' })));
   expect(mockUnsaved).toBe(true);
   await settle(() => {
-    fireEvent.press(button('Publicar mazo'));
-    fireEvent.press(button('Publicar mazo'));
+    fireEvent.press(button('Publicar'));
+    fireEvent.press(button('Publicar'));
   });
   expect(create.mock.calls).toEqual([
     ['tok', 1, {
@@ -165,8 +169,8 @@ it('nothing can be changed while it is being published: it would be lost when th
   await show();
   await write('Nombre del mazo', 'Original');
   await writeCard('a', 'b');
-  await press('Publicar mazo');
-  expect(button('Publicando…')).toBeTruthy();
+  await press('Guardar mazo');
+  expect(button('Guardando…')).toBeTruthy();
   const name = screen.getByLabelText('Nombre del mazo');
   expect(name.props.editable).toBe(false);
   await press(/^Materia/);
@@ -183,12 +187,21 @@ it('nothing can be changed while it is being published: it would be lost when th
   expect(screen.getByLabelText('Nombre del mazo').props.value).toBe('Original');
   expect(screen.getByRole('radio', { name: /^Solo yo/ }).props.accessibilityState).toMatchObject({ checked: true });
   await settle(() => answer({ deck: { deckId: 40 } }));
-  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=published/));
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=private/));
+});
+
+it('the button says Guardar when it is only for the person and Publicar when it is shared, and so does what is told later', async () => {
+  await show();
+  expect(button('Guardar mazo')).toBeTruthy();
+  await settle(() => fireEvent.press(screen.getByRole('radio', { name: /^Toda la institución/ })));
+  expect(button('Publicar')).toBeTruthy();
+  expect(savedDeck({ saved: 'private', at: '1' })?.notice).toBe('Tu mazo quedó guardado. Solo tú lo ves.');
+  expect(savedDeck({ saved: 'published', at: '1' })?.notice).toBe('Tu mazo quedó publicado.');
 });
 
 it('says what is missing and does not publish', async () => {
   await show();
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(screen.getByLabelText('Escribe el nombre del mazo. Agrega al menos una tarjeta.')).toBeTruthy();
   expect(create).not.toHaveBeenCalled();
   expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
@@ -199,8 +212,8 @@ it('without connection it stays as a draft, which can be opened, corrected and i
   const first = await show();
   await write('Nombre del mazo', 'Normalización');
   await writeCard('a', 'b');
-  await press('Publicar mazo');
-  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queued/));
+  await press('Guardar mazo');
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queuedPrivate/));
   const [saved] = await listDrafts(mockFixture.db, LUIS);
   expect(saved).toMatchObject({ name: 'Normalización', status: 'queued', cardCount: 1 });
   await first.unmount();
@@ -227,8 +240,8 @@ it('a draft whose answer was lost cannot be opened until it is known whether it 
   await write('Nombre del mazo', 'Normalización');
   await writeCard('a', 'b');
   create.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
-  await press('Publicar mazo');
-  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queued/));
+  await press('Guardar mazo');
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queuedPrivate/));
   await first.unmount();
   mockParams = { draft: (await listDrafts(mockFixture.db, LUIS))[0].draftId };
   await show();
@@ -244,7 +257,7 @@ it('an error of the server is shown in its card, and is gone once corrected', as
   await writeCard('a', 'b');
   await writeCard('c', 'd');
   create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { 'cards.1.back': 'Tarjeta 2: hay un carácter que no se puede guardar.' }));
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(button('Tarjeta 2. Pregunta y respuesta. c. Hay un carácter que no se puede guardar.')).toBeTruthy();
   // It is kept with its reason: opened again, it shows the same.
   await view.unmount();
@@ -270,7 +283,7 @@ it('leaving with changes asks first, in the form and in the card', async () => {
 
   expect(mockUnsaved).toBe(true);
   await settle(() => mockLeave({ data: { action: { type: 'GO_BACK' } } }));
-  expect(screen.getByText('No has publicado este mazo')).toBeTruthy();
+  expect(screen.getByText('No has guardado este mazo')).toBeTruthy();
   await press('Salir sin guardar');
   expect(mockUnsaved).toBe(false);
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'GO_BACK' });
@@ -305,7 +318,7 @@ it('what was written when the app went to the background is a draft, with the ca
 
   mockParams = { draft: saved.draftId };
   await show();
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(screen.getByLabelText('Falta completar la tarjeta 2.')).toBeTruthy();
   expect(create).not.toHaveBeenCalled();
   await press('Corregir la tarjeta 2');
@@ -313,7 +326,7 @@ it('what was written when the app went to the background is a draft, with the ca
   await write('Respuesta', 'c');
   await press('Guardar tarjeta');
   await background();
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(create).toHaveBeenCalledTimes(1);
   expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
 });
@@ -465,7 +478,7 @@ describe('importing a file', () => {
     await screen.unmount();
     mockParams = { draft: draftId };
     await show();
-    await press('Publicar mazo');
+    await press('Guardar mazo');
     online = true;
     await settle(() => void sync());
     expect(create.mock.calls.at(-1)![2].cards).toEqual([
@@ -473,6 +486,21 @@ describe('importing a file', () => {
       { type: 'basic', unitId: 11, front: '¿Qué es 2FN?', back: 'Una forma normal', options: [] },
       { type: 'cloze', unitId: null, front: 'La ____ es única', back: 'clave', options: [] },
     ]);
+  });
+
+  it('gives an example that can be imported as it is, and says where it went or why not', async () => {
+    expect(readCardFile(EXAMPLE_CSV, null)).toMatchObject({ problems: [], cards: [{ card: { type: 'basic' } }, { card: { type: 'cloze' } }, { card: { type: 'ordering' } }] });
+    await show();
+    await press('Importar archivo');
+    mockSaveCsv.mockResolvedValueOnce(false);
+    await press('Descargar ejemplo');
+    expect(screen.queryByText(/^Guardamos/)).toBeNull();
+    await press('Descargar ejemplo');
+    expect(mockSaveCsv).toHaveBeenLastCalledWith(EXAMPLE_NAME, EXAMPLE_CSV);
+    expect(screen.getByText(/^Guardamos «ejemplo-tarjetas-memora\.csv»/)).toBeTruthy();
+    mockSaveCsv.mockRejectedValueOnce(new Error('denied'));
+    await press('Descargar ejemplo');
+    expect(screen.getByText(/^No pudimos guardar el ejemplo/)).toBeTruthy();
   });
 
   it('changes nothing when it is cancelled, in the files of the phone or in the preview', async () => {

@@ -14,6 +14,8 @@ export function shortDate(isoDate: string): string {
 
 export const decimalText = (value: number) => String(value).replace('.', ',');
 export const percentText = (value: number | null) => (value === null ? '—' : `${decimalText(value)} %`);
+/** What every mastery percentage of these screens counts. */
+export const MASTERY_NOTE = 'El dominio cuenta las tarjetas que el estudiante recordará más de 21 días y responde más rápido que su promedio.';
 export const percentLabel = (value: number | null) => (value === null ? 'sin datos todavía' : `${decimalText(value)} %`);
 
 /** Mockup 26 wording of the three join modes (RF-63). */

@@ -118,7 +118,7 @@ SELECT 1 FROM deck_subscription ds JOIN deck d ON d.deck_id = ds.deck_id
 
 /**
  * Personal exam date (RF-30), also of assigned and own decks. Null removes it: a deck the person added stays, and one
- * that only had the date is left as before, so it does not show up in Míos if the teacher unassigns it.
+ * that only had the date is left as before, so it does not show up in Mis mazos if the teacher unassigns it.
  */
 export const saveExamDate = (db: SyncDatabase, deck: Subscription, date: string | null) =>
   runExclusive(db, async () => {

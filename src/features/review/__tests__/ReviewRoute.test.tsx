@@ -268,9 +268,9 @@ it('keeps the card when saving fails and goes on when a sync suspends its instit
 
 it('reports the card from its answer, and the session goes on where it was', async () => {
   await open();
-  expect(screen.queryByRole('link', { name: 'Reportar error' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^Reportar error en «.+»$/ })).toBeNull();
   await press('Ver respuesta');
-  await fireEvent.press(screen.getByRole('link', { name: 'Reportar error' }));
+  await fireEvent.press(screen.getByRole('link', { name: /^Reportar error en «.+»$/ }));
   expect(screen.getByText('Respuesta: Un objeto del que se guarda información')).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'La pregunta es confusa' }));
   await tap('Enviar reporte');
@@ -285,7 +285,7 @@ it('reports the card from its answer, and the session goes on where it was', asy
   expect(logs()).toHaveLength(1);
   // The notice of the report belonged to the previous card.
   await press('Ver respuesta');
-  expect(screen.getByRole('link', { name: 'Reportar error' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^Reportar error en «.+»$/ })).toBeTruthy();
 });
 
 describe('image with covered zones', () => {

@@ -6,6 +6,7 @@ import { Card3D } from '../../components/Card3D';
 import { LockIcon, ShieldCheckIcon, StopwatchIcon, TodayIcon } from '../../components/icons';
 import { Memo } from '../../components/Memo';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { MASTERY_HELP } from '../decks/masteryText';
 import { streakText } from '../profile/preferences';
 import { plural } from '../review/reviewTexts';
 import { LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
@@ -63,6 +64,7 @@ function Mastery({ percent, reviewed }: { percent: number; reviewed: number }) {
         <Text style={styles.masteryLabel}>Dominio general</Text>
         <Text style={styles.percent}>{`${percent} %`}</Text>
       </View>
+      <Text style={[styles.masteryHelp, showMemo && styles.besideMemo]}>{MASTERY_HELP}</Text>
       {reviewed > 0 ? (
         <View style={styles.chip}>
           <Text style={styles.chipText}>{`${plural(reviewed, 'repasada', 'repasadas')} esta semana`}</Text>
@@ -180,6 +182,8 @@ const styles = StyleSheet.create({
   emptyText: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: TEXT_ON_MINT, marginBottom: 6 },
   mastery: { minHeight: 180, overflow: 'hidden', gap: 12 },
   masteryTexts: { gap: 4 },
+  besideMemo: { maxWidth: '62%' },
+  masteryHelp: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: TEXT_ON_MINT },
   masteryLabel: { fontFamily: fonts.bodySemi, fontSize: 14, color: TEXT_ON_MINT },
   percent: { fontFamily: fonts.display, fontSize: 60, lineHeight: 64, color: colors.textOnLight },
   chip: {
