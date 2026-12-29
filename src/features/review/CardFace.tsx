@@ -68,17 +68,18 @@ function Answer({ card }: { card: SessionCard }) {
   return card.type === 'ordering' ? <Steps steps={stepsOf(card.back)} /> : <Text style={styles.back}>{card.back}</Text>;
 }
 
-/** `right`: the steps in their right order, to point out which ones of `steps` are out of place. */
-function Steps({ steps, right = steps }: { steps: string[]; right?: string[] }) {
+/** `right`: only for the student's own order, to point out which steps are out of place. */
+function Steps({ steps, right }: { steps: string[]; right?: string[] }) {
+  const text = right ? styles.ownAnswer : styles.back;
   return (
     <View style={styles.steps}>
       {steps.map((step, i) => {
-        const wrong = step !== right[i];
+        const wrong = right !== undefined && step !== right[i];
         return (
           <View key={i} accessible accessibilityLabel={`Paso ${i + 1}: ${step}${wrong ? `. ${OUT_OF_PLACE}` : ''}`} style={styles.step}>
-            <Text style={styles.marker}>{`${i + 1}.`}</Text>
+            <Text style={[text, styles.marker]}>{`${i + 1}.`}</Text>
             <View style={styles.stepText}>
-              <Text style={styles.back}>{step}</Text>
+              <Text style={text}>{step}</Text>
               {wrong ? <Text style={[styles.ownResult, { color: colors.warningOnLight }]}>{OUT_OF_PLACE}</Text> : null}
             </View>
           </View>
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
   back: { fontFamily: fonts.body, fontSize: 17, lineHeight: 26, color: colors.textOnLight },
   steps: { gap: 8 },
   step: { flexDirection: 'row', gap: 10 },
-  marker: { minWidth: 20, fontFamily: fonts.bodySemi, fontSize: 17, lineHeight: 26, color: colors.textSecondaryOnLight },
+  marker: { minWidth: 20, fontFamily: fonts.bodySemi, color: colors.textSecondaryOnLight },
   stepText: { flex: 1 },
   own: { gap: 2, paddingLeft: 12, borderLeftWidth: 3 },
   ownAnswer: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.textOnLight },
