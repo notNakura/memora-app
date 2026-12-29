@@ -39,11 +39,13 @@ type SheetProps = {
   /** Name of the sheet for screen readers and tests ("Formulario de sección"). */
   accessibilityLabel?: string;
   onClose: () => void;
+  /** Text of the button above, "Cerrar" by default. Null leaves it out: a button of the content already goes back. */
+  closeLabel?: string | null;
   children: ReactNode;
 };
 
 /** Bottom sheet with a title, scrolling content and "Cerrar". */
-export function Sheet({ visible, title, accessibilityLabel, onClose, children }: SheetProps) {
+export function Sheet({ visible, title, accessibilityLabel, onClose, closeLabel = 'Cerrar', children }: SheetProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       {/* The iPhone keyboard would cover the field at the bottom; Android already makes room for it. */}
@@ -53,7 +55,7 @@ export function Sheet({ visible, title, accessibilityLabel, onClose, children }:
             <Text accessibilityRole="header" style={[typography.heading, styles.sheetTitle]}>
               {title}
             </Text>
-            <PillButton label="Cerrar" tone="outline" onPress={onClose} />
+            {closeLabel === null ? null : <PillButton label={closeLabel} tone="outline" onPress={onClose} />}
           </View>
           <RevealScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
             {children}

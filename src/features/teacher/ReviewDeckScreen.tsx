@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
+import { Confirmation } from '../../components/Confirmation';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { ApiError } from '../../services/api/client';
@@ -50,6 +51,8 @@ export function ReviewDeckScreen({ client, sectionId, deckId, onBack }: Props) {
   const [deciding, setDeciding] = useState<EndorsementDecision | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  /** «Avalar» asks first. */
+  const [confirming, setConfirming] = useState(false);
   // Kept here, so neither an error nor closing the sheet loses it.
   const [comment, setComment] = useState('');
   /** `deciding` only disables the buttons on the next render: a double tap comes before. */
@@ -104,6 +107,7 @@ export function ReviewDeckScreen({ client, sectionId, deckId, onBack }: Props) {
     } finally {
       working.current = false;
       setDeciding(null);
+      setConfirming(false);
     }
   };
   const openSheet = (open: boolean) => {
@@ -135,17 +139,30 @@ export function ReviewDeckScreen({ client, sectionId, deckId, onBack }: Props) {
       <View style={styles.footer}>
         <View style={[styles.item, styles.decision]}>
           {problem && !rejecting ? <Notice tone="error" message={problem} /> : null}
-          <Text style={t.onDarkSecondary}>Avalar y rechazar requieren conexión a internet.</Text>
-          <View style={styles.buttons}>
-            <Button3D label="Rechazar" tone="dark" disabled={deciding !== null} onPress={() => openSheet(true)} style={styles.button} />
-            <Button3D
-              label={deciding === 'approve' ? 'Avalando…' : 'Avalar'}
-              tone="amber"
-              disabled={deciding !== null}
-              onPress={() => void decide('approve')}
-              style={styles.button}
+          {confirming ? null : <Text style={t.onDarkSecondary}>Avalar y rechazar requieren conexión a internet.</Text>}
+          {confirming ? (
+            <Confirmation
+              title="¿Avalar este mazo?"
+              message={`La sección verá «${deck.name}» como avalado por ti.`}
+              confirmLabel={deciding === 'approve' ? 'Avalando…' : 'Sí, avalar mazo'}
+              busy={deciding !== null}
+              onConfirm={() => void decide('approve')}
+              onCancel={() => setConfirming(false)}
             />
-          </View>
+          ) : (
+            <View style={styles.buttons}>
+              <Button3D label="Rechazar" tone="dark" onPress={() => openSheet(true)} style={styles.button} />
+              <Button3D
+                label="Avalar"
+                tone="amber"
+                onPress={() => {
+                  setProblem(null);
+                  setConfirming(true);
+                }}
+                style={styles.button}
+              />
+            </View>
+          )}
         </View>
       </View>
       <Sheet visible={rejecting} title="Rechazar mazo" onClose={() => openSheet(false)}>

@@ -130,7 +130,7 @@ export function AssessmentCard({ assessment, onOpen, onGrades, onDelete }: CardP
           {title}
         </Text>
         <Text style={t.onLightSecondary}>{`${sectionName} · ${subjectName} · mazo ${deckName}`}</Text>
-        <Text style={t.onLight}>{`${plural(questionCount, 'pregunta', 'preguntas')} · dominio mínimo ${minMastery} %`}</Text>
+        <Text style={t.onLight}>{`${plural(questionCount, 'pregunta', 'preguntas')} · mínimo ${minMastery}\u00a0% de aciertos`}</Text>
         <Text style={t.onLight}>{datesText(assessment)}</Text>
         {phase === 'open' || phase === 'closed' ? (
           <Text style={t.onLight}>{`${submittedCount} de ${plural(studentCount, 'estudiante la presentó', 'estudiantes la presentaron')}`}</Text>

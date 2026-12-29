@@ -96,6 +96,20 @@ describe('older links, without the id', () => {
     expect(await to('inicio', 'Ya estás en Inglés 1 · B.')).toEqual(at(2, 'student', '/student'));
   });
 
+  it('opens the institution that approved their request, with the role they asked for', async () => {
+    const approved = (as: string, name = 'UNERG') => to('aprobada', `Tu solicitud para unirte a ${name} como ${as} fue aprobada.`, { institutionId: 2, role: 'student' });
+    expect(await approved('estudiante')).toEqual(at(1, 'student', '/student'));
+    expect(await approved('profesor')).toEqual({ refused: REFUSED.approved });
+    for (const name of ['teacher', 'institution_admin']) role(1, name);
+    node.raw.exec("INSERT INTO membership (user_id, institution_id, area_id, role, status) VALUES (3, 1, 1, 'area_admin', 'active')");
+    expect(await approved('profesor')).toEqual(at(1, 'teacher', '/teacher'));
+    expect(await approved('administrador de área')).toEqual(at(1, 'area_admin', '/area-admin'));
+    expect(await approved('administrador de la institución')).toEqual(at(1, 'institution_admin', '/admin'));
+    expect(await approved('estudiante', 'Otra')).toEqual({ refused: REFUSED.approved });
+    node.raw.exec("UPDATE institution SET name = 'UNERG'");
+    expect(await approved('estudiante')).toEqual({ refused: REFUSED.whichApproved });
+  });
+
   it('explains when sections of two institutions have the same name', async () => {
     role(1, 'teacher');
     role(2, 'teacher');

@@ -24,7 +24,7 @@ export const NO_DECKS =
   'Esta sección aún no tiene mazos asignados. Abre un mazo en la pestaña Mazos, asígnalo a la sección y vuelve para crear la evaluación.';
 
 export const LOCKED =
-  'Tus estudiantes ya pueden presentarla o la presentaron. Por eso el dominio mínimo y lo que pasa con los resultados se quedan como están.';
+  'Tus estudiantes ya pueden presentarla o la presentaron. Por eso el mínimo de aciertos y lo que pasa con los resultados se quedan como están.';
 
 /** In `days` days at that time of the phone. */
 const dayAt = (days: number, hours: number, minutes: number) => {
@@ -104,7 +104,7 @@ export function AssessmentFormScreen({ title, submitLabel, sections, subtitle, l
       {sections || !locked.includes('minMastery') ? (
         <View style={styles.pair}>
           {sections ? number('questionCount', cards ? `Preguntas (de ${cards})` : 'Preguntas') : null}
-          {locked.includes('minMastery') ? null : number('minMastery', 'Dominio mínimo (%)')}
+          {locked.includes('minMastery') ? null : number('minMastery', 'Aciertos mínimos (%)')}
         </View>
       ) : null}
       {message?.tone === 'info' ? <Notice message={message.text} /> : null}

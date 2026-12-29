@@ -1,4 +1,5 @@
 // Avisos (7): rows of `notification`, downloaded by the sync engine. Whether one was read is only known by this phone.
+import type { MembershipRole } from '../../services/api/client';
 import { localDay, parseUtc, startOfLocalDay } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 
@@ -19,6 +20,22 @@ export type NoticeItem = {
 
 type NoticeRow = Pick<NoticeItem, 'id' | 'type' | 'title' | 'body' | 'link'> & { created_at: string; read_at: string | null };
 
+/**
+ * The server sends without `link` that a request to an institution was approved. It opens that institution
+ * (destinations.ts, 'aprobada'), which is read from the text.
+ */
+const APPROVED = /^Tu solicitud para unirte a (.+) como (estudiante|profesor|administrador de área|administrador de la institución) fue aprobada\.$/;
+export function approvedIn(body: string): { institution: string; role: MembershipRole } | null {
+  const [, institution, role] = APPROVED.exec(body) ?? [];
+  return role ? { institution, role: APPROVED_ROLES[role] } : null;
+}
+const APPROVED_ROLES: Record<string, MembershipRole> = {
+  estudiante: 'student',
+  profesor: 'teacher',
+  'administrador de área': 'area_admin',
+  'administrador de la institución': 'institution_admin',
+};
+
 // Every write waits for a sync that is being written: inside its transaction it would be lost if that one fails.
 
 /** Notices of one account, from all its institutions, the newest first. */
@@ -30,7 +47,7 @@ export async function readNotices(db: SyncDatabase, userId: number): Promise<Not
       [userId],
     ),
   );
-  return rows.map(({ created_at, read_at, ...row }) => ({ ...row, createdAt: parseUtc(created_at), isRead: read_at !== null }));
+  return rows.map(({ created_at, read_at, ...row }) => ({ ...row, link: row.link ?? (approvedIn(row.body) ? 'aprobada' : null), createdAt: parseUtc(created_at), isRead: read_at !== null }));
 }
 
 export async function countUnread(db: SyncDatabase, userId: number): Promise<number> {

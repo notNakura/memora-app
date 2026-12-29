@@ -5,7 +5,7 @@ import type { Href } from 'expo-router';
 import type { MembershipRole } from '../../services/api/client';
 import type { SyncDatabase } from '../../services/sync/database';
 import { readAssessments } from '../assessments/assessmentList';
-import type { NoticeItem } from './notices';
+import { approvedIn, type NoticeItem } from './notices';
 
 export type View = { institutionId: number; role: MembershipRole };
 export type Destination =
@@ -23,6 +23,8 @@ export const REFUSED = {
   section: 'No encontramos la sección de este aviso entre las tuyas. Puede que ya no estés en ella o que le hayan cambiado el nombre.',
   student: 'Ya no eres estudiante en la institución de este aviso. Puedes unirte otra vez desde Mis instituciones, en tu perfil.',
   admin: 'No administras la institución de este aviso. Puede que hayas dejado de hacerlo o que le hayan cambiado el nombre.',
+  approved: 'No encontramos la institución de este aviso entre las tuyas. Puede que ya no estés en ella o que le hayan cambiado el nombre.',
+  whichApproved: 'Estás en más de una institución con el nombre de este aviso. Elígela en Mis instituciones, en tu perfil.',
   whichInstitution: (screen: string) =>
     `No sabemos de qué institución es este aviso. Elígela en Mis instituciones, en tu perfil, y entra en ${screen}.`,
   reports: 'La tarjeta de este aviso ya no está disponible: eliminaron su mazo, dejó de compartirse contigo o ya no perteneces a su institución.',
@@ -103,6 +105,18 @@ async function home(db: SyncDatabase, { userId, notice }: Input, institutionId: 
   return others.length ? { refused: REFUSED.whichInstitution('Hoy') } : studentTab(db, userId, '/student', only);
 }
 
+const HOMES: Record<MembershipRole, string> = { student: '/student', teacher: '/teacher', area_admin: '/area-admin', institution_admin: '/admin' };
+
+/** First screen of the institution that approved their request, with the role they asked for. */
+async function approved(db: SyncDatabase, { userId, notice }: Input): Promise<Destination> {
+  const asked = approvedIn(notice.body);
+  if (!asked) return { refused: REFUSED.unknown };
+  const [only, ...others] = (await institutionsOf(db, userId, [asked.role])).filter((i) => i.name === asked.institution);
+  if (!only) return { refused: REFUSED.approved };
+  if (others.length) return { refused: REFUSED.whichApproved };
+  return { href: HOMES[asked.role] as Href, view: { institutionId: only.institution_id, role: asked.role }, isTab: true };
+}
+
 /** Where the person can open that deck: with the role they are using now, if it is one of theirs there. */
 async function deckView(db: SyncDatabase, { userId, current }: Input, deckId: number | null): Promise<View | null> {
   const row = await db.getFirstAsync<{ institution_id: number }>(
@@ -160,6 +174,8 @@ export async function destinationOf(db: SyncDatabase, input: Input): Promise<Des
   switch (screen) {
     case 'inicio':
       return home(db, input, givenId);
+    case 'aprobada':
+      return approved(db, input);
     case 'repaso':
       return studentTab(db, userId, '/student', current?.institutionId);
     case 'instituciones':
