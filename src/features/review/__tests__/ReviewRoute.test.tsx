@@ -206,14 +206,47 @@ it('offers four options, or writing when the card asks for it, and turns without
   expect(screen.getByText('Respuesta correcta.')).toBeTruthy();
 });
 
-it('shows the steps of an "ordenar" card out of order and then numbered', async () => {
-  db.raw.exec("UPDATE card SET type = 'ordering', front = 'Ordena las formas normales', back = '1FN|2FN|3FN' WHERE card_id = 10");
+// The format makes no difference: with "typing" the steps used to disappear and had to be written from memory.
+it.each(['choice', 'typing'])('orders the steps of an "ordenar" card by tapping them (format %s)', async (format) => {
+  const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  db.raw.exec(`UPDATE card SET type = 'ordering', front = 'Ordena las formas normales', back = '1FN|2FN|3FN' WHERE card_id = 10;
+    UPDATE card_state SET format = '${format}' WHERE card_id = 10`);
   await open();
+  expect(said).toHaveBeenLastCalledWith('Tarjeta 1 de 2. Ordena las formas normales. 3 pasos para tocar en orden');
   const shown = screen.getAllByText(/^\dFN$/).map((t) => t.props.children);
   expect(shown).not.toEqual(['1FN', '2FN', '3FN']);
-  await press('Ver respuesta');
+
+  await tap('2FN, sin número');
+  expect(said).toHaveBeenLastCalledWith('Paso 1: 2FN.');
+  await tap('1FN, sin número');
+  // Not every step has its number yet: it can only be turned without an answer.
+  expect(screen.getByRole('button', { name: 'Ver respuesta' })).toBeTruthy();
+  await tap('3FN, sin número');
+  expect(said).toHaveBeenLastCalledWith('Paso 3: 3FN. Ya puedes comprobar.');
+  expect(screen.getAllByText(/^\dFN$/).map((t) => t.props.children)).toEqual(shown);
+
+  await press('Comprobar');
+  expect(screen.getByText('Tu orden no es el correcto:')).toBeTruthy();
+  expect(screen.getByLabelText('Paso 1: 2FN. No va en este lugar')).toBeTruthy();
   expect(screen.getByLabelText('Paso 1: 1FN')).toBeTruthy();
+  expect(mockHaptics.impactAsync).toHaveBeenCalledWith('light');
+  // The student decides the rating: all four stay available.
+  expect(screen.getAllByRole('button', { name: /, en / })).toHaveLength(4);
+});
+
+it('corrects the order of two steps before checking it', async () => {
+  db.raw.exec("UPDATE card SET type = 'ordering', back = '1FN|2FN|3FN' WHERE card_id = 10");
+  await open();
+  for (const step of ['1FN', '3FN', '2FN']) await tap(`${step}, sin número`);
+  await tap('Paso 2: 3FN');
+  await tap('Paso 3: 2FN');
+  await tap('2FN, sin número');
+  await tap('3FN, sin número');
+  await press('Comprobar');
+  expect(screen.getByText('Los ordenaste bien.')).toBeTruthy();
   expect(screen.getByLabelText('Paso 3: 3FN')).toBeTruthy();
+  await press(/^Fácil/);
+  expect(logs()).toMatchObject([{ card_id: 10, rating: 4 }]);
 });
 
 it('explains why the card is in the queue without losing the session', async () => {
@@ -268,9 +301,9 @@ it('keeps the card when saving fails and goes on when a sync suspends its instit
 
 it('reports the card from its answer, and the session goes on where it was', async () => {
   await open();
-  expect(screen.queryByRole('link', { name: 'Reportar error' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^Reportar error en «.+»$/ })).toBeNull();
   await press('Ver respuesta');
-  await fireEvent.press(screen.getByRole('link', { name: 'Reportar error' }));
+  await fireEvent.press(screen.getByRole('link', { name: /^Reportar error en «.+»$/ }));
   expect(screen.getByText('Respuesta: Un objeto del que se guarda información')).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'La pregunta es confusa' }));
   await tap('Enviar reporte');
@@ -285,7 +318,7 @@ it('reports the card from its answer, and the session goes on where it was', asy
   expect(logs()).toHaveLength(1);
   // The notice of the report belonged to the previous card.
   await press('Ver respuesta');
-  expect(screen.getByRole('link', { name: 'Reportar error' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^Reportar error en «.+»$/ })).toBeTruthy();
 });
 
 describe('image with covered zones', () => {

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { AuditEntry } from '../../../services/api/admin';
+import type { AuditEntry, AuditFilters } from '../../../services/api/admin';
 import { agoText, AUDIT_GROUPS, auditDescription, auditDetail, whenText } from '../adminText';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import { ModerationScreen } from '../ModerationScreen';
 
 const mockCall = jest.fn();
@@ -56,7 +57,7 @@ function makeService() {
     })),
     deckAction: jest.fn(async (deckId: number) => ({ deck: { deckId, isHidden: true } })),
     cardAction: jest.fn(async (cardId: number) => ({ card: { cardId, isHidden: true } })),
-    audit: jest.fn(async () => ({ entries, nextBefore: '8' as string | null })),
+    audit: jest.fn(async (_filters?: AuditFilters) => ({ entries, nextBefore: '8' as string | null })),
   };
 }
 
@@ -103,7 +104,7 @@ describe('ModerationScreen (pantalla 37, CU-29, CU-32, RF-49, RF-54)', () => {
     expect(screen.getByRole('button', { name: 'Mantener' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ocultar mazo' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Bitácora' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Filtrar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mostrar: Todas las acciones' })).toBeTruthy();
     expect(screen.getAllByText('Pedro Gómez')).toHaveLength(2);
     expect(screen.getByText('Hoy, 10:12 a. m.')).toBeTruthy();
     expect(screen.getByText('importó 30 usuarios')).toBeTruthy();
@@ -118,15 +119,74 @@ describe('ModerationScreen (pantalla 37, CU-29, CU-32, RF-49, RF-54)', () => {
     await waitFor(() => expect(service.deckAction).toHaveBeenCalledWith(5, 'keep'));
     await fireEvent.press(screen.getByRole('button', { name: 'Ocultar tarjeta' }));
     await waitFor(() => expect(service.cardAction).toHaveBeenCalledWith(70, 'hide'));
+    expect(await screen.findByLabelText('Ocultaste la tarjeta.')).toBeTruthy();
   });
 
-  it('filters the log by action and loads more with the cursor', async () => {
+  it('without connection does not say that nothing was reported, and tries again', async () => {
+    const service = makeService();
+    const offline = new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+    service.reported.mockRejectedValueOnce(offline);
+    service.audit.mockRejectedValueOnce(offline);
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ModerationScreen institutionName="UNERG" service={service} now={() => NOW} />
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toBeTruthy();
+    expect(screen.queryByText(/^No hay/)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Física I – fórmulas')).toBeTruthy();
+    expect(await screen.findByText('importó 30 usuarios')).toBeTruthy();
+  });
+
+  const choose = async (field: RegExp, option: string) => {
+    await fireEvent.press(screen.getByRole('button', { name: field }));
+    await fireEvent.press(screen.getByRole('radio', { name: option }));
+  };
+
+  it('filters the log by group and by action, says which filter is active, and takes it off', async () => {
     const service = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Ver más' }));
     await waitFor(() => expect(service.audit).toHaveBeenLastCalledWith({ action: undefined, before: '8', limit: 30 }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Filtrar' }));
-    await fireEvent.press(screen.getByRole('radio', { name: 'Mazos ocultados' }));
+    expect(screen.queryByText(/^Filtro activo/)).toBeNull();
+
+    await choose(/^Mostrar/, 'Mazos y tarjetas');
+    expect(screen.getByText('Filtro activo: Mazos y tarjetas')).toBeTruthy();
+    await choose(/^Acción/, 'Mazos ocultados');
+    expect(screen.getByText('Filtro activo: Mazos y tarjetas · Mazos ocultados')).toBeTruthy();
     await waitFor(() => expect(service.audit).toHaveBeenLastCalledWith({ action: 'deck_hidden', before: undefined, limit: 30 }));
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Quitar el filtro' }));
+    expect(screen.queryByText(/^Filtro activo/)).toBeNull();
+    await waitFor(() => expect(service.audit).toHaveBeenLastCalledWith({ action: undefined, before: undefined, limit: 30 }));
+  });
+
+  it('a group shows the newest of all its actions, page by page, without skipping or repeating any', async () => {
+    // As the server: one action, newest first, before the cursor.
+    const all = Array.from({ length: 75 }, (_, i) =>
+      entry({ auditId: String(i + 1), action: i % 3 ? 'area_created' : 'area_renamed', newValue: { name: `Área ${i + 1}` }, oldValue: { name: 'Otra' } }),
+    ).reverse();
+    const service = makeService();
+    service.audit.mockImplementation(async ({ action, before, limit = 30 } = {}) => {
+      const rows = all.filter((e) => (!action || e.action === action) && (!before || Number(e.auditId) < Number(before)));
+      return { entries: rows.slice(0, limit), nextBefore: rows.length > limit ? rows[limit - 1].auditId : null };
+    });
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ModerationScreen institutionName="UNERG" service={service} now={() => NOW} />
+      </SafeAreaProvider>,
+    );
+    await screen.findByRole('button', { name: 'Ver más' });
+    await choose(/^Mostrar/, 'Institución y áreas');
+    const numbers = () => screen.getAllByText(/^(creó el área|cambió el nombre)/).map((t) => Number(/(\d+)$/.exec(String(t.props.children))?.[1]));
+    const newest = (n: number) => Array.from({ length: n }, (_, i) => 75 - i);
+    await screen.findByRole('button', { name: 'Ver más' });
+    expect(numbers()).toEqual(newest(30));
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver más' }));
+    await waitFor(() => expect(numbers()).toEqual(newest(60)));
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver más' }));
+    await waitFor(() => expect(numbers()).toEqual(newest(75)));
+    expect(screen.queryByRole('button', { name: 'Ver más' })).toBeNull();
   });
 });
 

@@ -4,7 +4,8 @@ Hay dos archivos distintos: tarjetas de un mazo y lista de inscritos.
 
 # 1. Tarjetas (CSV)
 
-Plantilla: `docs/plantilla_importacion.csv`.
+Plantilla: `docs/plantilla_importacion.csv`. En la pantalla, **Descargar ejemplo** da un archivo parecido, sin `unidad` para que se
+pueda importar tal cual, con los pasos para hacerlo en Excel o en Google Sheets.
 
 ## Formato completo
 

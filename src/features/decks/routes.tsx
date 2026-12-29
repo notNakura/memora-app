@@ -6,7 +6,7 @@ import { decksApi, withDeadline } from '../../services/api/decks';
 import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
-import { DeckDiagnostic } from '../diagnostic/DeckDiagnostic';
+import { DeckDiagnostic, useDeckOffer } from '../diagnostic/DeckDiagnostic';
 import { ReportCard } from '../reports/routes';
 import { bindTeacherApi } from '../teacher/teacherClient';
 import { DeckAssignments } from './DeckAssignments';
@@ -61,7 +61,8 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
   const loadCatalog: LoadCatalog = async (query) => {
     const page = await withDeadline(withAccess((token) => decksApi.list(token, institutionId, query)));
     const hidden = await readHiddenDeckIds(db);
-    return { ...page, decks: page.decks.filter((deck) => !hidden.has(deck.deckId)) };
+    // The server also lists the private ones to their author; they are in Mis mazos.
+    return { ...page, decks: page.decks.filter((deck) => deck.visibility !== 'private' && !hidden.has(deck.deckId)) };
   };
   return (
     <DecksScreen
@@ -98,10 +99,12 @@ function Deck(scope: DeckScope) {
     detail: async (id) => (await withDeadline(withAccess((token) => decksApi.detail(token, institutionId, id)))).deck,
     copy: async (id, clientId) =>
       (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
+    rename: (id, name) => withDeadline(withAccess((token) => decksApi.update(token, institutionId, id, { name }))),
     delete: (id) => withDeadline(withAccess((token) => decksApi.delete(token, institutionId, id))),
   };
   const db = useSQLiteContext();
   const deck = useDeckDetail(db, scope, client);
+  const offer = useDeckOffer(scope.userId, scope.deckId);
   // Coming back from Editar mazo, the server's version shown is the previous one.
   const { retry, view } = deck;
   const opened = useRef(false);
@@ -122,9 +125,10 @@ function Deck(scope: DeckScope) {
       onDeleted={() => router.dismissTo(savedDeckHref(role, 'deleted'))}
       diagnostic={
         role === 'student' ? (
-          <DeckDiagnostic userId={scope.userId} deckId={scope.deckId} onStart={() => open(`/diagnostic/${scope.deckId}` as Href)} />
+          <DeckDiagnostic offer={offer} onStart={() => open(`/diagnostic/${scope.deckId}` as Href)} />
         ) : null
       }
+      diagnosticPending={offer !== null}
       report={(card, { name }) => <ReportCard card={{ ...card, topic: name, institutionId }} />}
       assignments={
         role === 'teacher' && view.status === 'ready' ? (

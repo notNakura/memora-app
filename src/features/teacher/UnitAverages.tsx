@@ -6,7 +6,7 @@ import type { UnitMastery } from '../../services/api/teacher';
 import { colors, fonts } from '../../theme';
 import { Bar, EmptyState, LoadGate, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { percentLabel, percentText } from './texts';
+import { MASTERY_NOTE, percentLabel, percentText } from './texts';
 
 /** On a white card. */
 export function UnitAverages({ units }: { units: UnitMastery[] }) {
@@ -15,6 +15,7 @@ export function UnitAverages({ units }: { units: UnitMastery[] }) {
       <Text accessibilityRole="header" style={styles.title}>
         Dominio promedio por unidad
       </Text>
+      <Text style={t.onLightSecondary}>{MASTERY_NOTE}</Text>
       {units.length === 0 ? <Text style={t.onLightSecondary}>Esta materia aún no tiene unidades.</Text> : null}
       {units.map((u) => {
         const name = `Unidad ${u.number} · ${u.name}`;

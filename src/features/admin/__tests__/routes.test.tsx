@@ -48,14 +48,16 @@ const answers: [RegExp, unknown][] = [
   [/overview/, { join: { mode: 'open', code: 'ABC234', codeExpiresOn: null }, areas: [], admins: [{ membershipId: 7, userId: 9, name: 'Rosa Marín', email: 'r@x.com', areaId: null, areaName: null }] }],
   [/audit/, { entries: [{ auditId: '1', occurredAt: '2026-12-01T10:00:00', userId: 9, actorName: 'Rosa Marín', action: 'x', tableName: 'y', recordId: '1', oldValue: null, newValue: null }], nextBefore: null }],
 ];
+let mockOnline = false;
 /** Institution 2 has no connection: what stays on the screen would be of institution 1. */
 const mockFetch = jest.fn((url: string) => {
-  if (url.includes('/institutions/2/')) return Promise.reject(new TypeError('Network request failed'));
+  if (url.includes('/institutions/2/') && !mockOnline) return Promise.reject(new TypeError('Network request failed'));
   return json(answers.find(([path]) => path.test(url))?.[1] ?? { decks: [], cards: [] });
 });
 
 beforeEach(() => {
   mockActive = 1;
+  mockOnline = false;
   mockFetch.mockClear();
   globalThis.fetch = mockFetch as unknown as typeof fetch;
 });
@@ -71,7 +73,9 @@ it('Usuarios forgets the list reviewed for the other institution', async () => {
   await rerender(view(UsersRoute));
   expect(await screen.findByText('Administrador · Academia Llanos')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Importar 1 fila válida' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Importar CSV' }));
+  mockOnline = true;
+  await fireEvent.press(await screen.findByRole('button', { name: 'Reintentar' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Importar CSV' }));
   expect(screen.getByLabelText('Contenido del archivo CSV').props.value).toBe('');
 });
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ApiError } from '../../../services/api/client';
-import type { Overview } from '../../../services/api/admin';
+import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
+import type { Member, Overview } from '../../../services/api/admin';
 import { AreasScreen } from '../AreasScreen';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
@@ -26,10 +26,12 @@ function makeService() {
     overview: jest.fn(async () => overview),
     candidates: jest.fn(async () => ({
       candidates: [
+        { userId: 1, name: 'Pedro Gómez', email: 'pedro@gmail.com' },
         { userId: 5, name: 'Ana Torres', email: 'ana@gmail.com' },
         { userId: 8, name: 'Luis Pérez', email: 'luis@gmail.com' },
       ],
     })),
+    members: jest.fn(async () => ({ members: [{ membershipId: 21, userId: 5 }] as Member[] })),
     createArea: jest.fn(async (name: string) => ({ area: { areaId: 9, name } })),
     renameArea: jest.fn(async (areaId: number, name: string) => ({ area: { areaId, name } })),
     deleteArea: jest.fn(async () => undefined),
@@ -113,15 +115,66 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     await waitFor(() => expect(service.assignAdmin).toHaveBeenCalledWith(8, null));
   });
 
-  it('removes an admin role and shows LAST_ADMIN when the server refuses', async () => {
+  it('does not offer who already has that role, and says who has another one', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByRole('radio', { name: 'Ana Torres. ana@gmail.com · ya administra el área Odontología' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /^Pedro Gómez/ })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Abrir Odontología/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Asignar administrador' }));
+    expect(await screen.findByRole('radio', { name: 'Pedro Gómez. pedro@gmail.com · ya administra toda la institución' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /^Ana Torres/ })).toBeNull();
+  });
+
+  it('says so when nobody else can be named', async () => {
+    const service = makeService();
+    service.candidates.mockResolvedValue({ candidates: [{ userId: 1, name: 'Pedro Gómez', email: 'pedro@gmail.com' }] });
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByText(/^No hay otra persona activa para nombrar/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nombrar administrador' })).toBeDisabled();
+  });
+
+  it('explains that whoever has no other role leaves the institution, and removes it only after confirming', async () => {
+    const service = await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar rol a Ana Torres' }));
+    expect(screen.getByRole('header', { name: '¿Quitar el rol a Ana Torres?' })).toBeTruthy();
+    expect(await screen.findByText(/^Dejará de administrar el área Odontología\. Como no tiene otro rol, saldrá de la institución/)).toBeTruthy();
+    expect(service.members).toHaveBeenCalledWith({ q: 'Ana Torres', status: 'active' });
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    expect(screen.queryByRole('header', { name: /^¿Quitar/ })).toBeNull();
+    expect(service.removeAdmin).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar rol a Ana Torres' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, quitar el rol' }));
+    await waitFor(() => expect(service.removeAdmin).toHaveBeenCalledWith(21));
+    await waitFor(() => expect(screen.queryByRole('header', { name: /^¿Quitar/ })).toBeNull());
+  });
+
+  it('says that whoever has another role stays, and does not guess when it cannot be found out', async () => {
+    const service = makeService();
+    service.members.mockResolvedValueOnce({ members: [{ membershipId: 21, userId: 5 }, { membershipId: 22, userId: 5 }] as Member[] });
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar rol a Ana Torres' }));
+    expect(await screen.findByText(/Seguirá en la institución con su otro rol/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+
+    service.members.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Sin conexión'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Quitar rol a Ana Torres' }));
+    expect(await screen.findByText(/Si no tiene otro rol, saldrá de la institución/)).toBeTruthy();
+  });
+
+  it('shows LAST_ADMIN in the question when the server refuses', async () => {
     const service = makeService();
     service.removeAdmin.mockRejectedValueOnce(
       new ApiError(409, 'LAST_ADMIN', 'La institución siempre conserva al menos un administrador: el último no puede quitarse el rol.'),
     );
     await renderScreen(service);
     await fireEvent.press(screen.getByRole('button', { name: 'Quitar rol a Ana Torres' }));
-    await waitFor(() => expect(service.removeAdmin).toHaveBeenCalledWith(21));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, quitar el rol' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sí, quitar el rol' })).toBeEnabled();
   });
 
   it('changes the join mode and generates a new code (RF-63, CU-37 5a)', async () => {
@@ -129,11 +182,44 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ingreso' }));
     await fireEvent.press(screen.getByRole('radio', { name: /^Solo inscritos/ }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ joinMode: 'roster' }));
+    expect(await screen.findByLabelText('Guardamos el modo de ingreso.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Vence el (AAAA-MM-DD)'), '2027-01-31');
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ codeExpiresOn: '2027-01-31' }));
+    expect(await screen.findByLabelText('Guardamos el vencimiento.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Generar código nuevo' }));
+    expect(screen.getByText(/^El código, el enlace y el QR anteriores dejarán de funcionar/)).toBeTruthy();
+    expect(service.regenerateCode).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, generar código nuevo' }));
     await waitFor(() => expect(service.regenerateCode).toHaveBeenCalled());
+    expect(await screen.findByLabelText('Listo: el código nuevo es NEWCODE2.')).toBeTruthy();
+  });
+
+  it('without connection offers to try again', async () => {
+    const service = makeService();
+    service.overview.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <AreasScreen institutionName="UNERG" service={service} />
+      </SafeAreaProvider>,
+    );
+    expect(screen.queryByText(/^Aún no hay áreas/)).toBeNull();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('UNERGK26')).toBeTruthy();
+  });
+
+  it('says how naming an administrator ended next to its button', async () => {
+    const service = makeService();
+    service.assignAdmin.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await renderScreen(service);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agregar' }));
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Luis Pérez. luis@gmail.com' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Nombrar administrador' }));
+    expect(await screen.findAllByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toHaveLength(1);
+    // The person who was chosen stays chosen.
+    await fireEvent.press(screen.getByRole('button', { name: 'Nombrar administrador' }));
+    expect(await screen.findByLabelText('Luis Pérez ya administra toda la institución.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nombrar administrador' })).toBeNull();
   });
 
   it('the screen reader hears the subjects and the admin of each area', async () => {

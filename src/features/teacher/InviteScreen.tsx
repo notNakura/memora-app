@@ -6,17 +6,17 @@ import { useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { NewCodeConfirmation } from '../../components/Confirmation';
 import { FieldError } from '../../components/form/FieldError';
 import { TextField } from '../../components/form/TextField';
-import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
-import { TextLink } from '../../components/TextLink';
+import { Outcome, useResult } from '../../components/Outcome';
 import { ApiError } from '../../services/api/client';
 import type { CsvFile } from '../../services/csvFile';
 import type { RosterPreview, SectionHeader } from '../../services/api/teacher';
 import { colors, fonts, spacing, typography } from '../../theme';
 import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
-import { LoadGate, QrCode, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import { LoadGate, OutdatedNotice, QrCode, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { errorMessage, JOIN_MODES, plural, shortDate } from './texts';
 
@@ -42,9 +42,8 @@ function expiryText(s: SectionHeader) {
 
 export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
   const isLargeLetter = useWindowDimensions().fontScale > 1.4;
-  const { state, reload, setData } = useLoad(() => client.section(sectionId));
-  const [info, setInfo] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { state, outdated, reload, refresh, setData } = useLoad(() => client.section(sectionId));
+  const { result, show, clear } = useResult();
   const [busy, setBusy] = useState(false);
   const [projecting, setProjecting] = useState(false);
   const [confirmCode, setConfirmCode] = useState(false);
@@ -65,15 +64,16 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
   const replaceHeader = (section: SectionHeader) => {
     if (ready) setData({ ...ready, section });
   };
-  const run = async (work: () => Promise<void>) => {
-    setInfo(null);
-    setError(null);
+  /** Runs a change; how it ended is read at that place. */
+  const run = async (at: string, work: () => Promise<void>) => {
+    clear();
+    setFieldErrors({});
     setBusy(true);
     try {
       await work();
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length > 0) setFieldErrors(err.fields);
-      setError(errorMessage(err));
+      show(at, errorMessage(err), 'error');
     } finally {
       setBusy(false);
     }
@@ -99,19 +99,20 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
     if (expiryRaw && !DATE.test(expiryRaw)) local.codeExpiresOn = 'Escribe la fecha como AAAA-MM-DD o deja el campo vacío.';
     setFieldErrors(local);
     if (Object.keys(local).length > 0) return;
-    run(async () => {
+    run('limits', async () => {
       const section = await client.updateJoinSettings(sectionId, {
         capacity: capacityRaw ? Number(capacityRaw) : null,
         codeExpiresOn: expiryRaw || null,
       });
       replaceHeader(section);
       setEditing(false);
-      setInfo('Guardamos el cupo y el vencimiento.');
+      show('limits', 'Guardamos el cupo y el vencimiento.');
     });
   };
 
   return (
     <TeacherFrame title="Invitar" subtitle={ready ? subtitle(ready.section) : undefined} onBack={onBack}>
+      <OutdatedNotice reason={outdated} onRetry={refresh} />
       <LoadGate state={state} onRetry={reload}>
         {({ section }) => (
           <>
@@ -146,13 +147,14 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                 selected={section.joinMode === mode.key}
                 onPress={() => {
                   if (busy || section.joinMode === mode.key) return;
-                  run(async () => {
+                  run('joinMode', async () => {
                     replaceHeader(await client.updateJoinSettings(sectionId, { joinMode: mode.key }));
-                    setInfo('Guardamos el modo de ingreso.');
+                    show('joinMode', 'Guardamos el modo de ingreso.');
                   });
                 }}
               />
             ))}
+            <Outcome result={result} at="joinMode" />
 
             <Card3D tone="dark">
               <View style={t.row}>
@@ -165,6 +167,7 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                 <Button3D label="Actualizar" size="secondary" tone="white" onPress={() => setRosterOpen((v) => !v)} />
               </View>
             </Card3D>
+            <Outcome result={result} at="imported" />
             {rosterOpen ? (
               <View style={styles.panel}>
                 <Text style={t.onDarkSecondary}>
@@ -204,14 +207,15 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                   size="secondary"
                   tone="dark"
                   disabled={busy || source.trim() === ''}
-                  onPress={() => 
-                    run(async () => {
-                      const result = await client.previewRoster(sectionId, source);
+                  onPress={() =>
+                    run('preview', async () => {
+                      const read = await client.previewRoster(sectionId, source);
                       // It is of what was sent, not of a text changed meanwhile.
-                      if (latest.current === source) setPreview(result);
+                      if (latest.current === source) setPreview(read);
                     })
                   }
                 />
+                <Outcome result={fieldErrors.csv ? null : result} at="preview" />
                 {preview ? (
                   <View style={styles.panel}>
                     <Text style={t.onDark}>
@@ -230,24 +234,26 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                         tone="amber"
                         disabled={busy}
                         onPress={() =>
-                          run(async () => {
-                            const result = await client.importRoster(sectionId, source);
+                          run('import', async () => {
+                            const loaded = await client.importRoster(sectionId, source);
                             setPreview(null);
                             setCsv('');
                             setFile(null);
                             setRosterOpen(false);
-                            await reload();
-                            setInfo(
-                              `Cargamos ${plural(result.imported, 'persona', 'personas')}: ${plural(
-                                result.invited,
+                            await refresh();
+                            show(
+                              'imported',
+                              `Cargamos ${plural(loaded.imported, 'persona', 'personas')}: ${plural(
+                                loaded.invited,
                                 'invitada',
                                 'invitadas',
-                              )} y ${plural(result.activated, 'ya inscrita', 'ya inscritas')}.`,
+                              )} y ${plural(loaded.activated, 'ya inscrita', 'ya inscritas')}.`,
                             );
                           })
                         }
                       />
                     ) : null}
+                    <Outcome result={fieldErrors.csv ? null : result} at="import" />
                   </View>
                 ) : null}
               </View>
@@ -286,30 +292,35 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                 <Button3D label="Guardar" size="secondary" tone="amber" disabled={busy} onPress={saveLimits} />
               </View>
             ) : null}
+            <Outcome result={fieldErrors.capacity || fieldErrors.codeExpiresOn ? null : result} at="limits" />
 
             {confirmCode ? (
-              <View style={styles.panel}>
-                <Notice message="El código, el enlace y el QR anteriores dejarán de funcionar." />
-                <Button3D
-                  label="Sí, generar código nuevo"
-                  tone="amber"
-                  disabled={busy}
-                  onPress={() =>
-                    run(async () => {
-                      replaceHeader(await client.regenerateCode(sectionId));
-                      setConfirmCode(false);
-                      setInfo('Listo: este es el código nuevo.');
-                    })
-                  }
-                />
-                <TextLink label="Cancelar" onPress={() => setConfirmCode(false)} style={styles.center} />
-              </View>
+              <NewCodeConfirmation
+                busy={busy}
+                error={result?.at === 'code' && result.tone === 'error' ? result.message : null}
+                onConfirm={() =>
+                  run('code', async () => {
+                    const section = await client.regenerateCode(sectionId);
+                    replaceHeader(section);
+                    setConfirmCode(false);
+                    show('code', `Listo: el código nuevo es ${section.joinCode}.`);
+                  })
+                }
+                onCancel={() => setConfirmCode(false)}
+              />
             ) : (
-              <Button3D label="Generar código nuevo" tone="dark" onPress={() => setConfirmCode(true)} />
+              <>
+                <Button3D
+                  label="Generar código nuevo"
+                  tone="dark"
+                  onPress={() => {
+                    clear();
+                    setConfirmCode(true);
+                  }}
+                />
+                <Outcome result={result} at="code" />
+              </>
             )}
-
-            {info ? <Notice message={info} /> : null}
-            {error ? <Notice tone="error" message={error} /> : null}
 
             <Modal visible={projecting} animationType="fade" onRequestClose={() => setProjecting(false)}>
               <ScrollView style={styles.projectorPage} contentContainerStyle={styles.projector}>
@@ -328,7 +339,6 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
 }
 
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', alignSelf: 'center' },
   invitation: { alignItems: 'center' },
   // The whole width, so a long address continues on the next line.
   link: { alignSelf: 'stretch', textAlign: 'center' },

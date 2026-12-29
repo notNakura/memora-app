@@ -58,10 +58,14 @@ type Props = {
   onPickFile: () => Promise<void>;
 };
 
-const MODES = {
-  new: { title: 'Nuevo mazo', submit: 'Publicar mazo', busy: 'Publicando…' },
-  edit: { title: 'Editar mazo', submit: 'Guardar cambios', busy: 'Guardando…' },
-};
+const TITLES = { new: 'Nuevo mazo', edit: 'Editar mazo' };
+
+/** A deck only for the person is not published. */
+function submitText({ mode, busy }: { mode: Props['mode']; busy: boolean }, visibility: DeckForm['visibility']) {
+  if (mode === 'new' && visibility !== 'private') return busy ? 'Publicando…' : 'Publicar';
+  if (busy) return 'Guardando…';
+  return mode === 'new' ? 'Guardar mazo' : 'Guardar cambios';
+}
 
 export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, onSubmit, onCardClosed, onPickFile }: Props) {
   const { form, errors, cardErrors, message, busy } = deck;
@@ -101,7 +105,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
         automaticallyAdjustKeyboardInsets
         ListHeaderComponent={
           <View style={styles.header}>
-            <ScreenHeader title={MODES[mode].title} onBack={onBack} />
+            <ScreenHeader title={TITLES[mode]} onBack={onBack} />
             <TextField
               label="Nombre del mazo"
               value={form.name}
@@ -165,7 +169,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
         {wrong >= 0 ? (
           <Button3D label={`Corregir la tarjeta ${wrong + 1}`} size="secondary" tone="dark" disabled={busy} onPress={() => open(form.cards[wrong])} />
         ) : null}
-        <Button3D label={busy ? MODES[mode].busy : MODES[mode].submit} disabled={busy} onPress={onSubmit} />
+        <Button3D label={submitText({ mode, busy }, form.visibility)} disabled={busy} onPress={onSubmit} />
       </View>
       {editing ? (
         <CardEditor

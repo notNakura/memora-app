@@ -19,7 +19,7 @@ export type AnsweredCard = {
   /** The review is saved with this moment, so the interval of each button is the one that gets scheduled. */
   at: Date;
   responseTimeMs: number;
-  /** Text of the chosen option or the written answer; null when the card was turned without answering. */
+  /** Text of the chosen option, the written answer or the ordered steps; null when the card was turned without answering. */
   answer: string | null;
   previews: RatingPreview[];
 };
@@ -177,7 +177,7 @@ export function useReviewSession(db: SyncDatabase, studentId: number, other?: Ot
           show({ ...current, phase: 'answer', answered: { at, responseTimeMs, answer, previews }, saving: false, saveFailed: false });
           if (answer === null) return;
           if (isRightAnswer(card, answer)) successFeedback();
-          else if (card.mode === 'choice') mistakeFeedback();
+          else if (card.mode !== 'typing') mistakeFeedback(); // A written one may be right in other words.
         } catch (err) {
           if (!(await skipIfGone(cardId, err))) throw err;
           await advance();

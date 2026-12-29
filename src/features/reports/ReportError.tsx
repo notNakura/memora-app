@@ -63,7 +63,7 @@ export function ReportError({ card, onSend, onClose }: Props) {
   if (phase === 'sent') return <Notice message={REPORT_TEXTS.saved} />;
   return (
     <>
-      <TextLink label="Reportar error" onPress={() => setPhase('open')} style={styles.link} />
+      <TextLink label="Reportar error" accessibilityLabel={`Reportar error en «${spokenFront(card.front)}»`} onPress={() => setPhase('open')} style={styles.link} />
       <Modal visible={phase === 'open'} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={() => close()}>
         <SafeAreaView accessibilityViewIsModal style={styles.screen}>
           <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

@@ -104,15 +104,15 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 3. El usuario escribe el nombre y elige la materia.
 4. El usuario agrega las tarjetas indicando el tipo, el anverso, el reverso y, cuando corresponde, las opciones y la unidad.
 5. El usuario selecciona la visibilidad del mazo entre solo yo, mi sección o toda la institución.
-6. El usuario toca Publicar mazo.
+6. El usuario toca el botón final: Guardar mazo si eligió solo yo, o Publicar si lo comparte.
 7. La aplicación valida los datos, envía el mazo al servidor, que le asigna sus identificadores, y crea el estado Nueva de cada tarjeta para el autor.
 
 **Flujos alternos y excepciones**
 
-- 4a. El usuario elige importar desde un archivo CSV; la aplicación muestra una vista previa, marca las filas con errores y agrega las válidas.
+- 4a. El usuario elige importar desde un archivo CSV; la aplicación explica cómo hacerlo con una hoja de cálculo y ofrece un ejemplo para descargar. Al elegir el archivo muestra una vista previa, marca las filas con errores y agrega las válidas.
 - 5a. Si el autor es estudiante y elige mi sección, el mazo queda pendiente de aval en el panel del profesor.
-- 7a. Si falta el nombre o no hay tarjetas, la aplicación indica qué falta y no publica.
-- 7b. Si no hay conexión, el mazo queda como borrador en el teléfono y se publica automáticamente al reconectar.
+- 7a. Si falta el nombre o no hay tarjetas, la aplicación indica qué falta y no guarda ni publica.
+- 7b. Si no hay conexión, el mazo queda como borrador en el teléfono y se guarda o se publica automáticamente al reconectar.
 
 - **Postcondiciones:** El mazo y sus tarjetas quedan publicados en el servidor, o como borrador en el teléfono si no había conexión.
 - **Requerimientos:** RF-05, RF-06
@@ -154,7 +154,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 1. El estudiante toca Repaso de hoy en Inicio.
 2. El Planificador arma la cola del día. Ubica primero las tarjetas con menor probabilidad de recordarse y luego las nuevas, hasta el límite diario, intercalando materias.
 3. La aplicación muestra el anverso y empieza a medir el tiempo sin mostrar un cronómetro.
-4. El estudiante voltea la tarjeta y ve la respuesta, su tiempo y su promedio.
+4. El estudiante responde si quiere (elige una opción, escribe la respuesta u ordena los pasos tocándolos), voltea la tarjeta y ve la respuesta, su tiempo y su promedio.
 5. El estudiante elige Otra vez, Difícil, Bien o Fácil; cada botón muestra el próximo intervalo.
 6. Si tardó mucho más que su promedio con esa tarjeta, la aplicación aplica Difícil en lugar de Bien.
 7. El Planificador calcula con FSRS la nueva estabilidad, dificultad y fecha del próximo repaso, y registra el repaso.
@@ -162,6 +162,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujos alternos y excepciones**
 
+- 4b. En una tarjeta de ordenar, cada toque numera un paso y otro toque le quita el número, para corregir. Con todos numerados puede comprobar su orden y ver cuáles no iban en ese lugar; sin terminar, también puede ver la respuesta. Es igual en la práctica libre (CU-20), y la calificación la elige siempre el estudiante.
 - 5a. Si elige Otra vez, la tarjeta vuelve a Aprendiendo y reaparece en la misma sesión; si suma 8 fallos se marca problemática y se avisa al autor (RF-15).
 - 2a. Si existe fecha de examen, la meta de retención sube y los intervalos se acortan (modo examen).
 - *a. Si no hay conexión, los datos se guardan en el teléfono y se sincroniza después (CU-18).
@@ -344,7 +345,9 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - 3a. Si ya existe un área con ese nombre en la institución, la aplicación lo indica y no la crea.
 - 6a. El administrador puede nombrar a la persona administradora de toda la institución en lugar de un área.
+- 6b. La aplicación no ofrece a quien ya tiene ese mismo rol de administrador.
 - 7a. Si el administrador intenta quitarse el rol siendo el último administrador activo, la aplicación lo impide y le pide nombrar a otro primero.
+- 7b. Al quitar un rol, la aplicación explica antes lo que pasa y pide confirmación: si la persona no tiene otro rol, sale de la institución. Se le devuelve con Reincorporar, en Usuarios.
 
 - **Postcondiciones:** El área existe y tiene, si se asignó, un administrador con acceso solo a ella.
 - **Requerimientos:** RF-58, RF-61
@@ -422,10 +425,10 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujos alternos y excepciones**
 
 - 3a. Si elige Abierto, todo el que use el código entra directo; si elige Con aprobación, todos quedan por confirmar.
-- 5a. Si el código se filtró, el profesor toca Generar código nuevo; el código, el enlace y el QR anteriores dejan de funcionar.
+- 5a. Si el código se filtró, el profesor o el administrador toca Generar código nuevo y lo confirma; el código, el enlace y el QR anteriores dejan de funcionar.
 - 6a. Si la sección llegó a su cupo o el código venció, la aplicación informa al estudiante que no se aceptan más ingresos.
 - 6b. Si quien usa el código de la institución se une como profesor, queda por confirmar aunque el modo sea abierto, salvo que figure como profesor en la lista de inscritos.
-- 7a. Si hay muchas solicitudes, el profesor usa Aprobar los de la lista o Rechazar los demás.
+- 7a. Si hay muchas solicitudes, el responsable aprueba a los de la lista, rechaza a los que no están o marca a varias personas. La aplicación muestra a cuántas y a quiénes afecta y pide confirmación; rechazar a los que no están en la lista nunca incluye a quien está marcado.
 
 - **Postcondiciones:** Solo quedan activas las personas autorizadas y cada decisión queda registrada.
 - **Requerimientos:** RF-45, RF-48, RF-63 a RF-68

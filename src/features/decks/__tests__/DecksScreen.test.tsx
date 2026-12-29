@@ -4,6 +4,7 @@ import type { Loaded } from '../../teacher/parts';
 import type { DeckRole, DeckSummary } from '../deckList';
 import type { MyDecks } from '../useDeckLists';
 import { DecksScreen } from '../DecksScreen';
+import { MASTERY_HELP } from '../masteryText';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
@@ -18,6 +19,8 @@ const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
   daysToExam: 12,
   isEndorsed: false,
   mastery: 78,
+  inReview: 0,
+  learning: 0,
   lockedUnits: [],
   ...over,
 });
@@ -35,15 +38,17 @@ async function show(role: DeckRole, state: Loaded<MyDecks>) {
 
 describe('Mazos (17)', () => {
   it('student: subject, cards, exam, endorsement and mastery with its bar, read as one sentence', async () => {
-    await show('student', ready({ assigned: [deck({ isEndorsed: true }), deck({ deckId: 2, name: 'Nuevo', cardCount: 1, daysToExam: null, mastery: null })] }));
+    await show('student', ready({ assigned: [deck({ isEndorsed: true, mastery: 0, inReview: 12, learning: 3 }), deck({ deckId: 2, name: 'Nuevo', cardCount: 1, daysToExam: null, mastery: null })] }));
     expect(screen.getByText('Sistemas de Información III · 42 tarjetas · Examen en 12 días')).toBeTruthy();
     expect(screen.getByText('Avalado por el profesor')).toBeTruthy();
-    expect(screen.getByText('78 %')).toBeTruthy();
-    expect(screen.getAllByTestId('mastery-fill')[0]).toHaveStyle({ width: '78%' });
+    expect(screen.getByText('0 % dominado · 12 en repaso · 3 aprendiendo')).toBeTruthy();
+    expect(screen.getByText('Aún sin repasar')).toBeTruthy();
+    expect(screen.getByText(MASTERY_HELP)).toBeTruthy();
+    expect(screen.getAllByTestId('mastery-fill')[0]).toHaveStyle({ width: '0%' });
     expect(
-      screen.getByLabelText('Modelo Entidad-Relación. Sistemas de Información III. 42 tarjetas. Examen en 12 días. Avalado por el profesor. Dominio: 78 %'),
+      screen.getByLabelText('Modelo Entidad-Relación. Sistemas de Información III. 42 tarjetas. Examen en 12 días. Avalado por el profesor. 0 % dominado · 12 en repaso · 3 aprendiendo'),
     ).toBeTruthy();
-    expect(screen.getByLabelText('Nuevo. Sistemas de Información III. 1 tarjeta. Dominio: sin datos todavía')).toBeTruthy();
+    expect(screen.getByLabelText('Nuevo. Sistemas de Información III. 1 tarjeta. Aún sin repasar')).toBeTruthy();
   });
 
   it('author and the next locked unit; the own decks are recognised without a name', async () => {
@@ -68,6 +73,7 @@ describe('Mazos (17)', () => {
     await show('teacher', ready({ assigned: [deck({ mastery: null })] }));
     expect(screen.getByLabelText('Modelo Entidad-Relación. Sistemas de Información III. 42 tarjetas. Examen en 12 días')).toBeTruthy();
     expect(screen.queryByTestId('mastery-fill')).toBeNull();
+    expect(screen.queryByText(MASTERY_HELP)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Unirme a una sección con código' })).toBeNull();
   });
 
@@ -80,30 +86,31 @@ describe('Mazos (17)', () => {
     expect(screen.getByText(`Sistemas de Información III · 42 tarjetas · ${text}`)).toBeTruthy();
   });
 
-  it('Míos shows the own decks; only Asignados offers to join a section', async () => {
+  it('Mis mazos shows the own decks; only Asignados offers to join a section', async () => {
     const { onJoinSection, onOpenDeck } = await show('student', ready({ mine: [deck({ name: 'Resumen propio' })] }));
     expect(screen.getByText('Aún no tienes mazos asignados')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
     expect(onJoinSection).toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
     expect(screen.queryByRole('button', { name: 'Unirme a una sección con código' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /^Resumen propio\./ }));
     expect(onOpenDeck).toHaveBeenCalledWith(1);
   });
 
-  it('Míos shows first the decks not published yet, with their state and what can be done', async () => {
-    const draft = { subjectName: null, cardCount: 2, reason: null };
+  it('Mis mazos shows first the decks not published yet, with their state and what can be done', async () => {
+    const draft = { subjectName: null, cardCount: 2, reason: null, isPrivate: false };
     const { onOpenDraft, onDeleteDraft } = await show('student', ready({
       drafts: [
         { ...draft, draftId: 'a', name: '', status: 'draft' },
         { ...draft, draftId: 'b', name: 'Redes', status: 'queued' },
-        { ...draft, draftId: 'c', name: 'Costos', status: 'sent' },
+        { ...draft, draftId: 'c', name: 'Costos', status: 'sent', isPrivate: true },
         { ...draft, draftId: 'd', name: 'Álgebra', status: 'rejected', reason: 'La materia ya no existe.' },
       ],
     }));
     expect(screen.queryByText('Redes')).toBeNull();
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
     expect(screen.getByText('Borrador. Se publicará solo cuando haya conexión.')).toBeTruthy();
+    expect(screen.getByText('Enviado. Falta confirmar si se guardó; lo sabremos cuando haya conexión.')).toBeTruthy();
     expect(screen.getByText('No se publicó. La materia ya no existe.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Continuar Costos' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar Mazo sin nombre' }));
@@ -116,15 +123,15 @@ describe('Mazos (17)', () => {
     expect(onDeleteDraft).toHaveBeenCalledWith('b');
   });
 
-  it('only an author has reports to attend, in Míos', async () => {
+  it('only an author has reports to attend, in Mis mazos', async () => {
     const { onReports } = await show('student', ready({ assigned: [deck()], mine: [deck({ deckId: 2, isOwn: true })] }));
     expect(screen.queryByRole('button', { name: 'Reportes de mis tarjetas' })).toBeNull();
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Reportes de mis tarjetas' }));
     expect(onReports).toHaveBeenCalledTimes(1);
     await screen.unmount();
     await show('student', ready({ mine: [deck()] }));
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
     expect(screen.queryByRole('button', { name: 'Reportes de mis tarjetas' })).toBeNull();
   });
 
@@ -135,7 +142,7 @@ describe('Mazos (17)', () => {
         <DecksScreen role="student" state={ready(lists)} saved={saved} loadCatalog={jest.fn()} onRetry={jest.fn()} onOpenDeck={jest.fn()} onNewDeck={jest.fn()} onOpenDraft={jest.fn()} onDeleteDraft={jest.fn()} onReports={jest.fn()} />
       </SafeAreaProvider>
     );
-    const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, cardCount: 1, reason: null, status: 'queued' }] }));
+    const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, cardCount: 1, reason: null, isPrivate: false, status: 'queued' }] }));
     expect(screen.getByText('Se publicará solo.')).toBeTruthy();
     await view.rerender(screenWith({ mine: [deck({ name: 'Redes' })] }));
     expect(screen.queryByText('Se publicará solo.')).toBeNull();
@@ -144,14 +151,14 @@ describe('Mazos (17)', () => {
   it('each empty tab explains itself, for the teacher too', async () => {
     await show('teacher', ready({}));
     expect(screen.getByText('Tus secciones aún no tienen mazos')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
-    expect(screen.getByText('Aún no tienes mazos propios')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
+    expect(screen.getByText('Aún no tienes mazos')).toBeTruthy();
   });
 
-  it('Míos of a student without a section does not send them to the +, but to join one', async () => {
+  it('Mis mazos of a student without a section does not send them to the +, but to join one', async () => {
     const { onJoinSection } = await show('student', ready({ canCreate: false }));
-    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
-    expect(screen.queryByText(/Toca el botón \+/)).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
+    expect(screen.queryByText(/botón \+/)).toBeNull();
     expect(screen.getByText(/^Para crear uno necesitas una sección/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección' }));
     expect(onJoinSection).toHaveBeenCalled();

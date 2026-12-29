@@ -28,8 +28,8 @@ import { useLeaveGuard } from './useLeaveGuard';
 import { useSafetyCopy } from './useSafetyCopy';
 
 export const DRAFT_TEXTS = {
-  gone: 'Ese borrador ya no está en este teléfono. Si se publicó, lo verás en Míos.',
-  sent: 'Este mazo ya se envió. Podrás corregirlo cuando sepamos si se publicó.',
+  gone: 'Ese borrador ya no está en este teléfono. Si ya se guardó, lo verás en Mis mazos.',
+  sent: 'Este mazo ya se envió. Podrás corregirlo cuando sepamos si llegó.',
 };
 export const EDIT_TEXTS = {
   offline: 'Para editar un mazo necesitas conexión a internet.',
@@ -153,7 +153,8 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
     const left = await readDraft(db, scope, draftId);
     const rejected = left && rejection(left);
     if (rejected) holdDraft(draftId, 'writing');
-    result.current = left ? 'queued' : 'published';
+    if (form.visibility === 'private') result.current = left ? 'queuedPrivate' : 'private';
+    else result.current = left ? 'queued' : 'published';
     return rejected;
   };
   const deck = useDeckForm(initial, subjects, publish, { rejected: draft && rejection(draft) });
@@ -205,7 +206,7 @@ function GuardedForm({ lost, onSaved, copy, onKeep, ...form }: GuardedProps) {
   return (
     <>
       <DeckFormScreen {...form} onBack={goBack} onSubmit={() => void submit()} onCardClosed={copy.refresh} onPickFile={copy.keep} />
-      <Sheet visible={asking} title={form.mode === 'new' ? 'No has publicado este mazo' : 'No has guardado los cambios'} onClose={stay}>
+      <Sheet visible={asking} title={form.mode === 'new' ? `No has ${form.deck.form.visibility === 'private' ? 'guardado' : 'publicado'} este mazo` : 'No has guardado los cambios'} onClose={stay}>
         <Text style={typography.body}>{lost}</Text>
         {onKeep ? <Button3D label="Guardar borrador" onPress={() => void keep(onKeep)} /> : null}
         <Button3D label="Seguir escribiendo" size={onKeep ? 'secondary' : 'primary'} tone={onKeep ? 'dark' : undefined} onPress={stay} />

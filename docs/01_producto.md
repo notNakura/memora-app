@@ -73,7 +73,9 @@ institución (`institution.join_mode`):
 | `roster` (solo inscritos) | Si su **correo verificado** está en la lista de inscritos (`status = 'invited'`), entra directo; si no (o si solo coincide la cédula), queda en Por confirmar | Sección universitaria (valor por defecto) |
 
 - Las solicitudes de una sección las atiende su profesor; las de la institución, su administrador (no el de área).
-  Se pueden aprobar o rechazar una a una o en bloque ("Aprobar los de la lista", "Rechazar los demás").
+  Se pueden aprobar o rechazar una a una o en bloque: a quienes están en la lista, a quienes no están o a quienes se marquen.
+  Toda decisión en bloque y todo rechazo dicen antes a cuántos y a quiénes afecta y piden confirmación. Rechazar a quienes no están
+  en la lista nunca incluye a una persona marcada, y solo se decide sobre los nombres que se leyeron: quien llegue mientras tanto espera.
 - El código puede vencer (`code_expires_at`) y la sección puede tener cupo (`capacity`, controlado por disparador).
 - Al entrar a una sección aprobada, el estudiante queda también como estudiante de la institución.
 - Seguridad: los códigos no usan 0/O ni 1/I y se bloquea temporalmente a quien falla cinco intentos seguidos.

@@ -156,6 +156,9 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     expect(await screen.findByText('1 profesor por confirmar')).toBeTruthy();
     expect(screen.queryByText('Ana Pérez')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Rechazar a Luis Mora' }));
+    expect(screen.getByText('No entrará a la institución y le avisaremos. Podrá pedirlo otra vez con el código.')).toBeTruthy();
+    expect(client.reviewTeacher).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, rechazar' }));
     expect(client.reviewTeacher).toHaveBeenCalledWith(22, 'reject');
     expect(await screen.findByText('No hay profesores por confirmar.')).toBeTruthy();
   });
@@ -229,9 +232,16 @@ describe('AcademicScreen (pantalla 35, CU-03, CU-28)', () => {
     const { client } = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: /^SI3 · Sección 1/ }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Generar código nuevo' }));
+    expect(client.renewSectionCode).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Generar código nuevo' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, generar código nuevo' }));
     expect(client.renewSectionCode).toHaveBeenCalledWith(1);
     expect(await screen.findAllByText('NEW234')).toHaveLength(2);
     await fireEvent.press(screen.getByRole('button', { name: 'Archivar sección' }));
+    expect(screen.getByText(/^Su código dejará de funcionar y saldrá del panel del profesor/)).toBeTruthy();
+    expect(client.updateSection).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, archivar sección' }));
     expect(client.updateSection).toHaveBeenCalledWith(1, { isArchived: true });
   });
 

@@ -7,9 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { Confirmation } from '../../components/Confirmation';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
+import { Outcome, useResult } from '../../components/Outcome';
 import { TextLink } from '../../components/TextLink';
 import type { StudentPerformance } from '../../services/api/teacher';
 import { UNIT_MASTERY } from '../../services/review/queueOrder';
@@ -17,7 +19,7 @@ import { colors, fonts, radius } from '../../theme';
 import { lockedUnits } from './localSections';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { daysAgoText, decimalText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
+import { daysAgoText, decimalText, errorMessage, formatNationalId, MASTERY_NOTE, percentLabel, percentText, plural } from './texts';
 import { WeekActivity } from './WeekActivity';
 
 type Props = {
@@ -46,7 +48,7 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
     return { ...p, locked: lockedUnits(p.units, withCards) };
   });
   const { fontScale } = useWindowDimensions();
-  const [info, setInfo] = useState<string | null>(null);
+  const { result, show, clear } = useResult();
   const [error, setError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState<'choose' | 'confirm' | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -69,14 +71,14 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
   const unlock = async (unit: StudentPerformance['units'][number]) => {
     setBusy(true);
     setError(null);
-    setInfo(null);
+    clear();
     try {
       await client.unlockUnit(sectionId, studentId, unit.unitId, reason.trim());
       setUnlocking(null);
       setUnitId(null);
       setReason('');
       await reload();
-      setInfo(`Desbloqueaste la Unidad ${unit.number}.`);
+      show('unlock', `Desbloqueaste la Unidad ${unit.number}.`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -100,7 +102,7 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
   const remove = async () => {
     setBusy(true);
     setError(null);
-    setInfo(null);
+    clear();
     try {
       await client.removeStudent(sectionId, studentId);
       // Still busy from here on: the student is already out.
@@ -128,7 +130,7 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
                     <Text style={[t.onLightStrong, t.grow]}>Dominio general</Text>
                     {p.overall === null ? null : <Text style={styles.overall}>{percentText(p.overall)}</Text>}
                   </View>
-                  {p.overall === null ? <Text style={t.onLightSecondary}>Aún no ha repasado</Text> : null}
+                  <Text style={t.onLightSecondary}>{p.overall === null ? 'Aún no ha repasado' : MASTERY_NOTE}</Text>
                   {p.units.map((u) => {
                     const unit = unitName(u);
                     return (
@@ -207,7 +209,7 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
                   size="secondary"
                   tone="dark"
                   onPress={() => {
-                    setInfo(null);
+                    clear();
                     setUnlocking((v) => (v ? null : 'choose'));
                   }}
                   disabled={busy}
@@ -215,17 +217,19 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
                 />
               </View>
 
+              <Outcome result={result} at="unlock" />
               {unlocking && p.locked.length === 0 ? (
                 <Notice message={`Ahora ${name} no tiene unidades bloqueadas: puede estudiar las tarjetas de todas.`} />
               ) : unlocking === 'confirm' && chosen ? (
-                <View style={styles.panel}>
-                  <Notice
-                    message={`${name} recibirá las tarjetas nuevas de la ${unitName(chosen)} aunque no domine la anterior. No se puede deshacer.`}
-                  />
-                  {error ? <Notice tone="error" message={error} /> : null}
-                  <Button3D label="Sí, desbloquear unidad" tone="amber" disabled={busy} onPress={() => void unlock(chosen)} />
-                  <TextLink label="Cancelar" onPress={() => setUnlocking(null)} style={styles.center} />
-                </View>
+                <Confirmation
+                  title={`¿Desbloquear la Unidad ${chosen.number}?`}
+                  message={`${name} recibirá las tarjetas nuevas de la ${unitName(chosen)} aunque no domine la anterior. No se puede deshacer.`}
+                  confirmLabel="Sí, desbloquear unidad"
+                  busy={busy}
+                  error={error}
+                  onConfirm={() => void unlock(chosen)}
+                  onCancel={() => setUnlocking(null)}
+                />
               ) : unlocking ? (
                 <View style={styles.panel}>
                   <Text style={t.onDarkSecondary}>
@@ -266,7 +270,6 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
                 <Button3D label="Retirar de la sección" size="secondary" tone="dark" onPress={() => setRemoving(true)} />
               )}
 
-              {info ? <Notice message={info} /> : null}
               {error && !unlocking ? <Notice tone="error" message={error} /> : null}
             </>
           );

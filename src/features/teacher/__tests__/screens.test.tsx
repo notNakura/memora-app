@@ -179,6 +179,21 @@ describe('Invitar a la sección (26)', () => {
     expect(await screen.findByText('Guardamos el modo de ingreso.')).toBeTruthy();
   });
 
+  it('says how it ended next to what was touched, once', async () => {
+    const updateJoinSettings = jest.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Sin conexión.'));
+    await renderInvite(fakeClient({ updateJoinSettings }));
+    await fireEvent.press(await screen.findByText('Con aprobación'));
+    expect(await screen.findAllByRole('alert', { name: 'Sin conexión.' })).toHaveLength(1);
+    const shown = JSON.stringify(screen.toJSON());
+    expect(shown.indexOf('Con aprobación')).toBeLessThan(shown.indexOf('Sin conexión.'));
+    expect(shown.indexOf('Sin conexión.')).toBeLessThan(shown.indexOf('Lista de inscritos'));
+
+    await fireEvent.press(screen.getByText('GENERAR CÓDIGO NUEVO'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await fireEvent.press(screen.getByText('SÍ, GENERAR CÓDIGO NUEVO'));
+    expect(await screen.findByLabelText('Listo: el código nuevo es TQ7W9M.')).toBeTruthy();
+  });
+
   it('edits capacity and expiry, showing the server field error', async () => {
     const updateJoinSettings = jest
       .fn()
@@ -204,7 +219,7 @@ describe('Invitar a la sección (26)', () => {
   it('generates a new code after a confirmation', async () => {
     const { client } = await renderInvite();
     await fireEvent.press(await screen.findByText('GENERAR CÓDIGO NUEVO'));
-    expect(screen.getByText('El código, el enlace y el QR anteriores dejarán de funcionar.')).toBeTruthy();
+    expect(screen.getByText(/^El código, el enlace y el QR anteriores dejarán de funcionar/)).toBeTruthy();
     expect(client.regenerateCode).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText('SÍ, GENERAR CÓDIGO NUEVO'));
     expect(await screen.findByText('TQ7W9M')).toBeTruthy();
@@ -268,31 +283,57 @@ describe('Solicitudes de ingreso (27)', () => {
     expect(screen.getByText('V-30.118.402 · mariana.ortiz@gmail.com')).toBeTruthy();
   });
 
-  it('approves the ones on the list and rejects the others in bulk', async () => {
+  it('says from the start how to approve, and asks before approving the marked ones', async () => {
     const client = await renderRequests();
-    await fireEvent.press(await screen.findByText('APROBAR LOS DE LA LISTA'));
-    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'approve', [21]));
-    expect(await screen.findByText('Aprobaste 1 solicitud.')).toBeTruthy();
-    await fireEvent.press(screen.getByText('RECHAZAR LOS DEMÁS'));
-    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'reject', [22, 23]));
-    expect(await screen.findByText('Rechazaste 2 solicitudes.')).toBeTruthy();
+    expect(await screen.findByText(/^Toca a cada persona para marcarla/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Aprobar marcados' })).toBeDisabled();
+    await fireEvent.press(screen.getByText('Ricardo Luna'));
+    await fireEvent.press(screen.getByText('Kevin Duarte'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Aprobar marcados (2)' }));
+    expect(screen.getByRole('header', { name: '¿Aprobar a 2 personas?' })).toBeTruthy();
+    expect(screen.getByText('Ricardo Luna y Kevin Duarte.')).toBeTruthy();
+    expect(screen.getByText('Entrarán a la sección y les avisaremos.')).toBeTruthy();
+    expect(client.decide).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, aprobar a 2 personas' }));
+    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'approve', [22, 23]));
+    expect(await screen.findByText('Aprobaste 2 solicitudes.')).toBeTruthy();
   });
 
-  it('approves or rejects the selected rows', async () => {
+  it('rejecting the ones off the list never includes who is marked, and cancelling keeps the marks', async () => {
     const client = await renderRequests();
     await fireEvent.press(await screen.findByText('Ricardo Luna'));
-    await fireEvent.press(screen.getByText('Kevin Duarte'));
-    await fireEvent.press(screen.getByText('APROBAR SELECCIONADOS (2)'));
-    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'approve', [22, 23]));
+    await fireEvent.press(screen.getByRole('button', { name: 'Rechazar a 1 que no está en la lista' }));
+    expect(screen.getByText('Kevin Duarte.')).toBeTruthy();
+    expect(screen.getByText('No incluye a 1 persona que marcaste.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    expect(client.decide).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: /^Ricardo Luna/, checked: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Rechazar a 1 que no está en la lista' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, rechazar a 1 persona' }));
+    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'reject', [23]));
+    expect(client.decide).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the server conflict message', async () => {
-    const decide = jest
-      .fn()
-      .mockRejectedValue(new ApiError(409, 'SECTION_FULL', 'Esta sección ya no tiene cupo.'));
-    await renderRequests(fakeClient({ decide }));
-    await fireEvent.press(await screen.findByText('APROBAR LOS DE LA LISTA'));
-    expect(await screen.findByText('Esta sección ya no tiene cupo.')).toBeTruthy();
+  it('approves the ones on the list', async () => {
+    const client = await renderRequests();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Aprobar a 1 de la lista' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, aprobar a 1 persona' }));
+    await waitFor(() => expect(client.decide).toHaveBeenCalledWith(1, 'approve', [21]));
+  });
+
+  it('shows the server conflict message and the list as it is now', async () => {
+    const decide = jest.fn().mockRejectedValue(new ApiError(409, 'NOT_PENDING', 'Alguna solicitud ya fue atendida.'));
+    const client = await renderRequests(fakeClient({ decide }));
+    await fireEvent.press(await screen.findByText('Kevin Duarte'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Rechazar marcados (1)' }));
+    const now = await client.requests(1);
+    client.requests.mockResolvedValue({ ...now, requests: now.requests.slice(0, 2) });
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, rechazar a 1 persona' }));
+    expect(await screen.findByText('Alguna solicitud ya fue atendida.')).toBeTruthy();
+    expect(screen.queryByText('Kevin Duarte')).toBeNull();
+    // Whoever is gone no longer counts as marked.
+    expect(screen.getByRole('button', { name: 'Aprobar marcados' })).toBeDisabled();
   });
 
   it('shows an empty state without requests', async () => {

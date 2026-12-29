@@ -11,7 +11,7 @@ import type { RosterStudent } from '../../services/api/teacher';
 import { colors, fonts, radius, sizes } from '../../theme';
 import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { attentionText, initials, keepNumber, percentLabel, percentText, plural } from './texts';
+import { attentionText, initials, keepNumber, MASTERY_NOTE, percentLabel, percentText, plural } from './texts';
 
 type Props = {
   client: TeacherClient;
@@ -104,7 +104,12 @@ export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests,
                   {shown.length === 0 ? (
                     <Text style={t.onDarkSecondary}>Nadie requiere atención por ahora.</Text>
                   ) : (
-                    shown.map((s) => <StudentRow key={s.studentId} student={s} onPress={() => onStudent(s.studentId)} />)
+                    <>
+                      <Text style={t.onDarkSecondary}>{MASTERY_NOTE}</Text>
+                      {shown.map((s) => (
+                        <StudentRow key={s.studentId} student={s} onPress={() => onStudent(s.studentId)} />
+                      ))}
+                    </>
                   )}
                 </>
               )}
