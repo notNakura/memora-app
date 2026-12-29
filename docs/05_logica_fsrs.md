@@ -54,6 +54,7 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
 2. Ordenar de menor a mayor R (más riesgo primero).
 3. Agregar nuevas hasta `app_user.daily_new_limit`, descontando las que ya se vieron hoy.
 4. Intercalar materias y unidades. Un repaso se adelanta como máximo 9 puestos, para no perder el orden por riesgo.
+   Un mazo propio, que no tiene materia, se intercala como si fuera una.
 5. Unidades bloqueadas: no entran tarjetas **nuevas** de una unidad si la anterior no está dominada, salvo que exista
    un registro en `unit_unlock`. Las tarjetas que el estudiante ya empezó siguen saliendo cuando les toca, aunque la
    unidad anterior baje después del dominio exigido. Una unidad está dominada cuando al menos el 80 % de sus tarjetas (en los mazos del

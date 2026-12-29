@@ -165,13 +165,14 @@ Desbloqueos de unidades concedidos por el profesor a un estudiante.
 
 ## deck
 
-Conjunto de tarjetas de una materia creado por un estudiante o un profesor.
+Conjunto de tarjetas de una materia creado por un estudiante o un profesor. Sin materia es un mazo propio: no pertenece a
+ninguna institución, solo lo tiene su autor y siempre es `private`, así que no se publica ni se asigna.
 
 | Campo | Tipo | Nulo | Clave | Descripción |
 |---|---|---|---|---|
 | deck_id | INT | No | PK | Identificador único. |
 | author_id | INT | No | FK → app_user | Usuario que creó el mazo. |
-| subject_id | INT | No | FK → subject | Referencia a subject. |
+| subject_id | INT | Sí | FK → subject | Materia del mazo; nulo en un mazo propio. |
 | source_deck_id | INT | Sí | FK → deck | Mazo del que se copió; nulo si es original. |
 | client_id | UUID | Sí | UK (con author_id) | Lo genera la aplicación al crear o copiar un mazo; un reintento no lo duplica. No se descarga. |
 | name | VARCHAR(100) | No |  | Nombre del mazo. |

@@ -45,9 +45,9 @@ y el registro de una institución.
    - Si la cédula ya pertenece a otra cuenta verificada, no se permite continuar (se sugiere recuperar la contraseña).
 4. **Siguiente pantalla:** guía de inicio y luego, si no tiene ninguna membresía activa, la pantalla que
    corresponde a la elección del paso 1, que se guarda **solo en el teléfono** (`expo-secure-store`) hasta tener
-   una membresía: estudiante → Unirse a una sección (5); profesor → Mis instituciones (22). Si la verificación se
-   completa en otro teléfono y no hay elección guardada, se usa Unirse a una sección con un enlace visible a Mis
-   instituciones. Quien eligió "Coordino una institución" en el paso 1 hace los pasos 1 a 3 y luego va a Registrar mi
+   una membresía: estudiante → Inicio del estudiante (6), donde estudia con mazos propios y tiene a la vista Unirme a
+   una sección (5); profesor → Mis instituciones (22). Si la verificación se completa en otro teléfono y no hay elección
+   guardada, se usa Inicio del estudiante. Quien eligió "Coordino una institución" en el paso 1 hace los pasos 1 a 3 y luego va a Registrar mi
    institución (33), donde queda como `institution_admin`.
 5. **Correo sin verificar:** mientras no se verifique, repetir el paso 1 con ese correo reemplaza la contraseña y
    envía un código nuevo (sirve también para reclamar una cuenta precargada). Las cuentas del paso 1 sin verificar

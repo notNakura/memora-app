@@ -10,7 +10,7 @@ import { colors, spacing } from '../../theme';
 import { ScreenHeader } from './ScreenHeader';
 
 const USES: { value: SignupChoice; title: string; description: string }[] = [
-  { value: 'student', title: 'Soy estudiante', description: 'Te unes a tu sección con su código' },
+  { value: 'student', title: 'Soy estudiante', description: 'Estudias por tu cuenta o en tu sección' },
   { value: 'teacher', title: 'Soy profesor', description: 'Te unes a tu institución y ella confirma tu rol' },
   { value: 'institution', title: 'Coordino una institución', description: 'Registras tu universidad, instituto o curso' },
 ];

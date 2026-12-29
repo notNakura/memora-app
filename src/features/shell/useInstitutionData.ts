@@ -15,7 +15,8 @@ const SERVER_FAILED = 'No pudimos descargar tus datos: el servidor de Memora tuv
 
 type Input<T> = {
   userId: number;
-  institutionId: number;
+  /** Null for who studies without an institution. */
+  institutionId: number | null;
   /** Keep it with useCallback: a new function reads the data again. */
   read: (db: SyncDatabase, now: Date) => Promise<T>;
   /** Shown when `read` fails. */

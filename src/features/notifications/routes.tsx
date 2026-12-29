@@ -27,12 +27,12 @@ export function NoticesRoute() {
   const { activeInstitutionId } = useSession();
   const active = user?.memberships.filter((m) => m.status === 'active') ?? [];
   const current = active.find((m) => m.institutionId === activeInstitutionId) ?? active[0];
-  if (!user || !current) return null;
-  return <Notices key={user.id} user={user} institutionId={current.institutionId} />;
+  if (!user) return null;
+  return <Notices key={user.id} user={user} institutionId={current?.institutionId ?? null} />;
 }
 
 /** `institutionId` only tells whether the first download is done: the notices are those of every institution. */
-function Notices({ user, institutionId }: { user: User; institutionId: number }) {
+function Notices({ user, institutionId }: { user: User; institutionId: number | null }) {
   const db: SyncDatabase = useSQLiteContext();
   const router = useRouter();
   const openView = useOpenView(user);
@@ -104,7 +104,8 @@ function useOpenView(user: User) {
     const role = (Object.keys(SHELL_OF) as View['role'][]).find((r) => SHELL_OF[r] === shell);
     const institutionId = role ? institutionForRole(user.memberships, role, activeInstitutionId) : null;
     const current = role && institutionId !== null ? { institutionId, role } : null;
-    const destination: Destination | null = await destinationOf(db, { userId: user.id, notice, current });
+    const isAlone = role === 'student' && institutionId === null;
+    const destination: Destination | null = await destinationOf(db, { userId: user.id, notice, current, isAlone });
     if (destination === null) return null;
     if ('refused' in destination) return destination.refused;
     const { href, view, isTab } = destination;

@@ -10,7 +10,14 @@ import { type LockedUnit, readLockedUnits } from './lockedUnits';
 export type DeckContent = Pick<
   DeckDetail,
   'name' | 'visibility' | 'authorName' | 'isOwn' | 'cardCount' | 'isEndorsed' | 'endorsedBy' | 'units'
-> & { subjectId: number; subjectName: string; preview: PreviewCard[] };
+> & {
+  /** Null in a personal deck. */
+  subjectId: number | null;
+  subjectName: string | null;
+  preview: PreviewCard[];
+};
+export const isPersonal = ({ subjectId }: Pick<DeckContent, 'subjectId'>) => subjectId === null;
+
 type PreviewCard = { cardId: number; front: string; back: string; picture: CardPicture | null };
 
 /** What the person does with the deck, known by the phone even when the deck itself is not downloaded. */
@@ -30,7 +37,7 @@ export type LocalDeck = {
   study: DeckStudy;
 };
 
-export type DeckScope = { userId: number; institutionId: number; role: DeckRole; deckId: number };
+export type DeckScope = { userId: number; institutionId: number | null; role: DeckRole; deckId: number };
 
 /** As many as the server shows. */
 const PREVIEW_CARDS = 3;

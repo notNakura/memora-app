@@ -22,10 +22,11 @@ export type PushResponse = { results: ChangeResult[]; conflicts: number };
 export type PullResponse = { cursor: string; tables: Record<string, SyncRow[]> };
 
 export const syncApi = {
-  pull: (accessToken: string, since: string | null) =>
-    request<PullResponse>(since ? `/sync/pull?since=${encodeURIComponent(since)}` : '/sync/pull', {
-      token: accessToken,
-    }),
+  /** `personalDecks`: also the decks without a subject, which only a phone that can keep them asks for. */
+  pull: (accessToken: string, since: string | null, { personalDecks = false }: { personalDecks?: boolean } = {}) => {
+    const params = [...(since ? [`since=${encodeURIComponent(since)}`] : []), ...(personalDecks ? ['personalDecks=true'] : [])];
+    return request<PullResponse>(`/sync/pull${params.length ? `?${params.join('&')}` : ''}`, { token: accessToken });
+  },
   push: (accessToken: string, body: PushRequest) =>
     request<PushResponse>('/sync/push', { method: 'POST', body, token: accessToken }),
 };

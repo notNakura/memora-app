@@ -47,7 +47,7 @@ describe('AuthScreen (pantalla 01, paso 1 de 3)', () => {
     expect(screen.getByText('Paso 1 de 3 · luego confirmas tu correo')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Crear cuenta' })).toBeSelected();
     expect(screen.getByText('Usa al menos 8 caracteres.')).toBeTruthy();
-    expect(screen.getByText('Luego te unes a tu sección con su código')).toBeTruthy();
+    expect(screen.getByText('Estudias por tu cuenta o en tu sección')).toBeTruthy();
     expect(screen.getByText('Luego te unes a tu institución y ella confirma tu rol')).toBeTruthy();
     expect(screen.getByText('Luego registras tu universidad o curso')).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();

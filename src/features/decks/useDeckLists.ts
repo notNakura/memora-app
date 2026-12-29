@@ -11,8 +11,8 @@ import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } fro
 
 export type MyDecks = DeckLists & {
   drafts: DraftSummary[];
-  /** False when a student without decks has no subject to create one of: no section, or only archived ones. */
-  canCreate?: boolean;
+  /** False when a student has no section, or only archived ones: the decks they make are personal. */
+  inSection?: boolean;
 };
 
 /** A connection that never answers must not keep the screen loading. */
@@ -21,7 +21,7 @@ export const NOT_DOWNLOADED = 'No pudimos descargar tus mazos. Revisa tu conexi√
 export const SERVER_FAILED = 'No pudimos descargar tus mazos: el servidor de Memora tuvo un problema. Intenta de nuevo en unos minutos.';
 const NOT_READ = 'No pudimos leer tus mazos. Intenta de nuevo.';
 
-export function useDeckLists(userId: number, institutionId: number, role: DeckRole) {
+export function useDeckLists(userId: number, institutionId: number | null, role: DeckRole) {
   const db: SyncDatabase = useSQLiteContext();
   const [state, setState] = useState<Loaded<MyDecks>>({ status: 'loading' });
   const latest = useRef(0);
@@ -40,9 +40,8 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
         return show({ status: 'error', message: serverFailed ? SERVER_FAILED : NOT_DOWNLOADED });
       }
       const lists = await readDeckLists(db, { userId, institutionId, role });
-      const isEmptyStudent = role === 'student' && lists.mine.length === 0;
-      const canCreate = !isEmptyStudent || (await readFormSubjects(db, { userId, institutionId, role })).length > 0;
-      show({ status: 'ready', data: { ...lists, canCreate, drafts: await listDrafts(db, { userId, institutionId }) } });
+      const inSection = role === 'teacher' || (await readFormSubjects(db, { userId, institutionId, role })).length > 0;
+      show({ status: 'ready', data: { ...lists, inSection, drafts: await listDrafts(db, { userId, institutionId }) } });
     } catch {
       show({ status: 'error', message: NOT_READ });
     }

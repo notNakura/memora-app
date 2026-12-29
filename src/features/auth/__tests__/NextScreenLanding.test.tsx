@@ -29,9 +29,9 @@ const renderLanding = (props: Partial<Parameters<typeof NextScreenLanding>[0]> =
   );
 
 describe('NextScreenLanding (temporary)', () => {
-  it('says the next screen is Unirse a una sección by default', async () => {
+  it('says the next screen is Inicio del estudiante by default', async () => {
     await renderLanding();
-    expect(screen.getByText('Siguiente pantalla: Unirse a una sección (5). Aún no está disponible.')).toBeTruthy();
+    expect(screen.getByText('Siguiente pantalla: Inicio del estudiante (6). Aún no está disponible.')).toBeTruthy();
   });
 
   it('says Mis instituciones for the teacher choice', async () => {

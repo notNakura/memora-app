@@ -16,8 +16,10 @@ export const DATABASE_NAME = 'memora.db';
  * 7: card.image_id and image_zones, instead of image_url, which nothing ever wrote. The files are in services/cardImages.
  * 8: question.review_card_id, sent by the pull: the card a right answer of the diagnostic counts for. Every pull brings
  *    all the questions, so the next one fills it.
+ * 9: deck.subject_id admits null: a personal deck, which belongs to no institution. SQLite cannot take a NOT NULL away, so
+ *    the table is made again. The sync only asks for those decks when the table admits them (services/sync/syncNow.ts).
  */
-export const DATABASE_VERSION = 8;
+export const DATABASE_VERSION = 9;
 
 /**
  * Whose is each change queued before version 5: what the change says, then its key, then the local record it belongs
@@ -39,6 +41,33 @@ UPDATE pending_change SET rejected_reason = NULL
  WHERE user_id IS NOT NULL AND rejected_reason = 'No puedes enviar datos de otra persona.';`;
 
 /**
+ * Foreign keys have to be off (see migrateDbIfNeeded): with them on, dropping the table would delete its assignments,
+ * endorsements and subscriptions. The other tables name `deck`, so they point to the new one after the rename. Named
+ * columns: in a phone upgraded from version 3 author_name is the last one.
+ */
+const DECK_COLUMNS =
+  'deck_id, author_id, subject_id, source_deck_id, name, description, visibility, is_hidden, is_deleted, author_name, created_at, updated_at';
+const DECK_WITHOUT_SUBJECT = `CREATE TABLE deck_new (
+    deck_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_id       INT           NOT NULL REFERENCES app_user(user_id),
+    subject_id      INT           REFERENCES subject(subject_id),
+    source_deck_id  INT           REFERENCES deck(deck_id) ON DELETE SET NULL,
+    name            VARCHAR(100)  NOT NULL,
+    description     VARCHAR(300),
+    visibility      VARCHAR(12)   NOT NULL DEFAULT 'private'
+                    CHECK (visibility IN ('private','section','institution')),
+    is_hidden       INTEGER       NOT NULL DEFAULT 0,
+    is_deleted      INTEGER       NOT NULL DEFAULT 0,
+    author_name     TEXT,
+    created_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (subject_id IS NOT NULL OR visibility = 'private')
+);
+INSERT INTO deck_new (${DECK_COLUMNS}) SELECT ${DECK_COLUMNS} FROM deck;
+DROP TABLE deck;
+ALTER TABLE deck_new RENAME TO deck;`;
+
+/**
  * Changes that bring a phone from version 2 to DATABASE_VERSION, in order (key = version reached). memora_sqlite.sql
  * already includes them, so a new database never runs them.
  */
@@ -55,6 +84,7 @@ ALTER TABLE attempt ADD COLUMN started_here INTEGER NOT NULL DEFAULT 0;`,
 ALTER TABLE card ADD COLUMN image_id TEXT;
 ALTER TABLE card ADD COLUMN image_zones TEXT;`,
   8: 'ALTER TABLE question ADD COLUMN review_card_id INT;',
+  9: DECK_WITHOUT_SUBJECT,
 };
 
 /** Minimal surface shared by expo-sqlite's SQLiteDatabase and test doubles. */
@@ -89,9 +119,19 @@ export async function migrateDbIfNeeded(db: MigratableDatabase): Promise<void> {
     .filter((v) => v > currentVersion)
     .sort((a, b) => a - b)
     .map((v) => UPGRADES[v]);
-  // The version is saved inside the same transaction, so an app closed mid-upgrade never leaves new
-  // columns with the old version (which made every later start fail with "duplicate column").
-  await db.execAsync(
-    `BEGIN;\n${inPlace ? steps.join('\n') : SQLITE_SCHEMA}\nPRAGMA user_version = ${DATABASE_VERSION};\nCOMMIT;`,
-  );
+  // Foreign keys cannot be switched inside a transaction, and version 9 needs them off.
+  await db.execAsync('PRAGMA foreign_keys = OFF;');
+  try {
+    // The version is saved inside the same transaction, so an app closed mid-upgrade never leaves new
+    // columns with the old version (which made every later start fail with "duplicate column").
+    await db.execAsync(
+      `BEGIN;\n${inPlace ? steps.join('\n') : SQLITE_SCHEMA}\nPRAGMA user_version = ${DATABASE_VERSION};\nCOMMIT;`,
+    );
+  } catch (err) {
+    // The phone stays as it was. Without an open transaction there is nothing to undo.
+    await db.execAsync('ROLLBACK;').catch(() => undefined);
+    throw err;
+  } finally {
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+  }
 }

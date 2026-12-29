@@ -21,7 +21,7 @@ export type AuthMode = 'login' | 'register';
 const UNEXPECTED = 'Ocurrió un error inesperado. Intenta de nuevo.';
 
 const USES: { value: SignupChoice; title: string; description: string }[] = [
-  { value: 'student', title: 'Soy estudiante', description: 'Luego te unes a tu sección con su código' },
+  { value: 'student', title: 'Soy estudiante', description: 'Estudias por tu cuenta o en tu sección' },
   { value: 'teacher', title: 'Soy profesor', description: 'Luego te unes a tu institución y ella confirma tu rol' },
   { value: 'institution', title: 'Coordino una institución', description: 'Luego registras tu universidad o curso' },
 ];

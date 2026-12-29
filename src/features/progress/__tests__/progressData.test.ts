@@ -5,7 +5,7 @@ import { getDailyQueue } from '../../../services/review';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { readMasteredUnit } from '../../../services/review/mastery';
 import { dotsOf, loadProgress, masteryPercent, nextGoal } from '../progressData';
-import { goalTexts, masteredUnitsText } from '../progressTexts';
+import { emptyTexts, goalTexts, masteredUnitsText, scopeText } from '../progressTexts';
 
 jest.mock('../../../services/sync', () => ({}));
 
@@ -34,7 +34,7 @@ async function openStudy() {
       }
     }
   };
-  const progress = (institutionId = 1) => loadProgress(db, { userId: 3, institutionId, now });
+  const progress = (institutionId: number | null = 1) => loadProgress(db, { userId: 3, institutionId, now });
   return { raw, db, cards, progress };
 }
 
@@ -170,4 +170,20 @@ it('never rounds up to 100 %, and shares the points without losing a state', () 
   expect(dotsOf([22, 18, 8, 12])).toEqual([22, 18, 8, 12]);
   const dots = dotsOf([5000, 1, 0, 1]);
   expect(dots).toEqual([58, 1, 0, 1]);
+});
+
+it('the personal decks count with the active institution, and still do without it or while it is suspended', async () => {
+  const { raw, cards, progress } = await openStudy();
+  raw.exec("INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (9, 3, NULL, 'Inglés')");
+  cards(1, 11, ['learning']);
+  cards(9, null, ['mastered', null]);
+  const both = await progress();
+  expect(both).toMatchObject({ total: 3, hasPersonal: true });
+  expect(scopeText(both)).toBe('Tus tarjetas en UNERG y en tus mazos propios');
+  raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  for (const data of [await progress(), await progress(null)]) {
+    expect(data).toMatchObject({ total: 2, mastery: 50, goal: { kind: 'streak' } });
+    expect(emptyTexts(data)).toBeNull();
+    expect(scopeText(data)).toBe('Las tarjetas de tus mazos propios');
+  }
 });

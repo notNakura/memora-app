@@ -11,7 +11,6 @@ describe('shellFor (docs/08_navegacion.md, Arranque)', () => {
 
   it('keeps every other start screen outside the shells', () => {
     expect(shellFor({ name: 'guide', screen: 4 })).toBeNull();
-    expect(shellFor({ name: 'joinSection', screen: 5 })).toBeNull();
     expect(shellFor({ name: 'myInstitutions', screen: 22 })).toBeNull();
     expect(shellFor({ name: 'registerInstitution', screen: 33 })).toBeNull();
   });

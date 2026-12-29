@@ -5,6 +5,7 @@
 // Visual reference: design/pantallas_png/22_Mis_instituciones.png
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button3D } from '../../components/Button3D';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
 import type { Membership, MembershipRole, User } from '../../services/api/client';
@@ -14,6 +15,7 @@ import { colors, fonts, spacing, typography } from '../../theme';
 import { awaitsTeacherRole } from '../auth/startRoute';
 import { PendingList } from '../onboarding/PendingList';
 import { pendingRequests, ROLE_LABELS } from '../onboarding/pendingRequests';
+import type { StudyAlone } from './useStudyAlone';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { INSTITUTION_TYPE_LABELS, JoinInstitution } from './JoinInstitution';
 
@@ -76,11 +78,19 @@ type Props = {
   /** A 6-character code belongs to a section: screen 5 opens with it. */
   onSectionCode: (code: string) => void;
   onRegisterInstitution: () => void;
+  studyAlone?: StudyAlone;
   /** «Actualizar» of the requests waiting. */
   onCheckRequests: () => Promise<boolean>;
   /** Only while the person has no other screen to do it from (Ajustes y cuenta needs an active membership). */
   onSignOut?: () => void;
   onBack?: () => void;
+};
+
+/** The student's screens without an institution, for who is not a student in any. */
+const STUDY_ALONE = {
+  title: 'Estudiar por mi cuenta',
+  description: 'Tus mazos propios y tu repaso',
+  meanwhile: 'Mientras tanto puedes estudiar con mazos hechos por ti.',
 };
 
 export function MyInstitutionsScreen({
@@ -94,19 +104,22 @@ export function MyInstitutionsScreen({
   initialCode,
   onSectionCode,
   onRegisterInstitution,
+  studyAlone,
   onCheckRequests,
   onSignOut,
   onBack,
 }: Props) {
   const rows = activeInstitutions(user.memberships);
   // Without one chosen, the open one is where the application starts: the widest role, in its first institution (startRoute).
-  const startRole = ROLE_ORDER.find((role) => rows.some((row) => row.role === role));
+  // Who studied on their own and was then let in as a student stays in the student's view.
+  const wanted = activeInstitutionId === null && activeRole ? [activeRole, ...ROLE_ORDER] : ROLE_ORDER;
+  const startRole = wanted.find((role) => rows.some((row) => row.role === role));
   const openId = rows.some((row) => row.id === activeInstitutionId)
     ? activeInstitutionId
     : rows.find((row) => row.role === startRole)?.id;
   const chosenRoleIsActive = rows.some((row) => row.id === openId && row.role === activeRole);
   const isSelected = (row: InstitutionRow) =>
-    row.id === openId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
+    !studyAlone?.isOpen && row.id === openId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
   const hasInstitution = rows.length > 0;
   const choice = 'Elige la institución activa para ver sus secciones, mazos y evaluaciones.';
   const lead = hasInstitution
@@ -138,10 +151,19 @@ export function MyInstitutionsScreen({
                 onPress={() => (row.sendsRole ? onSelect(row.id, row.role) : onSelect(row.id))}
               />
             ))}
+            {studyAlone ? (
+              <OptionRow title={STUDY_ALONE.title} description={STUDY_ALONE.description} selected={studyAlone.isOpen} onPress={studyAlone.onOpen} />
+            ) : null}
           </View>
         ) : null}
 
         <PendingList items={pendingRequests(user)} onRefresh={onCheckRequests} />
+        {!hasInstitution && studyAlone && !studyAlone.isOpen ? (
+          <View style={styles.alone}>
+            <Text style={typography.secondary}>{STUDY_ALONE.meanwhile}</Text>
+            <Button3D label={STUDY_ALONE.title} size="secondary" tone="dark" onPress={studyAlone.onOpen} />
+          </View>
+        ) : null}
 
         <JoinInstitution
           label={hasInstitution ? 'Unirme a otra institución' : 'Unirme a una institución'}
@@ -169,6 +191,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: spacing.screenX, paddingBottom: 28, gap: 18 },
   lead: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.textSecondaryOnDark },
   rows: { gap: 10 },
+  alone: { gap: 12 },
   footer: { marginTop: 'auto', gap: 8 },
   centered: { textAlign: 'center' },
   center: { alignSelf: 'center' },

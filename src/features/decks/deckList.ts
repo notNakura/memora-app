@@ -7,7 +7,8 @@ export type DeckRole = 'student' | 'teacher';
 export type DeckSummary = {
   deckId: number;
   name: string;
-  subjectName: string;
+  /** Null in a personal deck, which has no subject and belongs to no institution. */
+  subjectName: string | null;
   /** Null when the author chose not to show it. */
   authorName: string | null;
   isOwn: boolean;
@@ -28,14 +29,15 @@ export type DeckSummary = {
 
 export type DeckLists = { assigned: DeckSummary[]; mine: DeckSummary[] };
 
-type Scope = { userId: number; institutionId: number; role: DeckRole; today?: Date };
+/** `institutionId` is null for who is in none: they only have their personal decks. */
+type Scope = { userId: number; institutionId: number | null; role: DeckRole; today?: Date };
 
 /** A deck of the local database, before it is told apart as assigned or own. */
 export type DeckRow = {
   deck_id: number;
   name: string;
-  subject_id: number;
-  subject_name: string;
+  subject_id: number | null;
+  subject_name: string | null;
   author_name: string | null;
   is_own: number;
   visibility: 'private' | 'section' | 'institution';
@@ -91,12 +93,13 @@ SELECT * FROM (
          COALESCE(p.total, 0) AS total, COALESCE(p.reviewed, 0) AS reviewed,
          COALESCE(p.mastered, 0) AS mastered, COALESCE(p.in_review, 0) AS in_review
     FROM deck d
-    JOIN subject subj ON subj.subject_id = d.subject_id
-    JOIN area a ON a.area_id = subj.area_id
-    JOIN me ON me.institution_id = a.institution_id
+    JOIN me
+    LEFT JOIN subject subj ON subj.subject_id = d.subject_id
+    LEFT JOIN area a ON a.area_id = subj.area_id
     LEFT JOIN exam ON exam.deck_id = d.deck_id
     LEFT JOIN progress p ON p.deck_id = d.deck_id
    WHERE NOT d.is_deleted AND NOT d.is_hidden
+     AND (a.institution_id = me.institution_id OR (d.subject_id IS NULL AND d.author_id = me.user_id))
 ) WHERE ${where}`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -119,7 +122,8 @@ const byExamThenName = (a: DeckSummary, b: DeckSummary) =>
     : (a.daysToExam ?? Infinity) - (b.daysToExam ?? Infinity);
 
 /**
- * Decks of the person in one institution: assigned to their sections, and created or added by them.
+ * Decks of the person in one institution: assigned to their sections, and created or added by them. The personal ones
+ * are in every institution, and also without one.
  * `withLockedUnits: false` leaves lockedUnits empty: finding them builds the whole daily queue.
  */
 export async function readDeckLists(
@@ -150,7 +154,7 @@ export async function readDeckLists(
   return { assigned: pick((row) => row.is_assigned), mine: pick((row) => row.is_mine) };
 }
 
-/** Any deck of the institution that is on the phone, studied or not; null without one or when it is hidden or deleted. */
+/** Any deck of the institution that is on the phone, studied or not, or a personal one; null without one or when it is hidden or deleted. */
 export const readDeckRow = (
   db: SyncDatabase,
   { userId, institutionId, role, today = new Date() }: Scope,
@@ -165,7 +169,7 @@ export async function readHiddenDeckIds(db: SyncDatabase): Promise<Set<number>> 
 }
 
 /**
- * Whether this phone already has the data of the institution: 'waiting' until the first sync that includes it
+ * Whether this phone already has the data of the institution, or the person's own ones without it: 'waiting' until the first sync that includes it
  * ends (first sign-in, institution just joined), 'failed' when the last sync could not download it.
  */
 export async function institutionDownload(
@@ -173,11 +177,14 @@ export async function institutionDownload(
   { userId, institutionId }: Pick<Scope, 'userId' | 'institutionId'>,
   syncing: boolean,
 ): Promise<'ready' | 'waiting' | 'failed'> {
-  const member = await db.getFirstAsync(
-    "SELECT 1 FROM membership WHERE user_id = ? AND institution_id = ? AND status = 'active' LIMIT 1",
-    [userId, institutionId],
-  );
-  if (member) return 'ready';
+  const found =
+    institutionId === null
+      ? await db.getFirstAsync('SELECT 1 FROM app_user WHERE user_id = ?', [userId])
+      : await db.getFirstAsync("SELECT 1 FROM membership WHERE user_id = ? AND institution_id = ? AND status = 'active' LIMIT 1", [
+          userId,
+          institutionId,
+        ]);
+  if (found) return 'ready';
   if (syncing) return 'waiting';
   const last = await db.getFirstAsync<{ cursor: string | null }>(
     'SELECT cursor FROM sync_log WHERE user_id = ? ORDER BY sync_id DESC LIMIT 1',
@@ -185,5 +192,6 @@ export async function institutionDownload(
   );
   if (!last) return 'waiting';
   // A run that could not receive the server's data has no cursor.
-  return last.cursor === null ? 'failed' : 'ready';
+  // Every download brings the person: without it, their data went when another account used this phone.
+  return last.cursor === null || institutionId === null ? 'failed' : 'ready';
 }

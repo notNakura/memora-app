@@ -23,6 +23,9 @@ export async function readAssessData(db: SyncDatabase, { userId, institutionId, 
 /** The assessments that can be presented now, or are halfway, and the plans with cards left. */
 export type Pending = AssessData;
 
+/** Without an institution there are no assessments. */
+export const NOTHING_PENDING: { assessments: AssessmentSummary[]; pending: Pending } = { assessments: [], pending: { assessments: [], results: [] } };
+
 /** Nothing of a suspended institution: it is only shown. */
 export async function readPending(db: SyncDatabase, input: Input): Promise<{ assessments: AssessmentSummary[]; pending: Pending }> {
   const { assessments, results } = await readAssessData(db, input);

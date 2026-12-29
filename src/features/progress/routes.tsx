@@ -13,11 +13,11 @@ import { ProgressScreen } from './ProgressScreen';
 export function ProgressRoute() {
   const { user } = useSession();
   const institutionId = useOpenedStudentInstitution();
-  if (!user || institutionId === null) return null;
+  if (!user) return null;
   return <Progress key={institutionId} userId={user.id} institutionId={institutionId} />;
 }
 
-function Progress({ userId, institutionId }: { userId: number; institutionId: number }) {
+function Progress({ userId, institutionId }: { userId: number; institutionId: number | null }) {
   const router = useRouter();
   const open = useOpenOnce();
   const read = useCallback(

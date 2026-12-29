@@ -3,7 +3,7 @@
  */
 // Mazos (17) against the real local schema (Node's SQLite).
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
-import { readDeckLists, readHiddenDeckIds, type DeckRole } from '../deckList';
+import { readDeckLists, readDeckRow, readHiddenDeckIds, type DeckRole } from '../deckList';
 
 const TODAY = new Date(2026, 9, 10, 23, 30);
 const STUDENT = 3;
@@ -53,6 +53,16 @@ describe('which decks appear', () => {
     expect(names((await read('student')).mine)).toEqual(['Agregado', 'Creado']);
     // Deck 1 of the seed was created by the teacher.
     expect(names((await read('teacher')).mine)).toEqual(['Modelo ER']);
+  });
+
+  it('Mis mazos: the personal decks of the person, in any institution and without one; nobody else’s', async () => {
+    const personal = (id: number, name: string, author: number) =>
+      `INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (${id}, ${author}, NULL, '${name}');`;
+    const { db, read } = await open(personal(11, 'Inglés', STUDENT) + personal(12, 'Ajeno', 8) + deck(13, 'De la materia', STUDENT));
+    expect((await read()).mine.map((d) => [d.name, d.subjectName])).toEqual([['De la materia', 'SI III'], ['Inglés', null]]);
+    const alone = await readDeckLists(db, { userId: STUDENT, institutionId: null, role: 'student' });
+    expect([names(alone.assigned), names(alone.mine)]).toEqual([[], ['Inglés']]);
+    expect(await readDeckRow(db, { userId: STUDENT, institutionId: null, role: 'student' }, 12)).toBeNull();
   });
 
   it('a personal exam date on an assigned deck does not repeat it in Mis mazos', async () => {

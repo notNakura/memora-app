@@ -2,16 +2,16 @@
 // teacher: decks assigned to their sections and their own ones, read from the phone, and the ones of the institution,
 // which need a connection. Visual reference: design/pantallas_png/17_Mazos.png
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
-import { tapFeedback } from '../../components/feedback';
 import { IconButton3D } from '../../components/IconButton3D';
-import { EnterIcon, PlusIcon } from '../../components/icons';
+import { PlusIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
-import { colors, fonts, radius, spacing, typography } from '../../theme';
+import { colors, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
+import { JoinSectionRow } from '../sections/JoinSectionRow';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { EmptyState, LoadGate, type Loaded } from '../teacher/parts';
 import { DeckCard } from './DeckCard';
@@ -55,18 +55,23 @@ const EMPTY: Record<LocalTab, Record<DeckRole, { title: string; message: string 
   },
 };
 
-/** Mis mazos of a student without a section: the + button would lead nowhere. */
+/** Mis mazos of a student without a section: what they make is only for them. */
 const NO_SECTION = {
   title: 'Aún no tienes mazos',
-  message:
-    'Para crear uno necesitas una sección, porque cada mazo es de una de sus materias. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
+  message: 'Haz el primero con tus propias tarjetas y repásalas en Hoy. No necesitas una sección: será un mazo propio, solo para ti.',
+};
+
+const NO_INSTITUTION = {
+  title: 'Aún no estás en una institución',
+  message: 'Cuando te unas a tu sección, aquí verás los mazos que se comparten con toda tu institución.',
 };
 
 type Props = {
   role: DeckRole;
   state: Loaded<MyDecks>;
   onRetry: () => void;
-  loadCatalog: LoadCatalog;
+  /** Null without an institution, which is whose decks they are. */
+  loadCatalog: LoadCatalog | null;
   /** Opens Detalle del mazo (18). */
   onOpenDeck: (deckId: number) => void;
   /** Opens Nuevo mazo (19). */
@@ -85,7 +90,7 @@ type Props = {
 export function DecksScreen(props: Props) {
   const paddingBottom = useTabBarSpace();
   const { role, state, onRetry, loadCatalog, onOpenDeck, onNewDeck, onOpenDraft, onDeleteDraft, saved, onReports, onJoinSection } = props;
-  const [tab, setTab] = useState<DeckTab>('assigned');
+  const [tab, setTab] = useState<DeckTab>(loadCatalog ? 'assigned' : 'mine');
   const savedAt = saved?.at;
   useEffect(() => {
     if (savedAt) setTab('mine');
@@ -93,6 +98,7 @@ export function DecksScreen(props: Props) {
   // Its deck was published, or rejected, since.
   const outdated =
     saved?.saved.startsWith('queued') && state.status === 'ready' && !state.data.drafts.some((d) => d.status === 'queued' || d.status === 'sent');
+  const isOutside = tab === 'institution' ? loadCatalog === null : state.status === 'ready' && state.data.inSection === false;
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
@@ -106,15 +112,15 @@ export function DecksScreen(props: Props) {
           <TabSwitch accessibilityLabel="Tipo de mazo" tabs={TABS} value={tab} onChange={setTab} />
           {tab === 'mine' && saved && !outdated ? <Notice message={saved.notice} /> : null}
           {tab === 'institution' ? (
-            <InstitutionTab load={loadCatalog} onOpenDeck={onOpenDeck} />
+            loadCatalog ? <InstitutionTab load={loadCatalog} onOpenDeck={onOpenDeck} /> : <EmptyState {...NO_INSTITUTION} />
           ) : (
             <LoadGate state={state} onRetry={onRetry}>
               {(lists) =>
                 lists[tab].length === 0 && !(tab === 'mine' && lists.drafts.length > 0) ? (
-                  tab === 'mine' && onJoinSection && lists.canCreate === false ? (
+                  tab === 'mine' && lists.inSection === false ? (
                     <View style={styles.list}>
                       <EmptyState {...NO_SECTION} />
-                      <Button3D label="Unirme a una sección" onPress={onJoinSection} />
+                      <Button3D label="Hacer mi primer mazo" onPress={onNewDeck} />
                     </View>
                   ) : (
                     <EmptyState {...EMPTY[tab][role]} />
@@ -133,7 +139,7 @@ export function DecksScreen(props: Props) {
                         onPress={() => onOpenDeck(deck.deckId)}
                       />
                     ))}
-                    {tab === 'mine' && lists.mine.some((d) => d.isOwn) ? (
+                    {tab === 'mine' && lists.mine.some((d) => d.isOwn && d.subjectName !== null) ? (
                       <Button3D label="Reportes de mis tarjetas" size="secondary" tone="dark" onPress={onReports} />
                     ) : null}
                   </View>
@@ -141,25 +147,10 @@ export function DecksScreen(props: Props) {
               }
             </LoadGate>
           )}
-          {tab === 'assigned' && onJoinSection ? <JoinSectionRow onPress={onJoinSection} /> : null}
+          {onJoinSection && (tab === 'assigned' || isOutside) ? <JoinSectionRow onPress={onJoinSection} /> : null}
         </View>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function JoinSectionRow({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Unirme a una sección con código"
-      onPressIn={tapFeedback}
-      onPress={onPress}
-      style={({ pressed }) => [styles.join, pressed && styles.joinPressed]}
-    >
-      <EnterIcon color={colors.textSecondaryOnDark} />
-      <Text style={styles.joinText}>Unirme a una sección con código</Text>
-    </Pressable>
   );
 }
 
@@ -169,19 +160,4 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: 560, gap: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   list: { gap: 12 },
-  // Dashed edge in inputBorder: the mockup's #2E3970 does not reach 3:1 against the background.
-  join: {
-    minHeight: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: radius.field,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.inputBorder,
-  },
-  joinPressed: { backgroundColor: colors.surface },
-  joinText: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 15, color: colors.textSecondaryOnDark },
 });

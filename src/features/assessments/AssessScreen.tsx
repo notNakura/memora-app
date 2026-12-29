@@ -5,7 +5,9 @@ import { Card3D } from '../../components/Card3D';
 import { tapFeedback } from '../../components/feedback';
 import { Notice } from '../../components/Notice';
 import type { Rejection } from '../../services/sync/refusedAttempts';
+import type { User } from '../../services/api/client';
 import { base3D, colors, fonts, radius } from '../../theme';
+import { WithoutSection } from '../sections/JoinSectionRow';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
 import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, ELSEWHERE_CLOSED, factsText, PAUSED, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
@@ -13,7 +15,11 @@ import type { AttemptResult } from './attemptResults';
 
 type Props = {
   /** `at`: when it was read; the dates are told from it. */
-  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; at: Date }>;
+  state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; inSection: boolean; at: Date }>;
+  user: Pick<User, 'memberships' | 'enrollments'>;
+  onJoinSection: () => void;
+  /** «Actualizar» of the requests waiting. */
+  onCheckRequests: () => Promise<boolean>;
   onRetry: () => void;
   /** Opens its rules, or goes on with the attempt in progress. */
   onOpen: (assessment: AssessmentSummary) => void;
@@ -23,19 +29,31 @@ type Props = {
   error: string | null;
 };
 
-export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan, error }: Props) {
+/** The teacher of a section is who publishes them. */
+const NO_SECTION = {
+  title: 'Para evaluarte necesitas una sección',
+  message: 'Las evaluaciones las publica el profesor de tu sección. Cuando estés en una, aparecerán aquí. Mientras tanto, tus mazos y tu repaso funcionan igual.',
+};
+
+export function AssessScreen({ state, user, onJoinSection, onCheckRequests, onRetry, onOpen, onOpenResult, onStartPlan, error }: Props) {
   return (
     <TeacherFrame title="Evaluar" inTabs>
       {error ? <Notice tone="error" message={error} /> : null}
       <LoadGate state={state} onRetry={onRetry}>
-        {({ assessments, results, rejections, at }) => {
+        {({ assessments, results, rejections, inSection, at }) => {
           const current = assessments.filter((a) => a.phase === 'in_progress' || a.phase === 'open' || a.phase === 'upcoming');
           const plans = results.filter((r) => r.plan?.pending.length);
           const waiting = results.filter((r) => r.retake === 'after_sync');
           const closed = assessments.filter((a) => a.phase === 'closed');
           return (
             <>
-              {current.length + plans.length === 0 ? (
+              {inSection ? null : (
+                <>
+                  <EmptyState {...NO_SECTION} />
+                  <WithoutSection user={user} onJoin={onJoinSection} onCheckRequests={onCheckRequests} />
+                </>
+              )}
+              {inSection && current.length + plans.length === 0 ? (
                 <EmptyState
                   title="No tienes evaluaciones pendientes"
                   message="Cuando se publique una en tus secciones aparecerá aquí. Podrás presentarla también sin conexión."

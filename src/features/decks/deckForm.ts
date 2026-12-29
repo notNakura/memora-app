@@ -1,7 +1,7 @@
 // Data and rules of Nuevo mazo (19): the same checks as memora-api src/decks/validation.ts, so what is missing is said
 // before sending anything (RF-05, RF-07, CU-05, CU-06).
 import type { CardInput, CatalogDeck, DeckPatch, Zone } from '../../services/api/decks';
-import type { DraftCard, DraftDeck } from '../../services/sync';
+import type { Draft, DraftCard, DraftDeck } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { CardType } from '../review/cardContent';
 import { type DeckRole, localDay, MY_SECTIONS } from './deckList';
@@ -18,7 +18,8 @@ const MAX_IMAGES = 50;
 /** `key` identifies the card on the screen; `cardId` is the one of the server, missing until it is published. */
 export type FormCard = Required<Pick<CardInput, 'unitId' | 'front' | 'back' | 'options'>> &
   Pick<DraftCard, 'photo' | 'imageId' | 'zones'> & { key: string; cardId?: number; type: CardType };
-export type DeckForm = { name: string; subjectId: number | null; visibility: CatalogDeck['visibility']; cards: FormCard[] };
+/** `isPersonal`: it has no subject because the person wants it so, and not because they have not chosen one yet. */
+export type DeckForm = { name: string; subjectId: number | null; isPersonal: boolean; visibility: CatalogDeck['visibility']; cards: FormCard[] };
 
 let lastKey = 0;
 export const newKey = () => `card-${++lastKey}`;
@@ -30,7 +31,10 @@ export type FormSubject = {
   sections: string[];
   units: { unitId: number; number: number; name: string }[];
 };
-export type FormScope = { userId: number; institutionId: number; role: DeckRole };
+export type FormScope = { userId: number; institutionId: number | null; role: DeckRole };
+
+/** Who the deck is saved for: a personal one belongs to no institution, whichever is active. */
+export const ownerOf = ({ userId, institutionId }: FormScope, { isPersonal }: Pick<DeckForm, 'isPersonal'>) => ({ userId, institutionId: isPersonal ? null : institutionId });
 
 /** Subjects of the person's sections in the institution, the only ones the server accepts, with their units. */
 export async function readFormSubjects(db: SyncDatabase, { userId, institutionId, role }: FormScope): Promise<FormSubject[]> {
@@ -102,10 +106,10 @@ export function checkCard(card: Omit<FormCard, 'key'>): CardErrors {
 export type DeckErrors = Partial<Record<'name' | 'subjectId' | 'cards', string>>;
 
 /** The cards were checked one by one when they were written. */
-export function checkDeck({ name, subjectId, cards }: DeckForm): DeckErrors {
+export function checkDeck({ name, subjectId, isPersonal, cards }: DeckForm): DeckErrors {
   const errors: DeckErrors = {};
   if (!name.trim()) errors.name = 'Escribe el nombre del mazo.';
-  if (subjectId === null) errors.subjectId = 'Elige una materia.';
+  if (subjectId === null && !isPersonal) errors.subjectId = 'Elige una materia.';
   if (cards.length === 0) errors.cards = 'Agrega al menos una tarjeta.';
   if (new Set(cards.flatMap((c) => c.imageId ?? c.photo ?? [])).size > MAX_IMAGES) {
     errors.cards = `Un mazo puede tener hasta ${MAX_IMAGES} fotos distintas. Quita algunas o repártelas en otro mazo.`;
@@ -145,8 +149,9 @@ export const toDraft = ({ name, subjectId, visibility, cards }: DeckForm): Draft
 });
 
 /** A draft opened again; its subject is asked again when the person can no longer use it. */
-export const fromDraft = ({ subjectId, cards, ...deck }: DraftDeck, subjects: FormSubject[]): DeckForm => ({
+export const fromDraft = ({ deck: { subjectId, cards, ...deck }, isPersonal }: Pick<Draft, 'deck' | 'isPersonal'>, subjects: FormSubject[]): DeckForm => ({
   ...deck,
+  isPersonal,
   subjectId: subjects.some((s) => s.subjectId === subjectId) ? subjectId : null,
   cards: cards.map((card) => ({ back: '', options: [], ...card, key: newKey() })),
 });
@@ -169,12 +174,13 @@ export function splitErrors(fields: Record<string, string>, sent: FormCard[]) {
   return { deck, cards };
 }
 
-export type OwnDeck = { form: DeckForm; subject: FormSubject };
+/** `subject` is null in a personal deck. */
+export type OwnDeck = { form: DeckForm; subject: FormSubject | null };
 
 /** An own deck as the form shows it, with every card; null when it is not on the phone. */
 export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: number): Promise<OwnDeck | null> {
-  const deck = await db.getFirstAsync<Omit<DeckForm, 'cards'> & { subjectId: number; subjectName: string }>(
-    `SELECT d.name, d.subject_id AS subjectId, d.visibility, s.name AS subjectName FROM deck d JOIN subject s ON s.subject_id = d.subject_id
+  const deck = await db.getFirstAsync<Omit<DeckForm, 'cards' | 'isPersonal'> & { subjectName: string | null }>(
+    `SELECT d.name, d.subject_id AS subjectId, d.visibility, s.name AS subjectName FROM deck d LEFT JOIN subject s ON s.subject_id = d.subject_id
       WHERE d.deck_id = ? AND d.author_id = ? AND NOT d.is_deleted AND NOT d.is_hidden`,
     [deckId, scope.userId],
   );
@@ -196,10 +202,11 @@ export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: nu
     [data.subjectId],
   );
   // The person may have left the section since: then the subject is not among the ones they can choose.
-  const subject = (await readFormSubjects(db, scope)).find((s) => s.subjectId === data.subjectId);
+  const mine = (await readFormSubjects(db, scope)).find((s) => s.subjectId === data.subjectId);
   return {
     form: {
       ...data,
+      isPersonal: data.subjectId === null,
       cards: cards.map(({ imageId, zones, ...c }) => ({
         ...c,
         key: newKey(),
@@ -207,7 +214,7 @@ export async function readOwnDeck(db: SyncDatabase, scope: FormScope, deckId: nu
         ...(imageId && { imageId, zones: JSON.parse(zones ?? '[]') as Zone[] }),
       })),
     },
-    subject: subject ?? { subjectId: data.subjectId, name: subjectName, sections: [], units },
+    subject: data.subjectId === null ? null : (mine ?? { subjectId: data.subjectId, name: subjectName ?? '', sections: [], units }),
   };
 }
 

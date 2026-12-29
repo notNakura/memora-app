@@ -56,7 +56,7 @@ it('publishes the drafts the person asked to publish, and they leave the phone o
   // Received again, so the deck is on the phone at once.
   expect(steps).toEqual(['pull', 'create', 'pull']);
   expect(await listDrafts(fixture.db, LUIS)).toEqual([
-    { draftId: 'd2', name: '', subjectName: null, cardCount: 1, isPrivate: true, status: 'draft', reason: null },
+    { draftId: 'd2', name: '', subjectName: null, isPersonal: false, cardCount: 1, isPrivate: true, status: 'draft', reason: null },
   ]);
 });
 

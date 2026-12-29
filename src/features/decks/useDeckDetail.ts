@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../services/api/client';
 import { type DeckDetail, withDeadline } from '../../services/api/decks';
-import { isSyncing, newRecordId, onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
+import { isSyncing, lastSyncOutcome, newRecordId, onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { errorMessage } from '../teacher/texts';
 import {
-  addDeck, contentOf, copyClientId, type DeckContent, type DeckScope, type DeckStudy, forgetCopy, readLocalDeck, removeDeck,
+  addDeck, contentOf, copyClientId, type DeckContent, type DeckScope, type DeckStudy, forgetCopy, isPersonal, readLocalDeck, removeDeck,
   saveExamDate,
 } from './deckDetail';
 
@@ -15,12 +15,13 @@ export type DeckClient = {
   /** Returns the id of the copy. */
   copy(deckId: number, clientId: string): Promise<number>;
   rename(deckId: number, name: string): Promise<unknown>;
-  delete(deckId: number): Promise<void>;
+  delete(deckId: number, isPersonal: boolean): Promise<void>;
 };
 
 export const DETAIL_TEXTS = {
   offline: 'Sin conexión: ves la copia guardada en este teléfono.',
   notDownloaded: 'Este mazo no está en tu teléfono. Conéctate a internet para verlo.',
+  personalGone: 'Lo eliminaste desde otro teléfono.',
   gone: 'Su autor lo eliminó o dejó de compartirlo contigo. Si lo estabas estudiando, tu progreso se conserva.',
   hidden: 'Un administrador lo ocultó. Si lo estabas estudiando, tu progreso se conserva.',
   copyOffline: 'Para copiar un mazo necesitas conexión a internet. Intenta de nuevo: no se creará una copia repetida.',
@@ -71,6 +72,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   const warning = useRef<string | null>(null);
   /** Settled: asking again would sync, which asks again. */
   const gone = useRef(false);
+  const deleting = useRef(false);
 
   /** Returns whether the phone already knows that nobody can study it. */
   const refresh = useCallback(async (): Promise<boolean> => {
@@ -81,6 +83,14 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
     }
     if (local.content && !content.current?.fromServer) content.current = { value: local.content, fromServer: false };
     if (!content.current || gone.current) return false;
+    if (isPersonal(content.current.value)) {
+      if (!local.content) {
+        // Deleted from another phone. Here, the screen closes by itself.
+        if (!deleting.current) setView({ status: 'gone', message: DETAIL_TEXTS.personalGone });
+        return true;
+      }
+      warning.current = lastSyncOutcome(db)?.offline ? DETAIL_TEXTS.offline : null;
+    }
     setView({
       status: 'ready',
       content: content.current.value,
@@ -102,6 +112,8 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
     setView((shown) => (shown.status === 'ready' ? shown : { status: 'loading' }));
     try {
       const removed = await refresh();
+      // The phone has all there is to know of a personal deck, and the server shows it to nobody else.
+      if (content.current && isPersonal(content.current.value)) return;
       try {
         content.current = { value: contentOf(await clientRef.current.detail(deckId)), fromServer: true };
         warning.current = null;
@@ -184,12 +196,14 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   /** Deletes an own deck. Resolves to why it could not be done, or null when it is deleted. */
   const deleteDeck = async (): Promise<string | null> => {
     setBusy(true);
+    deleting.current = true;
     try {
-      await clientRef.current.delete(deckId);
+      await clientRef.current.delete(deckId, content.current !== null && isPersonal(content.current.value));
     } catch (err) {
       // Not found is a retry after a lost answer: it was already deleted.
       if (!(err instanceof ApiError && err.code === 'DECK_NOT_FOUND')) {
         setBusy(false);
+        deleting.current = false;
         return isNetwork(err) ? DETAIL_TEXTS.deleteOffline : errorMessage(err);
       }
     }

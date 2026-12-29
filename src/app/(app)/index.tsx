@@ -4,7 +4,6 @@ import { useSession } from '../../features/auth/session';
 import { appStartRoute } from '../../features/auth/startRoute';
 import {
   GuideRoute,
-  JoinSectionRoute,
   MyInstitutionsRoute,
   RegisterInstitutionRoute,
 } from '../../features/onboarding/routes';
@@ -26,8 +25,6 @@ export default function SignedInHome() {
   switch (route.name) {
     case 'guide':
       return <GuideRoute />;
-    case 'joinSection':
-      return <JoinSectionRoute />;
     case 'myInstitutions':
       return <MyInstitutionsRoute />;
     case 'registerInstitution':

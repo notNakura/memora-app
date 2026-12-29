@@ -19,7 +19,9 @@ export const OFFLINE = 'Los reportes se atienden con conexión a internet. Reví
 export function ReportsRoute() {
   const scope = useDeckScope();
   const wanted = toId(useLocalSearchParams<{ card?: string }>().card);
-  return scope ? <LoadedReports key={`${scope.institutionId}:${wanted}`} {...scope} wanted={wanted} /> : null;
+  // The personal decks have no reports.
+  if (!scope || scope.institutionId === null) return null;
+  return <LoadedReports key={`${scope.institutionId}:${wanted}`} role={scope.role} institutionId={scope.institutionId} wanted={wanted} />;
 }
 
 type LoadedProps = { institutionId: number; role: string; wanted: number | null };

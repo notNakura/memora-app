@@ -14,7 +14,6 @@ const SCREEN_TITLES: Record<StartRoute['name'], string> = {
   access: 'Ingreso',
   verifyEmail: 'Verifica tu correo',
   completeProfile: 'Completa tus datos',
-  joinSection: 'Unirse a una sección',
   studentHome: 'Inicio del estudiante',
   myInstitutions: 'Mis instituciones',
   teacherDashboard: 'Panel docente',

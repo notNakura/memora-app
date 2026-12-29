@@ -8,6 +8,8 @@ import type { User } from '../../services/api/client';
 import { countPending } from '../../services/sync';
 import { sendSectionAttempts } from '../assessments/leaveSection';
 import { useSession } from '../auth/session';
+import { useActiveShell } from '../shell/useActiveShell';
+import { institutionForRole } from '../auth/startRoute';
 import { GuideScreen } from '../onboarding/GuideScreen';
 import { preferencesOf, profileSubtitle } from './preferences';
 import { ProfileScreen } from './ProfileScreen';
@@ -29,11 +31,18 @@ export function useApplyVibrationPreference(user: User | null) {
   }, [enabled]);
 }
 
+/** In the student's screens without an institution. */
+function useIsAlone(): boolean {
+  const { user, activeInstitutionId } = useSession();
+  return useActiveShell() === 'student' && institutionForRole(user?.memberships ?? [], 'student', activeInstitutionId) === null;
+}
+
 /** Perfil (21) of every shell. */
 export function ProfileRoute() {
   const { activeInstitutionId, activeRole } = useSession();
   const user = useProfileUser();
   const { updatePreferences } = useProfileActions();
+  const isAlone = useIsAlone();
   const { status, sync } = useSyncStatus();
   const router = useRouter();
   useApplyVibrationPreference(user);
@@ -41,7 +50,7 @@ export function ProfileRoute() {
   return (
     <ProfileScreen
       user={user}
-      subtitle={profileSubtitle(user, activeInstitutionId, activeRole)}
+      subtitle={isAlone ? 'Estudias por tu cuenta' : profileSubtitle(user, activeInstitutionId, activeRole)}
       sync={status}
       onSync={() => {
         sync().catch(() => undefined);
@@ -59,6 +68,7 @@ export function SettingsRoute() {
   const { completeProfile, changePassword, signOut, requestPasswordReset } = useSession();
   const user = useProfileUser();
   const { updatePreferences, leaveSection } = useProfileActions();
+  const isAlone = useIsAlone();
   const { streak, freeze } = useStreakInfo();
   const router = useRouter();
   useApplyVibrationPreference(user);
@@ -66,6 +76,7 @@ export function SettingsRoute() {
   return (
     <SettingsScreen
       user={user}
+      isAlone={isAlone}
       streak={streak}
       onFreeze={freeze}
       onBack={() => router.back()}

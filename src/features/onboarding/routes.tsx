@@ -8,6 +8,7 @@ import { useSession } from '../auth/session';
 import { awaitsTeacherRole, hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
 import { EMPTY_DRAFT, RegisterInstitutionScreen } from '../institutions/RegisterInstitutionScreen';
+import { useStudyAlone } from '../institutions/useStudyAlone';
 import { JoinSectionScreen } from '../sections/JoinSectionScreen';
 import { ChooseUseScreen } from './ChooseUseScreen';
 import { GuideScreen } from './GuideScreen';
@@ -34,8 +35,8 @@ export function GuideRoute() {
   return <GuideScreen onFinish={completeOnboarding} />;
 }
 
-export function JoinSectionRoute({ pushed = false, initialCode }: Pushed & { initialCode?: string }) {
-  const { user, signupChoice, previewSection, joinSection, signOut } = useSession();
+export function JoinSectionRoute({ initialCode }: { initialCode?: string }) {
+  const { user, signupChoice, previewSection, joinSection } = useSession();
   const checkRequests = useCheckRequests();
   const router = useRouter();
   const backToStart = useBackToStart();
@@ -52,8 +53,7 @@ export function JoinSectionRoute({ pushed = false, initialCode }: Pushed & { ini
         signupChoice === 'teacher' || user.memberships.some((m) => m.role === 'teacher' && ['active', 'pending'].includes(m.status))
       }
       onInstitutionCode={(code) => router.push(`${MY_INSTITUTIONS}?code=${encodeURIComponent(code)}` as Href)}
-      onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
-      onBack={pushed ? () => router.back() : undefined}
+      onBack={() => router.back()}
       onJoined={(outcome: JoinOutcome) => {
         if (outcome === 'active') backToStart();
       }}
@@ -66,6 +66,7 @@ export function MyInstitutionsRoute({ pushed = false }: Pushed) {
     useSession();
   const checkRequests = useCheckRequests();
   const router = useRouter();
+  const studyAlone = useStudyAlone(useBackToStart());
   if (!user) return null;
   return (
     <MyInstitutionsScreen
@@ -77,6 +78,7 @@ export function MyInstitutionsRoute({ pushed = false }: Pushed) {
       onJoinInstitution={joinInstitution}
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
+      studyAlone={studyAlone}
       onCheckRequests={checkRequests}
       onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={pushed ? () => router.back() : undefined}

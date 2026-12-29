@@ -10,12 +10,14 @@ import type { SyncDeps, SyncOutcome } from './syncNow';
 /** `photo`: file of the phone (services/cardImages/photos.ts). With an `imageId` too, it was already sent. */
 export type DraftCard = CardInput & { photo?: string };
 export type DraftDeck = Omit<DeckInput, 'subjectId' | 'cards'> & { subjectId: number | null; cards: DraftCard[] };
-export type DraftOwner = { userId: number; institutionId: number };
+/** `institutionId` is null for a personal deck, which belongs to no institution. */
+export type DraftOwner = { userId: number; institutionId: number | null };
 
 type Payload = {
   author_id: number;
-  /** Told by the draft itself: its subject may be missing, or not on the phone while another account uses it. */
-  institution_id: number;
+  /** Told by the draft itself: its subject may be missing, or not on the phone while another account uses it. Null for a
+   * personal deck; a draft of an institution whose subject is not chosen yet has it. */
+  institution_id: number | null;
   /** The same one on every try, so a lost answer does not create the deck twice; null when the server spent it. */
   client_id: string | null;
   deck: DraftDeck;
@@ -28,7 +30,7 @@ type Payload = {
 };
 type Row = { change_id: number; payload_json: string; rejected_reason: string | null };
 
-export type Draft = Pick<Payload, 'deck' | 'publish' | 'sent'> & { rejected: { reason: string; fields: Record<string, string> } | null };
+export type Draft = Pick<Payload, 'deck' | 'publish' | 'sent'> & { isPersonal: boolean; rejected: { reason: string; fields: Record<string, string> } | null };
 
 // The clientId of an unconfirmed copy is kept in the same table (features/decks/deckDetail.ts), without a deck.
 const IS_DRAFT = `table_name = 'deck' AND json_extract(payload_json, '$.deck') IS NOT NULL AND user_id = ?`;
@@ -114,15 +116,15 @@ export const saveDraft = (
     }
   });
 
-/** Null when it does not exist: it was published or deleted. */
+/** Null when it does not exist: it was published or deleted. The personal ones open whatever the institution is. */
 export const readDraft = (db: SyncDatabase, { userId, institutionId }: DraftOwner, draftId: string): Promise<Draft | null> =>
   // In turn with the sync, which marks it as sent before sending it.
   runExclusive(db, async () => {
     const row = await findRow(db, userId, draftId);
     const saved = row && (JSON.parse(row.payload_json) as Payload);
-    if (!saved || saved.institution_id !== institutionId) return null;
+    if (!saved || (saved.institution_id !== null && saved.institution_id !== institutionId)) return null;
     const { deck, publish, sent, fields = {} } = saved;
-    return { deck, publish, sent, rejected: row.rejected_reason === null ? null : { reason: row.rejected_reason, fields } };
+    return { deck, publish, sent, isPersonal: saved.institution_id === null, rejected: row.rejected_reason === null ? null : { reason: row.rejected_reason, fields } };
   });
 
 export const deleteDraft = (db: SyncDatabase, userId: number, draftId: string) =>
@@ -132,6 +134,8 @@ export type DraftSummary = {
   draftId: string;
   name: string;
   subjectName: string | null;
+  /** It belongs to no institution, instead of not having its subject yet. */
+  isPersonal: boolean;
   cardCount: number;
   /** Only for the person: it is saved, not published. */
   isPrivate: boolean;
@@ -140,21 +144,24 @@ export type DraftSummary = {
   reason: string | null;
 };
 
-/** Drafts of the person in one institution, the latest first. */
+/** Drafts of the person in one institution and the personal ones, the latest first. */
 export async function listDrafts(db: SyncDatabase, { userId, institutionId }: DraftOwner): Promise<DraftSummary[]> {
-  const rows = await db.getAllAsync<Omit<DraftSummary, 'isPrivate'> & { isPrivate: number; fields: string | null }>(
+  const rows = await db.getAllAsync<Omit<DraftSummary, 'isPrivate' | 'isPersonal'> & { isPrivate: number; isPersonal: number; fields: string | null }>(
     `SELECT p.record_id AS draftId, json_extract(p.payload_json, '$.deck.name') AS name, s.name AS subjectName,
             json_array_length(p.payload_json, '$.deck.cards') AS cardCount, p.rejected_reason AS reason,
             json_extract(p.payload_json, '$.fields') AS fields,
             json_extract(p.payload_json, '$.deck.visibility') = 'private' AS isPrivate,
+            json_extract(p.payload_json, '$.institution_id') IS NULL AS isPersonal,
             CASE WHEN p.rejected_reason IS NOT NULL THEN 'rejected' WHEN json_extract(p.payload_json, '$.sent') THEN 'sent'
                  WHEN json_extract(p.payload_json, '$.publish') THEN 'queued' ELSE 'draft' END AS status
        FROM pending_change p LEFT JOIN subject s ON s.subject_id = json_extract(p.payload_json, '$.deck.subjectId')
-      WHERE ${IS_DRAFT} AND json_extract(p.payload_json, '$.institution_id') = ? ORDER BY p.change_id DESC`,
+      WHERE ${IS_DRAFT} AND (json_extract(p.payload_json, '$.institution_id') = ? OR json_extract(p.payload_json, '$.institution_id') IS NULL)
+      ORDER BY p.change_id DESC`,
     [userId, institutionId],
   );
-  return rows.map(({ fields, isPrivate, ...draft }) => ({
+  return rows.map(({ fields, isPrivate, isPersonal, ...draft }) => ({
     ...draft,
+    isPersonal: Boolean(isPersonal),
     isPrivate: Boolean(isPrivate),
     reason: draft.reason && reasonOf(draft.reason, JSON.parse(fields ?? '{}')),
   }));
@@ -171,7 +178,7 @@ export async function countDraftsToPublish(db: SyncDatabase, userId: number): Pr
 
 // Changes to a published deck that were not saved, in case the phone closes the app. The sync never sends them: Editar
 // mazo shows them again. They have no `deck`, so they are not a draft.
-const IS_EDIT = `table_name = 'deck' AND record_id = ? AND user_id = ? AND institution_id = ?`;
+const IS_EDIT = `table_name = 'deck' AND record_id = ? AND user_id = ? AND institution_id IS ?`;
 const editKey = ({ userId, institutionId }: DraftOwner, deckId: number) => [`edit:${deckId}`, userId, institutionId];
 
 export const saveEdit = (db: SyncDatabase, owner: DraftOwner, deckId: number, edit: object) =>

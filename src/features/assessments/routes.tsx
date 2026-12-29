@@ -2,13 +2,16 @@
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from '../../services/api/client';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { readRejections } from '../../services/sync/refusedAttempts';
 import { useOpenedStudentInstitution } from '../auth/keptScope';
 import { useSession } from '../auth/session';
+import { useCheckRequests } from '../onboarding/useCheckRequests';
 import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
+import { isInSection } from '../sections/inSection';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
 import { useInProgress } from '../shell/inProgress';
@@ -37,16 +40,19 @@ const NOT_OPENED = 'No pudimos abrir la evaluación. Intenta de nuevo.';
 export function AssessRoute() {
   const { user, activeInstitutionId } = useSession();
   const institutionId = user ? institutionForRole(user.memberships, 'student', activeInstitutionId) : null;
-  if (!user || institutionId === null) return null;
-  return <Assess key={institutionId} userId={user.id} institutionId={institutionId} />;
+  if (!user) return null;
+  return <Assess key={institutionId} user={user} institutionId={institutionId} />;
 }
 
-function Assess({ userId, institutionId }: { userId: number; institutionId: number }) {
+function Assess({ user, institutionId }: { user: User; institutionId: number | null }) {
+  const checkRequests = useCheckRequests();
+  const userId = user.id;
   const open = useOpenOnce();
   const { goTo, error } = useOpenAssessment(userId);
   const read = useCallback(
     async (database: SyncDatabase, now: Date) => ({
-      ...(await readAssessData(database, { userId, institutionId, now })),
+      ...(institutionId === null ? { assessments: [], results: [] } : await readAssessData(database, { userId, institutionId, now })),
+      inSection: await isInSection(database, userId),
       rejections: await readRejections(database, userId),
     }),
     [userId, institutionId],
@@ -55,6 +61,9 @@ function Assess({ userId, institutionId }: { userId: number; institutionId: numb
   useReadOnChange(state, reload);
   return (
     <AssessScreen
+      user={user}
+      onJoinSection={() => open('/join-section' as Href)}
+      onCheckRequests={checkRequests}
       state={state}
       onRetry={retry}
       onOpen={(assessment) => void goTo(assessment)}

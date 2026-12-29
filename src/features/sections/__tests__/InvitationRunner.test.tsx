@@ -20,8 +20,9 @@ const base = { id: 3, emailVerified: true, profileComplete: true, onboardingComp
 const student = { ...base, memberships: [{ institutionId: 1, role: 'student', status: 'active' }] } as unknown as User;
 
 let mockUser: User | null;
+let mockChoice: string | null = null;
 jest.mock('../../auth/session', () => ({
-  useSession: () => ({ user: mockUser, signupChoice: null, activeInstitutionId: 1, activeRole: null }),
+  useSession: () => ({ user: mockUser, signupChoice: mockChoice, activeInstitutionId: 1, activeRole: null }),
 }));
 
 const Page = () => <Text>{`${usePathname()} ${useLocalSearchParams<{ code?: string }>().code ?? ''}`}</Text>;
@@ -52,6 +53,7 @@ const open = async (initialUrl: string, user: User | null) => {
 const touch = (code = 'SK3A26') => act(async () => keepInvitation(code));
 
 beforeEach(() => {
+  mockChoice = null;
   forgetInvitation();
   mockKept.clear();
 });
@@ -65,8 +67,12 @@ it('opens Unirse a una sección with the code, once', async () => {
   expect(screen.getByText('/join-section TQ7W9M')).toBeTruthy();
 });
 
-it('someone without an institution gets it over their first screen', async () => {
-  await open('/', base);
+it.each([
+  ['a teacher without an institution', '/', 'teacher'],
+  ['who studies on their own', '/student', null],
+])('%s gets it over their first screen', async (_, path, choice) => {
+  mockChoice = choice;
+  await open(path, base);
   await touch();
   expect(screen).toHavePathname('/join-section');
 });

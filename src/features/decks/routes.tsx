@@ -2,6 +2,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef } from 'react';
+import { ApiError } from '../../services/api/client';
 import { decksApi, withDeadline } from '../../services/api/decks';
 import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
@@ -11,13 +12,13 @@ import { ReportCard } from '../reports/routes';
 import { bindTeacherApi } from '../teacher/teacherClient';
 import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
-import type { DeckScope } from './deckDetail';
+import { type DeckScope, isPersonal } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
 import type { PracticeUnit } from './PracticeButton';
 import { readHiddenDeckIds, type DeckRole } from './deckList';
 import { savedDeck, savedDeckHref } from './savedDeck';
 import type { LoadCatalog } from './useCatalog';
-import { useDeckDetail, type DeckClient } from './useDeckDetail';
+import { DETAIL_TEXTS, useDeckDetail, type DeckClient } from './useDeckDetail';
 import { useDeckLists } from './useDeckLists';
 import { useDeckScope } from './useDeckScope';
 
@@ -47,19 +48,20 @@ export function useOpenOnce() {
 export function DecksRoute({ role }: { role: DeckRole }) {
   const { user, activeInstitutionId } = useSession();
   const institutionId = user ? institutionForRole(user.memberships, role, activeInstitutionId) : null;
-  if (!user || institutionId === null) return null;
+  // A student also uses it without an institution.
+  if (!user || (institutionId === null && role === 'teacher')) return null;
   // The key drops the previous institution's decks at once when the active institution changes.
   return <InstitutionDecks key={institutionId} userId={user.id} institutionId={institutionId} role={role} />;
 }
 
-function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number; role: DeckRole }) {
+function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number | null; role: DeckRole }) {
   const open = useOpenOnce();
   const { withAccess } = useSession();
   const db = useSQLiteContext();
   const saved = savedDeck(useLocalSearchParams());
   const { state, retry, reload } = useDeckLists(userId, institutionId, role);
-  const loadCatalog: LoadCatalog = async (query) => {
-    const page = await withDeadline(withAccess((token) => decksApi.list(token, institutionId, query)));
+  const loadCatalog = (from: number): LoadCatalog => async (query) => {
+    const page = await withDeadline(withAccess((token) => decksApi.list(token, from, query)));
     const hidden = await readHiddenDeckIds(db);
     // The server also lists the private ones to their author; they are in Mis mazos.
     return { ...page, decks: page.decks.filter((deck) => deck.visibility !== 'private' && !hidden.has(deck.deckId)) };
@@ -69,7 +71,7 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
       role={role}
       state={state}
       onRetry={retry}
-      loadCatalog={loadCatalog}
+      loadCatalog={institutionId === null ? null : loadCatalog(institutionId)}
       onOpenDeck={(deckId) => open(deckHref(deckId))}
       onNewDeck={() => open(NEW_DECK)}
       onReports={() => open('/reports' as Href)}
@@ -95,12 +97,22 @@ function Deck(scope: DeckScope) {
   const { withAccess } = useSession();
   const router = useRouter();
   const open = useOpenOnce();
+  /** Without an institution there are only personal decks, and the phone has them. */
+  const institution = () => {
+    if (institutionId === null) throw new ApiError(404, 'DECK_NOT_FOUND', DETAIL_TEXTS.gone);
+    return institutionId;
+  };
   const client: DeckClient = {
-    detail: async (id) => (await withDeadline(withAccess((token) => decksApi.detail(token, institutionId, id)))).deck,
-    copy: async (id, clientId) =>
-      (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
+    detail: async (id) => {
+      const from = institution();
+      return (await withDeadline(withAccess((token) => decksApi.detail(token, from, id)))).deck;
+    },
+    copy: async (id, clientId) => {
+      const from = institution();
+      return (await withDeadline(withAccess((token) => decksApi.copy(token, from, id, clientId)))).deck.deckId;
+    },
     rename: (id, name) => withDeadline(withAccess((token) => decksApi.update(token, institutionId, id, { name }))),
-    delete: (id) => withDeadline(withAccess((token) => decksApi.delete(token, institutionId, id))),
+    delete: (id, personal) => withDeadline(withAccess((token) => decksApi.delete(token, personal ? null : institutionId, id))),
   };
   const db = useSQLiteContext();
   const deck = useDeckDetail(db, scope, client);
@@ -129,13 +141,13 @@ function Deck(scope: DeckScope) {
         ) : null
       }
       diagnosticPending={offer !== null}
-      report={(card, { name }) => <ReportCard card={{ ...card, topic: name, institutionId }} />}
+      report={(card, { name }) => (institutionId === null ? null : <ReportCard card={{ ...card, topic: name, institutionId }} />)}
       assignments={
-        role === 'teacher' && view.status === 'ready' ? (
+        role === 'teacher' && view.status === 'ready' && view.content.subjectId !== null && institutionId !== null ? (
           <DeckAssignments
             db={db}
             scope={scope}
-            deck={view.content}
+            deck={{ ...view.content, subjectId: view.content.subjectId }}
             client={bindTeacherApi(withAccess, institutionId)}
             onDeckChanged={() => void retry()}
           />

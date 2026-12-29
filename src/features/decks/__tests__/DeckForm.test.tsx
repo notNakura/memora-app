@@ -428,12 +428,44 @@ it('going to the background right when leaving without saving does not bring the
   expect(await listDrafts(mockFixture.db, LUIS)).toEqual([]);
 });
 
-it('without a section there is no subject to choose, and it says what to do', async () => {
+const TEACHER_SEES = /Tu profesor no ve este mazo; sí ve cuánto repasas en total\./;
+
+it('without a section the deck is personal: it says who sees it and is saved out of any institution', async () => {
   mockFixture.raw.exec('DELETE FROM enrollment');
   await show();
-  expect(screen.getByText('Aún no tienes materias')).toBeTruthy();
-  await press('Unirme a una sección');
-  expect(mockRouter.push).toHaveBeenCalledWith('/join-section');
+  expect(screen.queryByRole('button', { name: /^Materia/ })).toBeNull();
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.getByText(TEACHER_SEES)).toBeTruthy();
+  await write('Nombre del mazo', 'Inglés');
+  await writeCard('house', 'casa');
+  await press('Guardar mazo');
+  expect(create.mock.calls).toMatchObject([['tok', null, { name: 'Inglés', subjectId: null, visibility: 'private', cards: [{ unitId: null, front: 'house' }] }]]);
+  expect(mockRouter.dismissTo.mock.calls[0][0]).toMatch(/saved=private/);
+});
+
+it('in a section a deck can also be personal: nobody else, no units, and back to the subject', async () => {
+  await show();
+  await write('Nombre del mazo', 'Inglés');
+  await settle(() => fireEvent.press(screen.getByRole('radio', { name: /^Mi sección/ })));
+  await press(/^Materia: /);
+  await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'Sin materia (mazo propio)' })));
+  expect(screen.getByText(TEACHER_SEES)).toBeTruthy();
+  expect(button('Guardar mazo')).toBeTruthy();
+  await writeCard('house', 'casa');
+  // Offline it is a draft of no institution, opened again as it was.
+  online = false;
+  await press('Guardar mazo');
+  expect(await listDrafts(mockFixture.db, { userId: 3, institutionId: null })).toMatchObject([{ name: 'Inglés', isPersonal: true, isPrivate: true, status: 'queued' }]);
+  mockParams = { draft: (await listDrafts(mockFixture.db, LUIS))[0].draftId };
+  await screen.unmount();
+  await show();
+  expect(button('Materia: Sin materia (mazo propio)')).toBeTruthy();
+  await press(/^Materia: /);
+  await settle(() => fireEvent.press(screen.getByRole('radio', { name: 'SI III' })));
+  expect(screen.getByRole('radio', { name: /^Solo yo/ }).props.accessibilityState.checked).toBe(true);
+  online = true;
+  await press('Guardar mazo');
+  expect(create.mock.calls.at(-1)).toMatchObject(['tok', 1, { subjectId: 1, visibility: 'private' }]);
 });
 
 it('a long deck draws only the cards in view', async () => {

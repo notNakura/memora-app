@@ -9,6 +9,7 @@ import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { preferencesOf } from '../profile/preferences';
 import { inProgress, useCurrentInProgress } from '../shell/inProgress';
+import { useActiveShell } from '../shell/useActiveShell';
 import { useLeaveFirst } from '../shell/useLeaveFirst';
 import { forgetTouched, onArrival, onPermissionAsked, useTouched } from './device';
 import { updateReminders } from './schedule';
@@ -27,9 +28,14 @@ export function ReminderRunner() {
   const userId = user?.id ?? null;
   const { notificationsEnabled, reminderTime } = user ? preferencesOf(user) : { notificationsEnabled: false, reminderTime: '' };
   const institutions = (user?.memberships ?? []).filter((m) => m.role === 'student' && m.status === 'active').map((m) => m.institutionId).join(',');
+  // Also who studies without an institution. Not a teacher: the decks they made are for their sections.
+  const isStudent = useActiveShell() === 'student' || institutions !== '';
   const person = useMemo<Person | null>(
-    () => (userId !== null && notificationsEnabled && institutions ? { userId, institutionIds: institutions.split(',').map(Number), time: reminderTime } : null),
-    [userId, notificationsEnabled, institutions, reminderTime],
+    () =>
+      userId !== null && notificationsEnabled && isStudent
+        ? { userId, institutionIds: institutions ? institutions.split(',').map(Number) : [], time: reminderTime }
+        : null,
+    [userId, notificationsEnabled, isStudent, institutions, reminderTime],
   );
 
   const isInProgress = useCurrentInProgress() !== null;
@@ -85,19 +91,21 @@ function OpenTouched({ path }: { path: string }) {
   const router = useRouter();
   const isInside = (useSegments() as string[])[0] === '(app)' && path !== '/';
   const { user, activeInstitutionId, activeRole, setActiveInstitution } = useSession();
+  /** A student without an institution, who has nothing to make active. */
+  const isAlone = useActiveShell() === 'student';
   const [leaveFirst, question] = useLeaveFirst('Ir a mi repaso');
   useEffect(() => {
     if (!touched || !user || !isInside) return;
     forgetTouched();
     const institutionId = institutionForRole(user.memberships, 'student', touched.institutionId ?? activeInstitutionId);
     // Of another account, or of an institution the person is no longer in.
-    if (touched.userId !== user.id || institutionId === null || (touched.institutionId ?? institutionId) !== institutionId) return;
+    if (touched.userId !== user.id || (touched.institutionId ?? institutionId) !== institutionId || (institutionId === null && !isAlone)) return;
     const open = async () => {
-      if (institutionId !== activeInstitutionId || activeRole !== 'student') await setActiveInstitution(institutionId, 'student');
+      if (institutionId !== null && (institutionId !== activeInstitutionId || activeRole !== 'student')) await setActiveInstitution(institutionId, 'student');
       if (touched.path.startsWith(TODAY_PATH)) router.dismissTo(touched.path as Href);
       else if (touched.path !== path) router.push(touched.path as Href);
     };
     leaveFirst(() => void open());
-  }, [touched, user, isInside, path, router, activeInstitutionId, activeRole, setActiveInstitution, leaveFirst]);
+  }, [touched, user, isInside, path, router, activeInstitutionId, activeRole, setActiveInstitution, leaveFirst, isAlone]);
   return question;
 }

@@ -17,7 +17,7 @@ import { Sheet } from '../academic/parts';
 import { useSession } from '../auth/session';
 import { EmptyState, LoadGate, TeacherFrame, useLoad } from '../teacher/parts';
 import {
-  deckChanges, type DeckForm, type FormCard, type FormScope, type FormSubject, fromDraft, type OwnDeck, readFormSubjects, readOwnDeck, rebase, recoverEdit,
+  deckChanges, type DeckForm, type FormCard, type FormScope, type FormSubject, fromDraft, type OwnDeck, ownerOf, readFormSubjects, readOwnDeck, rebase, recoverEdit,
   type SavedEdit, toDraft,
 } from './deckForm';
 import { DeckFormScreen } from './DeckFormScreen';
@@ -39,11 +39,8 @@ export const EDIT_TEXTS = {
   cardGone: 'Esta tarjeta se quitó del mazo desde otro teléfono.',
 };
 
-const NO_SUBJECTS = {
-  student:
-    'Los mazos son de una materia, y las materias llegan con tu sección. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
-  teacher: 'Los mazos son de una materia. Cuando tengas una sección a tu cargo podrás crear mazos de su materia.',
-};
+/** Only a teacher sees it. */
+const NO_SUBJECTS = 'Los mazos son de una materia. Cuando tengas una sección a tu cargo podrás crear mazos de su materia.';
 
 /** With `draft`, it opens a deck of the phone that is not published yet. */
 export function NewDeckRoute() {
@@ -64,7 +61,6 @@ type Opened = { subjects: FormSubject[]; draft: Draft | null };
 
 function NewDeck({ scope, opened }: { scope: FormScope; opened?: string }) {
   const db = useSQLiteContext();
-  const router = useRouter();
   const goBack = useGoBack(scope.role);
   const [draftId] = useState(() => opened ?? newRecordId());
   // Before reading it: the sync must not publish it while it is being written.
@@ -82,20 +78,14 @@ function NewDeck({ scope, opened }: { scope: FormScope; opened?: string }) {
     if (draft.sent) throw new ApiError(409, 'DRAFT_SENT', DRAFT_TEXTS.sent);
     return { subjects, draft };
   });
-  if (state.status === 'ready' && (state.data.draft || state.data.subjects.length > 0)) {
+  // Without a section, a student makes a personal deck.
+  if (state.status === 'ready' && (scope.role === 'student' || state.data.draft || state.data.subjects.length > 0)) {
     return <Form scope={scope} draftId={draftId} {...state.data} />;
   }
   return (
     <TeacherFrame title="Nuevo mazo" onBack={goBack}>
       <LoadGate state={state} onRetry={reload}>
-        {() => (
-          <>
-            <EmptyState title="Aún no tienes materias" message={NO_SUBJECTS[scope.role]} />
-            {scope.role === 'student' ? (
-              <Button3D label="Unirme a una sección" onPress={() => router.push('/join-section' as Href)} />
-            ) : null}
-          </>
-        )}
+        {() => <EmptyState title="Aún no tienes materias" message={NO_SUBJECTS} />}
       </LoadGate>
     </TeacherFrame>
   );
@@ -108,12 +98,12 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
   const router = useRouter();
   const [initial] = useState<DeckForm>(() =>
     draft
-      ? fromDraft(draft.deck, subjects)
-      : { name: '', subjectId: subjects.length === 1 ? subjects[0].subjectId : null, visibility: 'private', cards: [] },
+      ? fromDraft(draft, subjects)
+      : { name: '', subjectId: subjects.length === 1 ? subjects[0].subjectId : null, isPersonal: subjects.length === 0, visibility: 'private', cards: [] },
   );
   const finish = (saved: SavedDeck) => router.dismissTo(savedDeckHref(scope.role, saved));
   const result = useRef<SavedDeck>('published');
-  const write = (form: DeckForm, publish: boolean) => saveDraft(db, scope, draftId, { deck: toDraft(form), publish, newId: newRecordId });
+  const write = (form: DeckForm, publish: boolean) => saveDraft(db, ownerOf(scope, form), draftId, { deck: toDraft(form), publish, newId: newRecordId });
   /** The draft (null: there was none) the safety copy replaced; undefined while the person's own version is the one saved. */
   const replaced = useRef<Draft | null>(undefined);
   const closed = useRef(false);
@@ -133,7 +123,7 @@ function Form({ scope, draftId, subjects, draft }: Opened & { scope: FormScope; 
     undo: async () => {
       const before = replaced.current;
       if (before === null) await deleteDraft(db, scope.userId, draftId);
-      else if (before) await saveDraft(db, scope, draftId, { ...before, newId: newRecordId });
+      else if (before) await saveDraft(db, ownerOf(scope, before), draftId, { ...before, newId: newRecordId });
       replaced.current = undefined;
       // Closing the form publishes it, but it closed before it was back in the queue.
       if (before?.publish && closed.current) void requestSync();
@@ -242,9 +232,9 @@ function EditDeck({ scope, deckId, cardId }: EditProps) {
   const goBack = useGoBack(scope.role);
   const { state, reload } = useLoad(async () => {
     const own = await readFreshDeck(db, scope, deckId, EDIT_TEXTS.offline);
-    const edit = await readEdit<SavedEdit>(db, scope, deckId);
+    const edit = await readEdit<SavedEdit>(db, ownerOf(scope, own.form), deckId);
     const recovered = edit && recoverEdit(edit, own.form);
-    if (edit && !recovered) await deleteEdit(db, scope, deckId); // The server already has them.
+    if (edit && !recovered) await deleteEdit(db, ownerOf(scope, own.form), deckId); // The server already has them.
     return { own, recovered };
   });
   if (state.status === 'ready') return <EditForm scope={scope} deckId={deckId} cardId={cardId} {...state.data} />;
@@ -265,15 +255,16 @@ function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: 
   const db = useSQLiteContext();
   const goBack = useGoBack(scope.role);
   const { withAccess } = useSession();
+  const owner = ownerOf(scope, own.form);
   /** The deck of the server; null when it may have changed: the answer of a try was lost, or it was edited elsewhere. */
   const current = useRef<DeckForm | null>(own.form);
 
-  const write = (form: DeckForm) => saveEdit(db, scope, deckId, { base: own.form, form } satisfies SavedEdit);
+  const write = (form: DeckForm) => saveEdit(db, owner, deckId, { base: own.form, form } satisfies SavedEdit);
   const copy = useSafetyCopy({
     unsaved: () => deck.unsaved(),
     write,
     undo: async () => {
-      await deleteEdit(db, scope, deckId);
+      await deleteEdit(db, owner, deckId);
     },
   });
 
@@ -288,7 +279,7 @@ function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: 
     const changes = deckChanges(edit.base, edit.form);
     if (!changes) return;
     try {
-      await withDeadline(withAccess((token) => decksApi.update(token, scope.institutionId, deckId, changes.patch)));
+      await withDeadline(withAccess((token) => decksApi.update(token, owner.institutionId, deckId, changes.patch)));
     } catch (err) {
       if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500 || isOutdated(err)) current.current = null;
       if (!(err instanceof ApiError)) throw err;
@@ -305,7 +296,7 @@ function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: 
     await copy.replace(() => write(form).catch(() => undefined));
     let ready = form;
     const attempt = async () => {
-      const cards = await uploadPhotos(withAccess, scope, ready.cards);
+      const cards = await uploadPhotos(withAccess, owner, ready.cards);
       if (cards !== ready.cards) {
         ready = { ...ready, cards };
         // If the answer is lost, the images tell which of these cards did arrive.
@@ -318,16 +309,17 @@ function EditForm({ scope, deckId, cardId, own, recovered }: EditProps & { own: 
       else if (!isOutdated(err)) throw err;
       return attempt(); // Over the deck as it is now.
     });
-    await deleteEdit(db, scope, deckId).catch(() => undefined);
+    await deleteEdit(db, owner, deckId).catch(() => undefined);
     await syncBriefly();
     return null;
   };
-  const deck = useDeckForm(own.form, [own.subject], save, { published: own.form, recovered });
+  const subjects = own.subject ? [own.subject] : [];
+  const deck = useDeckForm(own.form, subjects, save, { published: own.form, recovered });
   return (
     <GuardedForm
       role={scope.role}
       mode="edit"
-      subjects={[own.subject]}
+      subjects={subjects}
       deck={deck}
       openCard={cardId}
       lost="Si sales ahora, se pierden los cambios."

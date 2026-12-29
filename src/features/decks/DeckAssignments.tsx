@@ -19,7 +19,8 @@ import { type AssignmentsClient, useAssignments } from './useAssignments';
 type Props = {
   db: SyncDatabase;
   scope: DeckScope;
-  deck: Pick<DeckContent, 'subjectId' | 'subjectName' | 'visibility'>;
+  /** Of an institution: a personal deck is not assigned. */
+  deck: Pick<DeckContent, 'subjectName' | 'visibility'> & { subjectId: number };
   client: AssignmentsClient;
   onDeckChanged: () => void;
 };

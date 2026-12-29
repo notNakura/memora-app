@@ -538,7 +538,7 @@ describe('SessionProvider · onboarding and joining', () => {
       role: initialRole,
       get: async () => store.value,
       getRole: async () => store.role,
-      set: async (id: number, role?: MembershipRole | null) => {
+      set: async (id: number | null, role?: MembershipRole | null) => {
         store.value = id;
         store.role = role ?? null;
       },
@@ -674,6 +674,44 @@ describe('SessionProvider · onboarding and joining', () => {
 
     await act(() => ctx.setActiveInstitution(4));
     expect(active.role).toBeNull();
+    expect(ctx.activeRole).toBeNull();
+  });
+
+  it('studying on their own is kept on the phone, and is not left to who enters next after the session ended', async () => {
+    const active = memoryActive(5, 'teacher');
+    const teacher: User = { ...verifiedUser, memberships: [{ institutionId: 5, institutionName: 'UNERG', role: 'teacher', status: 'active', areaId: null }] };
+    const api = fakeApi({ refresh: jest.fn(async () => session('refresh-t', teacher)), login: jest.fn(async () => session('refresh-t', teacher)) });
+    await render(
+      <SessionProvider api={api} store={memoryStore('refresh-1')} choiceStore={memoryChoice()} onboardingApi={fakeOnboarding()} activeStore={active}>
+        <Probe />
+      </SessionProvider>,
+    );
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    await act(() => ctx.studyOnTheirOwn());
+    expect(active).toMatchObject({ value: null, role: 'student' });
+    expect(ctx).toMatchObject({ activeInstitutionId: null, activeRole: 'student' });
+
+    await act(() => ctx.signIn('otra@unerg.edu.ve', 'clave-12345'));
+    expect(active).toMatchObject({ value: null, role: null });
+    expect(ctx.activeRole).toBeNull();
+  });
+
+  it('who studied on their own while waiting goes on to the screens of their role once confirmed', async () => {
+    const as = (status: 'pending' | 'active'): User => ({ ...verifiedUser, memberships: [{ institutionId: 5, institutionName: 'UNERG', role: 'teacher', status, areaId: null }] });
+    const active = memoryActive();
+    const api = fakeApi({ refresh: jest.fn(async () => session('refresh-t', as('pending'))) });
+    await render(
+      <SessionProvider api={api} store={memoryStore('refresh-1')} choiceStore={memoryChoice()} onboardingApi={fakeOnboarding()} activeStore={active}>
+        <Probe />
+      </SessionProvider>,
+    );
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    await act(() => ctx.studyOnTheirOwn());
+    await act(() => ctx.applyUser(as('pending')));
+    expect(active).toMatchObject({ value: null, role: 'student' });
+
+    await act(() => ctx.applyUser(as('active')));
+    expect(active).toMatchObject({ value: null, role: null });
     expect(ctx.activeRole).toBeNull();
   });
 

@@ -106,7 +106,7 @@ export function ReviewScreen({ session, onExit, end, practice = false }: Props) 
               {practice ? null : (
                 <WhyCard card={state.shown.card} answered={state.answered} explain={explain} onClose={ignoreNextTap} />
               )}
-              <ReportReviewedCard card={state.shown.card} onClose={ignoreNextTap} />
+              {state.shown.card.isPersonal ? null : <ReportReviewedCard card={state.shown.card} onClose={ignoreNextTap} />}
               {state.saveFailed ? <Notice tone="error" message={SAVE_FAILED} /> : null}
               <RatingButtons
                 previews={state.answered.previews}

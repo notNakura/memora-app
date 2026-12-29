@@ -73,7 +73,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 7. La aplicación muestra Completa tus datos, con los datos precargados si el correo estaba en una lista.
 8. La persona revisa o escribe su cédula (elige V o E y escribe solo los números), nombres y apellidos y, si lo desea, su fecha de nacimiento y sexo, y toca Guardar y continuar.
 9. La aplicación activa las membresías e inscripciones de las listas donde estaba y muestra la guía de inicio.
-10. Al terminar la guía, la aplicación lleva a la pantalla que corresponde según la elección guardada en el teléfono: al estudiante a Unirse a una sección y al profesor a Mis instituciones, salvo que ya tenga una membresía activa.
+10. Al terminar la guía, la aplicación lleva a la pantalla que corresponde según la elección guardada en el teléfono: al estudiante a su inicio, donde puede hacer mazos propios o unirse a una sección, y al profesor a Mis instituciones, salvo que ya tenga una membresía activa.
 
 **Flujos alternos y excepciones**
 
@@ -95,7 +95,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - **Actores:** Estudiante o Profesor
 - **Descripción:** El usuario crea un mazo de una materia, le agrega tarjetas escribiéndolas o importándolas y define su visibilidad.
-- **Precondiciones:** El usuario inició sesión. La materia existe.
+- **Precondiciones:** El usuario inició sesión. La materia existe, salvo que el mazo sea propio (3a).
 
 **Flujo principal**
 
@@ -109,6 +109,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujos alternos y excepciones**
 
+- 3a. El estudiante elige Sin materia (mazo propio), que es lo único disponible si no tiene sección. El mazo no lleva unidades ni pide visibilidad: la aplicación dice que solo él lo ve y que su profesor no ve el mazo, pero sí cuánto repasa en total. En el servidor no pertenece a ninguna institución.
 - 4a. El usuario elige importar desde un archivo CSV; la aplicación explica cómo hacerlo con una hoja de cálculo y ofrece un ejemplo para descargar. Al elegir el archivo muestra una vista previa, marca las filas con errores y agrega las válidas.
 - 5a. Si el autor es estudiante y elige mi sección, el mazo queda pendiente de aval en el panel del profesor.
 - 7a. Si falta el nombre o no hay tarjetas, la aplicación indica qué falta y no guarda ni publica.

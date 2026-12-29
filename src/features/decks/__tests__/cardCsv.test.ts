@@ -116,12 +116,14 @@ it('explains a file it cannot use', () => {
   // Without a subject only the units cannot be known.
   expect(problem('anverso;reverso;unidad\nA;B;', null)).toBe('none');
   expect(problem('anverso;reverso;unidad\nA;B;2', null)).toBe(CSV_TEXTS.subject);
+  // A personal deck has none: those of the file do not count.
+  expect(readCardFile('anverso;reverso;unidad\nA;B;2', 'none').cards).toMatchObject([{ card: { front: 'A', unitId: null } }]);
 });
 
 describe('what fits in the deck', () => {
   const make = (n: number, text = 'x'): FormCard[] =>
     Array.from({ length: n }, (_, i) => ({ key: `k${i}`, type: 'basic', unitId: null, front: text, back: text, options: [] }));
-  const deck = (cards: FormCard[]): DeckForm => ({ name: 'Mazo', subjectId: 1, visibility: 'private', cards });
+  const deck = (cards: FormCard[]): DeckForm => ({ name: 'Mazo', subjectId: 1, isPersonal: false, visibility: 'private', cards });
 
   it('stops at 500 cards with the ones there are', () => {
     expect(countThatFit(make(100), deck(make(400)))).toEqual({ count: 100, limit: null });
