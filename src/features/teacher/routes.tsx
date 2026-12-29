@@ -12,7 +12,7 @@ import { NoticesButton } from '../notifications/NoticesButton';
 import { useVisits } from '../shell/useVisits';
 import { EndorsementsScreen } from './EndorsementsScreen';
 import { InviteScreen } from './InviteScreen';
-import { readArchivedTerm, readUnitsWithCards } from './localSections';
+import { readArchivedTerm } from './localSections';
 import { RequestsScreen } from './RequestsScreen';
 import { ReviewDeckScreen } from './ReviewDeckScreen';
 import { rosterChanged, useRosterVisits } from './rosterChanges';
@@ -198,7 +198,6 @@ export const StudentRoute = whileTeacher('Estudiante', function Student() {
   const back = useBack();
   const open = useOpenOnce();
   const navigation = useNavigation();
-  const db: SyncDatabase = useSQLiteContext();
   const params = useLocalSearchParams<{ sectionId: string; studentId: string; assessment?: string }>();
   const sectionId = toId(params.sectionId);
   const studentId = toId(params.studentId);
@@ -214,7 +213,6 @@ export const StudentRoute = whileTeacher('Estudiante', function Student() {
       }}
       sectionId={sectionId}
       studentId={studentId}
-      readUnitsWithCards={() => readUnitsWithCards(db, sectionId)}
       onBack={back}
       onExtraTime={() => open(teacherHrefs.extraTime(sectionId, studentId, toId(params.assessment)))}
       // They may have gone back with the phone's own button while the screen was closing, or opened another one over it.

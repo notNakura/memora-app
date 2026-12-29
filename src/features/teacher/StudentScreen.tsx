@@ -16,7 +16,6 @@ import { TextLink } from '../../components/TextLink';
 import type { StudentPerformance } from '../../services/api/teacher';
 import { UNIT_MASTERY } from '../../services/review/queueOrder';
 import { colors, fonts, radius } from '../../theme';
-import { lockedUnits } from './localSections';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { daysAgoText, decimalText, errorMessage, formatNationalId, MASTERY_NOTE, percentLabel, percentText, plural } from './texts';
@@ -26,8 +25,6 @@ type Props = {
   client: TeacherClient;
   sectionId: number;
   studentId: number;
-  /** Which units have cards to study, from the phone. */
-  readUnitsWithCards: () => Promise<Set<number>>;
   onBack: () => void;
   onExtraTime: () => void;
   /** The student is no longer in the section. Returns whether the screen closes: not while another one is over it. */
@@ -42,11 +39,8 @@ function subtitleOf(p: StudentPerformance) {
   return parts.filter(Boolean).join(' · ') || undefined;
 }
 
-export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards, onBack, onExtraTime, onRemoved }: Props) {
-  const { state, reload } = useLoad(async () => {
-    const [p, withCards] = await Promise.all([client.student(sectionId, studentId), readUnitsWithCards().catch(() => new Set<number>())]);
-    return { ...p, locked: lockedUnits(p.units, withCards) };
-  });
+export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTime, onRemoved }: Props) {
+  const { state, reload } = useLoad(() => client.student(sectionId, studentId));
   const { fontScale } = useWindowDimensions();
   const { result, show, clear } = useResult();
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +114,10 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
       <LoadGate state={state} onRetry={reload}>
         {(p) => {
           const { name } = p.student;
-          const chosen = p.locked.find((u) => u.unitId === unitId);
+          // Without the answer of the server every unit is offered, and nothing is said about which ones are locked.
+          const knowsLocked = p.units.every((u) => u.locked !== undefined);
+          const offered = knowsLocked ? p.units.filter((u) => u.locked) : p.units;
+          const chosen = offered.find((u) => u.unitId === unitId);
           const half = [styles.action, { flexBasis: 140 * Math.max(1, fontScale) }];
           return (
             <>
@@ -218,7 +215,7 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
               </View>
 
               <Outcome result={result} at="unlock" />
-              {unlocking && p.locked.length === 0 ? (
+              {unlocking && knowsLocked && offered.length === 0 ? (
                 <Notice message={`Ahora ${name} no tiene unidades bloqueadas: puede estudiar las tarjetas de todas.`} />
               ) : unlocking === 'confirm' && chosen ? (
                 <Confirmation
@@ -235,11 +232,11 @@ export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards
                   <Text style={t.onDarkSecondary}>
                     {`Una unidad se abre sola cuando la anterior llega al ${UNIT_MASTERY * 100}\u00a0% de dominio. Si desbloqueas una, ${name} puede empezar sus tarjetas nuevas sin esperar.`}
                   </Text>
-                  {p.locked.map((u) => (
+                  {offered.map((u) => (
                     <OptionRow
                       key={u.unitId}
                       title={`Unidad ${u.number}`}
-                      description={u.name}
+                      description={u.unlocked ? `${u.name} · Desbloqueada` : u.name}
                       selected={unitId === u.unitId}
                       onPress={() => setUnitId(u.unitId)}
                     />

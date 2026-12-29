@@ -273,7 +273,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - 2a. Si el estudiante no ha repasado nunca, la aplicación lo indica y no muestra porcentajes.
 - 5a. Toda concesión pide una justificación y queda registrada en la bitácora.
-- 5b. Desbloquear una unidad explica qué cambia, ofrece solo las que el estudiante tiene bloqueadas y pide confirmar. Si no tiene ninguna, lo dice.
+- 5b. Desbloquear una unidad explica qué cambia, ofrece solo las que el estudiante tiene bloqueadas en su teléfono y pide confirmar. Si no tiene ninguna, lo dice. Lo decide el servidor, también con los mazos que el estudiante hizo o agregó, sin decirle al profesor cuáles son. Si el servidor no lo informa, ofrece todas y no afirma nada.
 
 - **Postcondiciones:** El profesor conoce la situación del estudiante; si concedió una excepción, esta queda guardada y notificada.
 - **Requerimientos:** RF-38

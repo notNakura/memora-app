@@ -354,7 +354,7 @@ describe('Desempeño del estudiante (28)', () => {
   const onExtraTime = jest.fn();
   const onRemoved = jest.fn(() => true);
   const renderStudent = async (client = fakeClient()) => {
-    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} readUnitsWithCards={async () => new Set([1, 2, 3, 4])} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
+    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
     return client;
   };
 
@@ -398,7 +398,7 @@ describe('Desempeño del estudiante (28)', () => {
         student: jest.fn(async () => ({
           student: { studentId: 4, name: 'Zoe Alba', nationalId: null, extendedTime: false },
           overall: null,
-          units: [{ unitId: 1, number: 1, name: 'Fundamentos', mastery: null, unlocked: false }],
+          units: [{ unitId: 1, number: 1, name: 'Fundamentos', mastery: null, unlocked: false, locked: false }],
           lastReviewAt: null,
           daysSinceReview: null,
           activity: [],
@@ -416,11 +416,12 @@ describe('Desempeño del estudiante (28)', () => {
   });
 
   it('explains the unlock, offers only locked units and asks before doing it (RF-46)', async () => {
-    const units = [...performance.units, { unitId: 4, number: 4, name: 'SQL', mastery: 0, unlocked: false }];
-    const client = await renderStudent(fakeClient({ student: jest.fn(async () => ({ ...performance, units })) }));
+    // The mastery of the section does not decide: the fourth is locked by a deck of the student that the teacher does not see.
+    const sql = { unitId: 4, number: 4, name: 'SQL', mastery: 90, unlocked: false, locked: true };
+    const student = jest.fn(async () => ({ ...performance, units: [...performance.units, sql] }));
+    const client = await renderStudent(fakeClient({ student }));
     await fireEvent.press(await screen.findByText('DESBLOQUEAR UNIDAD'));
     expect(screen.getByText(/se abre sola cuando la anterior llega al 80 % de dominio/)).toBeTruthy();
-    // The first is always open, the second follows a mastered one and the third was already unlocked.
     for (const open of ['Unidad 1', 'Unidad 2', 'Unidad 3']) expect(screen.queryByText(open)).toBeNull();
     await fireEvent.press(screen.getByText('Unidad 4'));
     await fireEvent.press(screen.getByText('CONTINUAR'));
@@ -429,9 +430,13 @@ describe('Desempeño del estudiante (28)', () => {
     await fireEvent.press(screen.getByText('CONTINUAR'));
     expect(screen.getByText('Carla Rojas recibirá las tarjetas nuevas de la Unidad 4 · SQL aunque no domine la anterior. No se puede deshacer.')).toBeTruthy();
     expect(client.unlockUnit).not.toHaveBeenCalled();
+    student.mockResolvedValue({ ...performance, units: [...performance.units, { ...sql, unlocked: true, locked: false }] });
     await fireEvent.press(screen.getByText('SÍ, DESBLOQUEAR UNIDAD'));
     await waitFor(() => expect(client.unlockUnit).toHaveBeenCalledWith(1, 4, 4, 'Reposo médico'));
     expect(await screen.findByText('Desbloqueaste la Unidad 4.')).toBeTruthy();
+    // It is no longer locked, without leaving the screen.
+    await fireEvent.press(screen.getByText('DESBLOQUEAR UNIDAD'));
+    expect(screen.getByText(/Ahora Carla Rojas no tiene unidades bloqueadas/)).toBeTruthy();
   });
 
   it('says so when no unit is locked', async () => {
@@ -439,6 +444,15 @@ describe('Desempeño del estudiante (28)', () => {
     await fireEvent.press(await screen.findByText('DESBLOQUEAR UNIDAD'));
     expect(screen.getByText(/Ahora Carla Rojas no tiene unidades bloqueadas/)).toBeTruthy();
     expect(screen.queryByText('CONTINUAR')).toBeNull();
+  });
+
+  it('offers every unit, and does not say that none is locked, when the server does not tell', async () => {
+    const units = performance.units.map(({ locked: _, ...unit }) => unit);
+    await renderStudent(fakeClient({ student: jest.fn(async () => ({ ...performance, units })) }));
+    await fireEvent.press(await screen.findByText('DESBLOQUEAR UNIDAD'));
+    for (const unit of ['Unidad 1', 'Unidad 2', 'Unidad 3']) expect(screen.getByText(unit)).toBeTruthy();
+    expect(screen.getByText('Normalización · Desbloqueada')).toBeTruthy();
+    expect(screen.queryByText(/no tiene unidades bloqueadas/)).toBeNull();
   });
 
   it('opens the extra time of the student', async () => {

@@ -157,7 +157,7 @@ export function JoinSectionScreen(props: Props) {
         <PendingList items={pending} onRefresh={onCheckRequests} />
         <Text style={styles.lead}>
           {pending.length > 0
-            ? 'Si tienes el código de otra sección, puedes enviarlo también.'
+            ? `Si tienes el código de ${pending.every((p) => p.byInstitution) ? 'una' : 'otra'} sección, puedes enviarlo también.`
             : 'Escribe el código que te dieron, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.'}
         </Text>
 

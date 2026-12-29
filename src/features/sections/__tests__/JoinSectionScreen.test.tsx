@@ -328,5 +328,10 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     expect(screen.getByText(/podrás entrar con solo abrir Memora: no hace falta enviar el código otra vez/)).toBeTruthy();
     expect(screen.queryByText('¿No tienes un código?')).toBeNull();
     expect(screen.queryByText(/Física I/)).toBeNull();
+    expect(screen.getByText('Si tienes el código de otra sección, puedes enviarlo también.')).toBeTruthy();
+    // Without a section asked for, there is no «otra».
+    await screen.unmount();
+    await renderScreen({ user: { ...user, memberships: [asks(2, 'IUTAG', 'teacher')] } });
+    expect(screen.getByText('Si tienes el código de una sección, puedes enviarlo también.')).toBeTruthy();
   });
 });

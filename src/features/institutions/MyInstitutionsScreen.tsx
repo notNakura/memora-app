@@ -11,6 +11,7 @@ import type { Membership, MembershipRole, User } from '../../services/api/client
 import type { InstitutionPreview, JoinOutcome, JoinRole } from '../../services/api/onboarding';
 import type { SignupChoice } from '../../services/signupChoiceStore';
 import { colors, fonts, spacing, typography } from '../../theme';
+import { awaitsTeacherRole } from '../auth/startRoute';
 import { PendingList } from '../onboarding/PendingList';
 import { pendingRequests, ROLE_LABELS } from '../onboarding/pendingRequests';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
@@ -112,9 +113,11 @@ export function MyInstitutionsScreen({
     ? rows.some((row) => row.role === 'student')
       ? `Tu repaso del día reúne las tarjetas de todas. ${choice}`
       : choice
-    : signupChoice === 'teacher'
-      ? 'Aún no estás en ninguna. Entra con el código que te dio tu institución: ella confirma que eres profesor y te asigna tus secciones.'
-      : 'Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.';
+    : awaitsTeacherRole(user)
+      ? 'Tu institución tiene que confirmar que eres profesor. Después verás aquí las secciones que te asigne.'
+      : signupChoice === 'teacher'
+        ? 'Aún no estás en ninguna. Entra con el código que te dio tu institución: ella confirma que eres profesor y te asigna tus secciones.'
+        : 'Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>

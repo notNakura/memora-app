@@ -5,7 +5,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import type { JoinOutcome } from '../../services/api/onboarding';
 import { useSession } from '../auth/session';
-import { hasActiveMembership } from '../auth/startRoute';
+import { awaitsTeacherRole, hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
 import { EMPTY_DRAFT, RegisterInstitutionScreen } from '../institutions/RegisterInstitutionScreen';
 import { JoinSectionScreen } from '../sections/JoinSectionScreen';
@@ -71,7 +71,7 @@ export function MyInstitutionsRoute({ pushed = false }: Pushed) {
     <MyInstitutionsScreen
       user={user}
       activeInstitutionId={activeInstitutionId}
-      signupChoice={signupChoice}
+      signupChoice={awaitsTeacherRole(user) ? 'teacher' : signupChoice}
       onSelect={setActiveInstitution}
       onPreviewInstitution={previewInstitution}
       onJoinInstitution={joinInstitution}

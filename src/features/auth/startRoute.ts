@@ -26,6 +26,17 @@ export function hasActiveMembership(user: User): boolean {
 }
 
 /**
+ * Waits for an institution to confirm them as a teacher, and for no section. It comes from the account, so it also holds
+ * on a phone where they never chose «Soy profesor».
+ */
+export function awaitsTeacherRole(user: User): boolean {
+  return (
+    user.memberships.some((m) => m.role === 'teacher' && m.status === 'pending') &&
+    !(user.enrollments ?? []).some((e) => e.status === 'pending')
+  );
+}
+
+/**
  * Screen for the user once the guide is done. With several institutions, the active one stored on the phone
  * (screen 22) decides the role; without it, or when it has no active membership, the widest role wins.
  * The role stored with the active institution (screen 22) wins when the person
@@ -48,7 +59,7 @@ export function startRoute(
   const byRole = ROLE_ROUTES.find(([role]) => (chosen ? role === chosen : activeRoles.has(role)));
   if (byRole) return byRole[1];
 
-  return storedChoice === 'teacher' ? { name: 'myInstitutions', screen: 22 } : { name: 'joinSection', screen: 5 };
+  return storedChoice === 'teacher' || awaitsTeacherRole(user) ? { name: 'myInstitutions', screen: 22 } : { name: 'joinSection', screen: 5 };
 }
 
 /**

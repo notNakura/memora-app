@@ -9,7 +9,7 @@ Imagen: `docs/diagramas_navegacion/navegacion.png` (también en SVG). Los númer
 | Sin sesión | Ingreso (1) |
 | Sesión con correo sin verificar | Verifica tu correo (2) |
 | Correo verificado sin datos personales | Completa tus datos (3) |
-| Sin ninguna membresía activa | Unirse a una sección (5) o Mis instituciones (22), según la elección guardada en el teléfono (por defecto 5, con enlace a 22) |
+| Sin ninguna membresía activa | Unirse a una sección (5) o Mis instituciones (22), según la elección guardada en el teléfono (por defecto 5, con enlace a 22). Un profesor por confirmar que no espera ninguna sección abre siempre 22 |
 | Institución activa con rol de estudiante | Inicio del estudiante (6) |
 | Institución activa con rol de profesor | Panel docente (24) |
 | Institución activa con rol de administrador de la institución | Áreas y administradores (34) |

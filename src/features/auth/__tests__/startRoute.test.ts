@@ -55,6 +55,14 @@ describe('startRoute', () => {
     expect(startRoute(user(), 'teacher')).toEqual({ name: 'myInstitutions', screen: 22 });
   });
 
+  it('Profesor por confirmar, en un teléfono donde no lo eligió → Mis instituciones (22), salvo que también espere una sección', () => {
+    const memberships = [membership('teacher', 'pending')];
+    expect(startRoute(user({ memberships }), null)).toEqual({ name: 'myInstitutions', screen: 22 });
+    expect(startRoute(user({ memberships }), 'student')).toEqual({ name: 'myInstitutions', screen: 22 });
+    const enrollments = [{ sectionId: 9, institutionId: 2, subjectName: 'Cálculo I', sectionName: 'Sección 2', status: 'pending' as const }];
+    expect(startRoute(user({ memberships, enrollments }), null)).toEqual({ name: 'joinSection', screen: 5 });
+  });
+
   it('Sin membresía activa ni elección guardada → Unirse a una sección (5) por defecto', () => {
     expect(startRoute(user(), null)).toEqual({ name: 'joinSection', screen: 5 });
   });

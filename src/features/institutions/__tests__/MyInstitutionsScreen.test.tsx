@@ -91,11 +91,15 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
   it('speaks to a teacher without an institution about their case, and lets them ask whether they were confirmed', async () => {
     const asked = { ...unerg, role: 'teacher' as const, status: 'pending' as const };
     const onCheckRequests = jest.fn(async () => true).mockResolvedValueOnce(false);
-    await renderScreen({ user: { ...user, memberships: [asked] }, signupChoice: 'teacher', onCheckRequests });
+    await renderScreen({ user: { ...user, memberships: [] }, signupChoice: 'teacher' });
     expect(
       screen.getByText('Aún no estás en ninguna. Entra con el código que te dio tu institución: ella confirma que eres profesor y te asigna tus secciones.'),
     ).toBeTruthy();
     expect(screen.getByText(/con él entras como estudiante/)).toBeTruthy();
+    await screen.unmount();
+    await renderScreen({ user: { ...user, memberships: [asked] }, signupChoice: 'teacher', onCheckRequests });
+    expect(screen.getByText('Tu institución tiene que confirmar que eres profesor. Después verás aquí las secciones que te asigne.')).toBeTruthy();
+    expect(screen.queryByText(/Aún no estás en ninguna/)).toBeNull();
     expect(screen.getByText(/^Falta que la institución la apruebe/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Actualizar' }));
     expect(await screen.findByText(/No pudimos actualizar/)).toBeTruthy();
