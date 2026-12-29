@@ -8,10 +8,20 @@ export function validateEmail(email: string): FieldErrors {
   return EMAIL.test(email.trim()) ? {} : { email: 'Escribe un correo válido.' };
 }
 
-export function validateAccess(email: string, password: string): FieldErrors {
+/** What a new password must have, shown under its field before anything fails. */
+export const PASSWORD_RULE = 'Usa al menos 8 caracteres.';
+
+/** To sign in: whether the password is right is for the server to say. */
+export function validateSignIn(email: string, password: string): FieldErrors {
   const errors = validateEmail(email);
   if (!password) errors.password = 'Escribe tu contraseña.';
-  else if (password.length < 8) errors.password = 'La contraseña debe tener al menos 8 caracteres.';
+  return errors;
+}
+
+/** To create the account or change the password. */
+export function validateNewPassword(email: string, password: string): FieldErrors {
+  const errors = validateSignIn(email, password);
+  if (password && password.length < 8) errors.password = 'La contraseña debe tener al menos 8 caracteres.';
   return errors;
 }
 

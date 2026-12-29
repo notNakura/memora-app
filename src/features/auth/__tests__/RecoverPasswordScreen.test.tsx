@@ -37,6 +37,7 @@ async function openRecovery(email = EMAIL) {
     </SafeAreaProvider>,
   );
   if (email) await type('Correo electrónico', email);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Iniciar sesión' }));
   await press('link', '¿Olvidaste tu contraseña?');
 }
 
@@ -76,6 +77,8 @@ describe('Recuperar la contraseña desde Ingreso (01, CU-01 1b, RF-36)', () => {
     await openPasswordStep();
     expect(screen.getByRole('header', { name: 'Elige una contraseña nueva' })).toBeTruthy();
     expect(screen.getByText(SENT)).toBeTruthy();
+    expect(screen.getByText('Usa al menos 8 caracteres.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mostrar contraseña' })).toBeTruthy();
     await fillAndSave();
     expect(mockSession.resetPassword).toHaveBeenCalledWith(EMAIL, '482015', 'clave-nueva');
     expect(mockSession.signIn).toHaveBeenCalledWith(EMAIL, 'clave-nueva');

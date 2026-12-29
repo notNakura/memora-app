@@ -58,5 +58,5 @@ it('with everything sent it only says why the person is there, and nothing when 
   mockEnded = null;
   await show();
   expect(screen.queryByLabelText(new RegExp(SESSION_ENDED))).toBeNull();
-  expect(screen.getByRole('button', { name: 'Continuar' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
 });

@@ -1,6 +1,6 @@
-// "Soy estudiante / Soy profesor" from step 1 (RF-01), or "institution" when the person followed
-// "¿Coordinas una universidad o un curso? Regístralo" (screen 33 comes after the guide). It never creates a membership: it is kept only on
-// this phone to decide the next screen, and is cleared once the user has an active membership.
+// "¿Cómo usarás Memora?" from step 1 (RF-01): student, teacher, or "institution" for who coordinates one (screen 33 comes
+// after the guide). It never creates a membership: it is kept only on this phone to decide the next screen, and is cleared
+// once the user has an active membership.
 import { secureItem } from './secureItem';
 
 export type SignupChoice = 'student' | 'teacher' | 'institution';

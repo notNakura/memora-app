@@ -22,10 +22,9 @@ import {
   RESEND_COOLDOWN_SECONDS,
   useCountdown,
 } from './codeParts';
-import { validateAccess, validateEmail, type FieldErrors } from './validation';
+import { PASSWORD_RULE, validateEmail, validateNewPassword, type FieldErrors } from './validation';
 
 const UNEXPECTED = 'Ocurrió un error inesperado. Intenta de nuevo.';
-const PASSWORD_RULE = 'Usa al menos 8 caracteres.';
 export const CODE_SENT = 'Si hay una cuenta verificada con ese correo, te enviamos un código.';
 
 type Props = {
@@ -131,7 +130,7 @@ export function RecoverPasswordScreen({ ownAccount = false, initialEmail = '', o
 
   const save = async () => {
     if (busy) return;
-    const found = validateAccess(email, password);
+    const found = validateNewPassword(email, password);
     if (code.length < CODE_LENGTH) found.code = CODE_INCOMPLETE;
     clearMessages();
     if (Object.keys(found).length > 0) return setErrors(found);
@@ -181,7 +180,7 @@ export function RecoverPasswordScreen({ ownAccount = false, initialEmail = '', o
                     value={email}
                     onChangeText={setEmail}
                     error={errors.email}
-                    placeholder="luis.perez@gmail.com"
+                    placeholder="tu.correo@ejemplo.com"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoComplete="email"
@@ -216,21 +215,17 @@ export function RecoverPasswordScreen({ ownAccount = false, initialEmail = '', o
                 )}
                 {ownAccount ? null : <TextLink label="Cambiar correo" tone="primary" onPress={goBack} />}
               </View>
-              <View style={styles.password}>
-                <TextField
-                  label="Contraseña nueva"
-                  value={password}
-                  onChangeText={setPassword}
-                  error={errors.password}
-                  accessibilityHint={errors.password ?? PASSWORD_RULE}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
-                  textContentType="newPassword"
-                  onSubmitEditing={save}
-                />
-                {errors.password ? null : <Text style={typography.secondary}>{PASSWORD_RULE}</Text>}
-              </View>
+              <TextField
+                label="Contraseña nueva"
+                value={password}
+                onChangeText={setPassword}
+                error={errors.password}
+                hint={PASSWORD_RULE}
+                secureTextEntry
+                autoComplete="new-password"
+                textContentType="newPassword"
+                onSubmitEditing={save}
+              />
             </>
           )}
 
@@ -265,7 +260,6 @@ const styles = StyleSheet.create({
   // Wraps with a large system font.
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 },
   countdown: { fontFamily: fonts.body, fontSize: 14, color: colors.textSecondaryOnDark },
-  password: { gap: 6 },
   alignStart: { alignSelf: 'flex-start' },
   footer: { marginTop: 'auto', gap: 16 },
   illustration: { alignItems: 'center' },
