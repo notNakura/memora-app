@@ -9,6 +9,7 @@ let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 const mockPush = jest.fn();
 const mockPull = jest.fn();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('../../api/sync', () => ({ syncApi: { push: (_token: string, body: unknown) => mockPush(body), pull: () => mockPull() } }));
 const mockCall = (fn: (token: string) => unknown) => fn('t');

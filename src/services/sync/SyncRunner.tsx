@@ -2,7 +2,8 @@
 // notices a sync brings back (a membership removed, a change refused) and the institutions suspended now.
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Notice } from '../../components/Notice';
 import { settleAttempts } from '../../features/assessments/attempts';
 import { settleDiagnostics } from '../../features/diagnostic/diagnostic';
@@ -40,6 +41,9 @@ function messagesOf({ lost, others }: Told, suspended: AccessNotice[]): string[]
   return [...new Set([...[...current, ...removed].map((notice) => notice.message), ...others])];
 }
 
+/** Of the height of the screen. The rest of the notices is read by scrolling: with large text they would leave no room for the application. */
+const MAX_HEIGHT = 0.25;
+
 export function SyncRunner() {
   const db: SyncDatabase = useSQLiteContext();
   const { user, withAccess, refreshUser } = useSession();
@@ -75,15 +79,20 @@ export function SyncRunner() {
     };
   }, [db, userId]);
 
+  const { height } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
   const messages = messagesOf(told, suspended);
   if (messages.length === 0) return null;
   return (
-    <View style={styles.box}>
+    <ScrollView testID="sync-notices" style={[styles.box, { marginTop: top, maxHeight: height * MAX_HEIGHT }]} contentContainerStyle={styles.notices}>
       {messages.map((message) => (
         <Notice key={message} message={message} />
       ))}
-    </View>
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({ box: { gap: 8, paddingHorizontal: 16, paddingTop: 8 } });
+const styles = StyleSheet.create({
+  box: { flexGrow: 0, flexShrink: 0 },
+  notices: { gap: 8, paddingHorizontal: 16, paddingTop: 8 },
+});

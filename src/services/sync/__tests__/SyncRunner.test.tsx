@@ -1,9 +1,11 @@
 import { act, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { openNodeDb, seedTwoInstitutions } from '../__fixtures__/nodeDb';
 import type { SyncOutcome } from '../syncNow';
 
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 30, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 
 let mockFinished: ((o: SyncOutcome, userId: number) => void) | null = null;
@@ -169,4 +171,14 @@ it('reads who the person is again after a sync of theirs that reached the server
   expect(mockRefreshUser).not.toHaveBeenCalled();
   await act(() => mockFinished?.(outcome([]), 7));
   expect(mockRefreshUser).toHaveBeenCalledTimes(1);
+});
+
+it('takes at most a quarter of the screen, below the status bar, however many notices there are', async () => {
+  mockSessionUser = { id: 3 };
+  setStatus(1, 'suspended');
+  setStatus(2, 'suspended');
+  await render(<SyncRunner />);
+  await act(async () => undefined);
+  const { height } = jest.requireActual<typeof import('react-native')>('react-native').Dimensions.get('window');
+  expect(StyleSheet.flatten(screen.getByTestId('sync-notices').props.style)).toMatchObject({ flexGrow: 0, marginTop: 30, maxHeight: height / 4 });
 });
