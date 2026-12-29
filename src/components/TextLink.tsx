@@ -29,6 +29,7 @@ export function TextLink({ label, onPress, tone = 'secondary', accessibilityHint
 }
 
 const styles = StyleSheet.create({
-  box: { minWidth: sizes.minTouch, minHeight: sizes.minTouch, justifyContent: 'center' },
+  // maxWidth: with a large letter the label takes two lines instead of leaving the screen.
+  box: { maxWidth: '100%', minWidth: sizes.minTouch, minHeight: sizes.minTouch, justifyContent: 'center' },
   text: { fontFamily: fonts.bodySemi, fontSize: 14, textDecorationLine: 'underline' },
 });

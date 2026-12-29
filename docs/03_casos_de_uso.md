@@ -65,8 +65,8 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujo principal**
 
 1. La persona toca Crear cuenta en la pantalla de ingreso.
-2. Escribe su correo y una contraseña y elige Soy estudiante o Soy profesor.
-3. Toca Continuar.
+2. Escribe su correo y una contraseña de al menos 8 caracteres y elige Soy estudiante, Soy profesor o Coordino una institución.
+3. Toca Crear cuenta.
 4. La aplicación envía un código de 6 dígitos al correo y muestra la pantalla Verifica tu correo.
 5. La persona escribe el código.
 6. La aplicación valida el código, marca el correo como verificado y busca ese correo en las listas de inscritos.
@@ -79,11 +79,11 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 - 1a. Si ya tiene cuenta, escribe correo y contraseña en Iniciar sesión y la aplicación abre su inicio.
 - 1b. Si olvidó la contraseña, toca ¿Olvidaste tu contraseña?, recibe un código en su correo y define una nueva.
-- 1c. Si la persona tocó Registrar mi institución, sigue los mismos pasos 2 a 8 y al terminar pasa a registrar la institución (CU-33).
+- 1c. Si la persona elige Coordino una institución, sigue los mismos pasos 2 a 8 y al terminar pasa a registrar la institución (CU-33).
 - 3a. Si el correo pertenece a una cuenta que aún no se verificó, incluida una cuenta precargada por CSV, repetir el paso 1 reemplaza la contraseña y envía un código nuevo; nadie toma la cuenta hasta escribir el código que llega a ese correo.
 - 3b. Las cuentas creadas en el paso 1 que no se verifican en 7 días se eliminan; las precargadas por CSV se conservan.
 - 5a. Si el código es incorrecto, la aplicación lo indica; tras cinco intentos o 15 minutos debe pedir uno nuevo.
-- 6a. Si el correo ya pertenece a una cuenta activa, la aplicación ofrece iniciar sesión o recuperar la contraseña.
+- 6a. Si el correo ya pertenece a una cuenta activa, la aplicación ofrece iniciar sesión con ese correo o recuperar la contraseña.
 - 8a. Si la cédula está en una lista de inscritos pero con otro correo, la aplicación no muestra esos datos y la solicitud queda por confirmar para el responsable.
 - 8b. Si la cédula ya pertenece a otra cuenta, la aplicación no permite continuar y sugiere recuperar la contraseña.
 
@@ -305,7 +305,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujo principal**
 
-1. El usuario toca Registrar mi institución en la pantalla de ingreso o en Mis instituciones.
+1. El usuario elige Coordino una institución al crear su cuenta o toca Registrar mi institución en Mis instituciones.
 2. La aplicación muestra el formulario con nombre y tipo (universidad, instituto o curso) y el correo verificado de la cuenta como contacto.
 3. El usuario completa los datos y toca Registrar institución.
 4. La aplicación crea la institución, genera su código de 8 caracteres y registra al usuario como administrador de la institución.

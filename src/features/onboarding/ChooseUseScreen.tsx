@@ -1,4 +1,4 @@
-// The choice of step 1 again (RF-01), for who touched "¿Coordinas una universidad o un curso? Regístralo" by mistake:
+// The choice of step 1 again (RF-01), for who chose "Coordino una institución" by mistake:
 // screen 33 is their start screen until they have an active membership. Same options and look as screen 01.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';

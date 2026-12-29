@@ -32,8 +32,8 @@ estudiante puede estar en varias secciones e instituciones y su repaso del día 
 Requiere conexión. Usa el mismo envío de códigos por correo (tabla `email_code`) que la recuperación de contraseña
 y el registro de una institución.
 
-1. **Paso 1 · Ingreso:** correo, contraseña y "Soy estudiante" o "Soy profesor". Esta elección **no se guarda ni crea
-   una membresía**: solo decide la pantalla siguiente. Se crea el `app_user` sin verificar o, si el correo ya existe
+1. **Paso 1 · Ingreso:** correo, contraseña y "¿Cómo usarás Memora?": "Soy estudiante", "Soy profesor" o "Coordino una
+   institución". Esta elección **no se guarda ni crea una membresía**: solo decide la pantalla siguiente. Se crea el `app_user` sin verificar o, si el correo ya existe
    como cuenta precargada por CSV (`password_hash` nulo), se reclama esa cuenta en lugar de crear otra.
 2. **Paso 2 · Verifica tu correo:** código de 6 dígitos (`email_code.purpose = 'verify_email'`), vence a los 15
    minutos y se anula tras 5 intentos fallidos. Al acertar se llena `app_user.email_verified_at`.
@@ -47,7 +47,7 @@ y el registro de una institución.
    corresponde a la elección del paso 1, que se guarda **solo en el teléfono** (`expo-secure-store`) hasta tener
    una membresía: estudiante → Unirse a una sección (5); profesor → Mis instituciones (22). Si la verificación se
    completa en otro teléfono y no hay elección guardada, se usa Unirse a una sección con un enlace visible a Mis
-   instituciones. Quien tocó "Registrar mi institución" en el paso 1 hace los pasos 1 a 3 y luego va a Registrar mi
+   instituciones. Quien eligió "Coordino una institución" en el paso 1 hace los pasos 1 a 3 y luego va a Registrar mi
    institución (33), donde queda como `institution_admin`.
 5. **Correo sin verificar:** mientras no se verifique, repetir el paso 1 con ese correo reemplaza la contraseña y
    envía un código nuevo (sirve también para reclamar una cuenta precargada). Las cuentas del paso 1 sin verificar

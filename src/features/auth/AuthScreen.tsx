@@ -1,10 +1,11 @@
 // Pantalla 01 · Ingreso y registro con rol, paso 1 de 3 (CU-01, RF-01, RF-36).
 // Visual reference: design/pantallas_png/01_Ingreso_y_registro_con_rol.png
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, useWindowDimensions, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { TextField } from '../../components/form/TextField';
+import { useKeepInView } from '../../components/form/useKeepInView';
 import { Memo } from '../../components/Memo';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
@@ -12,20 +13,24 @@ import { TabSwitch } from '../../components/TabSwitch';
 import { TextLink } from '../../components/TextLink';
 import { ApiError } from '../../services/api/client';
 import type { SignupChoice } from '../../services/signupChoiceStore';
-import { colors, spacing, typography } from '../../theme';
-import { validateAccess, type FieldErrors } from './validation';
+import { colors, fonts, spacing, typography } from '../../theme';
+import { PASSWORD_RULE, validateNewPassword, validateSignIn, type FieldErrors } from './validation';
 
 export type AuthMode = 'login' | 'register';
 
 const UNEXPECTED = 'Ocurrió un error inesperado. Intenta de nuevo.';
-// The link keeps the choice "institution": after the guide the person goes to Registrar mi institución (33).
-const INSTITUTION_NEXT = 'Después de crear tu cuenta registrarás tu institución.';
+
+const USES: { value: SignupChoice; title: string; description: string }[] = [
+  { value: 'student', title: 'Soy estudiante', description: 'Luego te unes a tu sección con su código' },
+  { value: 'teacher', title: 'Soy profesor', description: 'Luego te unes a tu institución y ella confirma tu rol' },
+  { value: 'institution', title: 'Coordino una institución', description: 'Luego registras tu universidad o curso' },
+];
 
 type Props = {
   initialMode?: AuthMode;
   /** Prefilled after "Cambiar correo" on screen 02 and after recovering the password. */
   initialEmail?: string | null;
-  /** Shown above the button, e.g. the password was just changed. */
+  /** Shown on Iniciar sesión, e.g. the password was just changed. */
   notice?: string | null;
   onSignIn: (email: string, password: string) => Promise<void>;
   onRegister: (email: string, password: string, choice: SignupChoice) => Promise<void>;
@@ -50,27 +55,53 @@ export function AuthScreen({
   const [emailTaken, setEmailTaken] = useState(false);
   const [busy, setBusy] = useState(false);
   const isRegister = mode === 'register';
+  /** The fields matter more than a big Memo. */
+  const isLargeLetter = useWindowDimensions().fontScale > 1.3;
 
-  const changeMode = (next: AuthMode) => {
-    setMode(next);
+  const { content, scrollProps, fieldProps, reveal } = useKeepInView();
+  const emailGroup = useRef<ViewInstance>(null);
+  const passwordGroup = useRef<ViewInstance>(null);
+  const noticeBox = useRef<ViewInstance>(null);
+  const emailInput = useRef<TextInputInstance>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
+
+  // The button is always in sight, but what the server answered may be above, out of the screen.
+  useEffect(() => {
+    if (formError) reveal(noticeBox);
+    else if (emailTaken) reveal(emailGroup);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formError, emailTaken]);
+
+  const clearMessages = () => {
     setErrors({});
     setFormError(null);
     setEmailTaken(false);
   };
 
+  const changeMode = (next: AuthMode) => {
+    // While the server answers, its answer is for the form that asked.
+    if (busy || next === mode) return;
+    setMode(next);
+    setPassword('');
+    clearMessages();
+  };
+
   const submit = async () => {
-    const found = validateAccess(email, password);
-    setErrors(found);
-    setFormError(null);
-    setEmailTaken(false);
-    if (Object.keys(found).length > 0) return;
+    if (busy) return;
+    clearMessages();
+    const found = isRegister ? validateNewPassword(email, password) : validateSignIn(email, password);
+    if (found.email || found.password) {
+      setErrors(found);
+      (found.email ? emailInput : passwordInput).current?.focus();
+      return;
+    }
     setBusy(true);
     try {
       if (isRegister) await onRegister(email.trim(), password, choice);
       else await onSignIn(email.trim(), password);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_TAKEN') {
-        // CU-01 6a: the email belongs to a verified account → offer to sign in (or recover the password).
+        // CU-01 6a: the email belongs to a verified account → offer to sign in or recover the password.
         setErrors({ email: err.fields.email ?? err.message });
         setEmailTaken(true);
       } else if (err instanceof ApiError) {
@@ -84,134 +115,161 @@ export function AuthScreen({
     }
   };
 
-  const submitLabel = isRegister ? (busy ? 'Enviando código…' : 'Continuar') : busy ? 'Entrando…' : 'Iniciar sesión';
+  const forgotPassword = (
+    <TextLink
+      label="¿Olvidaste tu contraseña?"
+      onPress={() => onForgotPassword(email.trim())}
+      style={isRegister ? styles.alignStart : styles.alignEnd}
+    />
+  );
+  const submitLabel = isRegister ? (busy ? 'Enviando código…' : 'Crear cuenta') : busy ? 'Entrando…' : 'Iniciar sesión';
+  const message = formError ?? (isRegister ? null : notice);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        <View style={styles.header}>
-          <View style={styles.brand}>
-            <Text accessibilityRole="header" style={typography.brand} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5}>
-              memora
-            </Text>
-            <Text style={typography.secondary}>
-              {isRegister ? 'Crear cuenta · paso 1 de 3' : 'Repasa en el momento justo'}
-            </Text>
-          </View>
-          <Memo pose="hello" size={76} />
-        </View>
+      {/* Edge to edge, Android no longer resizes the window for the keyboard: both platforms need the padding. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+        <ScrollView {...scrollProps} style={styles.flex} keyboardShouldPersistTaps="handled">
+          <View ref={content} style={styles.content}>
+            <Text style={styles.brand}>memora</Text>
 
-        <TabSwitch<AuthMode>
-          accessibilityLabel="Acceso"
-          tabs={[
-            { key: 'login', label: 'Iniciar sesión' },
-            { key: 'register', label: 'Crear cuenta' },
-          ]}
-          value={mode}
-          onChange={changeMode}
-        />
-
-        <View style={styles.fields}>
-          <View>
-            <TextField
-              label="Correo electrónico"
-              value={email}
-              onChangeText={setEmail}
-              error={errors.email}
-              placeholder="luis.perez@gmail.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
+            <TabSwitch<AuthMode>
+              accessibilityLabel="Acceso"
+              tabs={[
+                { key: 'login', label: 'Iniciar sesión' },
+                { key: 'register', label: 'Crear cuenta' },
+              ]}
+              value={mode}
+              onChange={changeMode}
             />
-            {emailTaken ? (
-              <TextLink
-                label="Iniciar sesión con este correo"
-                tone="primary"
-                onPress={() => changeMode('login')}
-                style={styles.alignStart}
-              />
+
+            {isRegister ? (
+              <View style={styles.registerIntro}>
+                <View style={styles.flex}>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    Crea tu cuenta
+                  </Text>
+                  <Text style={typography.secondary}>Para usar Memora por primera vez.</Text>
+                  <Text style={typography.secondary}>Paso 1 de 3 · luego confirmas tu correo</Text>
+                </View>
+                <Memo pose="hello" size={64} />
+              </View>
+            ) : (
+              <View style={styles.loginIntro}>
+                <Memo pose="hello" size={isLargeLetter ? 76 : 132} />
+                <Text accessibilityRole="header" style={[styles.title, styles.centered]}>
+                  Hola de nuevo
+                </Text>
+                <Text style={[typography.secondary, styles.centered]}>Entra con la cuenta que ya tienes y sigue repasando.</Text>
+              </View>
+            )}
+
+            {message ? (
+              <View ref={noticeBox} collapsable={false}>
+                <Notice tone={formError ? 'error' : 'info'} message={message} />
+              </View>
+            ) : null}
+
+            <View style={styles.fields}>
+              <View ref={emailGroup} collapsable={false}>
+                <TextField
+                  ref={emailInput}
+                  label="Correo electrónico"
+                  value={email}
+                  onChangeText={(text) => {
+                    setEmail(text);
+                    setErrors(({ email: _fixed, ...rest }) => rest);
+                    setEmailTaken(false);
+                  }}
+                  error={errors.email}
+                  placeholder="tu.correo@ejemplo.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordInput.current?.focus()}
+                  {...fieldProps(emailGroup)}
+                />
+                {isRegister && emailTaken ? (
+                  <View style={styles.takenLinks}>
+                    <TextLink label="Iniciar sesión con este correo" tone="primary" onPress={() => changeMode('login')} />
+                    {forgotPassword}
+                  </View>
+                ) : null}
+              </View>
+              <View ref={passwordGroup} collapsable={false}>
+                <TextField
+                  // Another field for each form: it starts hidden again.
+                  key={mode}
+                  ref={passwordInput}
+                  label="Contraseña"
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    setErrors(({ password: _fixed, ...rest }) => rest);
+                  }}
+                  error={errors.password}
+                  hint={isRegister ? PASSWORD_RULE : undefined}
+                  secureTextEntry
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  textContentType={isRegister ? 'newPassword' : 'password'}
+                  returnKeyType={isRegister ? 'done' : 'go'}
+                  // Creating the account still needs the choice below, which the keyboard may be covering.
+                  onSubmitEditing={isRegister ? Keyboard.dismiss : submit}
+                  {...fieldProps(passwordGroup)}
+                />
+                {isRegister ? null : forgotPassword}
+              </View>
+            </View>
+
+            {isRegister ? (
+              <View accessibilityRole="radiogroup" accessibilityLabel="¿Cómo usarás Memora?" style={styles.uses}>
+                <Text accessibilityRole="header" style={typography.heading}>
+                  ¿Cómo usarás Memora?
+                </Text>
+                {USES.map((use) => (
+                  <OptionRow
+                    key={use.value}
+                    title={use.title}
+                    description={use.description}
+                    selected={choice === use.value}
+                    onPress={() => setChoice(use.value)}
+                  />
+                ))}
+              </View>
             ) : null}
           </View>
-          <View>
-            <TextField
-              label="Contraseña"
-              value={password}
-              onChangeText={setPassword}
-              error={errors.password}
-              secureTextEntry
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              textContentType={isRegister ? 'newPassword' : 'password'}
-              onSubmitEditing={submit}
-            />
-            <TextLink label="¿Olvidaste tu contraseña?" onPress={() => onForgotPassword(email.trim())} style={styles.alignEnd} />
-          </View>
-        </View>
-
-        {isRegister && (
-          <View accessibilityRole="radiogroup" accessibilityLabel="¿Cómo usarás Memora?" style={styles.roles}>
-            <Text accessibilityRole="header" style={[typography.heading, styles.rolesTitle]}>
-              ¿Cómo usarás Memora?
-            </Text>
-            <OptionRow
-              title="Soy estudiante"
-              description="Luego te unes a tu sección con su código"
-              selected={choice === 'student'}
-              onPress={() => setChoice('student')}
-            />
-            <OptionRow
-              title="Soy profesor"
-              description="Luego te unes a tu institución y ella confirma tu rol"
-              selected={choice === 'teacher'}
-              onPress={() => setChoice('teacher')}
-            />
-          </View>
-        )}
-
+        </ScrollView>
         <View style={styles.footer}>
-          {isRegister ? (
-            <TextLink
-              label="¿Coordinas una universidad o un curso? Regístralo"
-              accessibilityHint="Crea tu cuenta para registrar tu universidad, instituto o curso"
-              onPress={() => setChoice('institution')}
-              style={styles.alignCenter}
-            />
-          ) : null}
-          {isRegister && choice === 'institution' ? <Notice message={INSTITUTION_NEXT} /> : null}
-          {notice && !formError ? <Notice message={notice} /> : null}
-          {formError ? <Notice tone="error" message={formError} /> : null}
           <Button3D
             label={submitLabel}
-            accessibilityHint={isRegister ? 'Crea tu cuenta y te envía un código a tu correo (paso 2 de 3)' : undefined}
+            accessibilityHint={isRegister ? 'Te envía un código a tu correo (paso 2 de 3)' : undefined}
             onPress={submit}
             disabled={busy}
           />
         </View>
-      </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.appBackground },
-  content: {
-    flexGrow: 1,
-    paddingTop: spacing.block,
-    paddingHorizontal: spacing.screenX,
-    paddingBottom: 28,
-    gap: 18,
-  },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { gap: 4, flexShrink: 1 },
-  fields: { gap: 6 },
+  flex: { flex: 1 },
+  content: { paddingTop: 16, paddingHorizontal: spacing.screenX, paddingBottom: 20, gap: 16 },
+  brand: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32, color: colors.textOnDark },
+  title: { fontFamily: fonts.display, fontSize: 28, lineHeight: 34, color: colors.textOnDark },
+  registerIntro: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  loginIntro: { alignItems: 'center', gap: 4, paddingVertical: 12 },
+  centered: { textAlign: 'center' },
+  fields: { gap: 12 },
+  takenLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 16 },
   alignStart: { alignSelf: 'flex-start' },
   alignEnd: { alignSelf: 'flex-end' },
-  alignCenter: { alignSelf: 'center' },
-  roles: { gap: 10 },
-  rolesTitle: { marginBottom: 8 },
-  footer: { marginTop: 'auto', gap: 12 },
+  uses: { gap: 10 },
+  // Outside the scroll: the button stays in sight with the keyboard open.
+  footer: { paddingHorizontal: spacing.screenX, paddingTop: 12, paddingBottom: 16, borderTopWidth: 1, borderTopColor: colors.surfaceEdge },
 });
