@@ -6,7 +6,7 @@ import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtur
 import { readDeckLists } from '../../decks/deckList';
 import { addAssessment, seedSection } from '../__fixtures__/assessments';
 import { readAssessments } from '../assessmentList';
-import { factsText, hourText, phaseText } from '../assessmentTexts';
+import { factsText, hourText, phaseText, rulesOf } from '../assessmentTexts';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn() }));
 jest.mock('expo-sqlite', () => ({}));
@@ -82,4 +82,25 @@ it('counts the question of an inactive card, which stays out of the queue and of
 
 it('writes the hour with a. m. and p. m.', () => {
   expect([0, 9, 12, 18].map((h) => hourText(new Date(2026, 11, 20, h, 5)).replaceAll('\u00a0', ' '))).toEqual(['12:05 a. m.', '9:05 a. m.', '12:05 p. m.', '6:05 p. m.']);
+});
+
+it('tells the rules of each assessment as it was set up', async () => {
+  addAssessment(node.raw, 1, { totalMin: null });
+  const [assessment] = await read();
+  const rules = (changes: Partial<typeof assessment>) => rulesOf({ ...assessment, ...changes }).map(({ title, text }) => `${title}. ${text}`);
+  const second = 5 * 60_000;
+  expect(rules({})[0]).toBe('Sin límite de tiempo. Responde con calma: no hay reloj.');
+  expect(rules({})[2]).not.toContain('el tiempo sigue corriendo');
+  expect(rules({ limits: { totalMs: second, questionMs: null } })[0]).toBe(
+    'Tienes 5 minutos. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba, la evaluación termina y lo que falte cuenta como fallado.',
+  );
+  expect(rules({ limits: { totalMs: null, questionMs: 60_000 } })[0]).toBe(
+    'Tienes 1 minuto por pregunta. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba el de una pregunta, cuenta como fallada y pasas a la siguiente.',
+  );
+  expect(rules({ limits: { totalMs: second, questionMs: null } })[2]).toContain('si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo');
+  expect(rules({ allowsRetake: false })[3]).toBe('Tienes un solo intento. La meta es 80\u00a0% de aciertos.');
+  expect(rules({ allowsRetake: true, createsPlan: false, closesAt: null })[3]).toBe(
+    'Puedes tener un segundo intento. La meta es 80\u00a0% de aciertos. Si no llegas, podrás presentarla una vez más.',
+  );
+  expect(rules({ isRetake: true })[3]).toBe('Es tu segundo y último intento. La meta es 80\u00a0% de aciertos. Para la nota vale tu mejor intento.');
 });

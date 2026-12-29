@@ -171,6 +171,7 @@ it.each([
   ['cloze', 'El ____ es uno', 'uno', 'recall'],
   ['image_occlusion', 'Zona 1', 'uno', 'recall'],
   ['ordering', 'Ordena', '1FN|2FN|3FN', 'recall'],
+  ['ordering', 'Ordena', '1FN|2FN|3FN', 'order'],
 ])('works with a %s card (%s, %s, %s)', async (type, front, back, mode) => {
   db.raw.prepare('UPDATE card SET type = ?, front = ?, back = ? WHERE card_id = 10').run(type, front, back);
   if (mode === 'choice') db.raw.exec("INSERT INTO card_option (card_id, text, is_correct) VALUES (10, 'uno', 1), (10, 'tres', 0)");
@@ -178,8 +179,9 @@ it.each([
   await open({ deckId: '1', unit: '11' });
   if (mode === 'choice') await fireEvent.press(screen.getByRole('radio', { name: 'uno' }));
   if (mode === 'typing') await fireEvent.changeText(screen.getByLabelText('Escribe la respuesta'), 'UNO');
+  if (mode === 'order') for (const step of ['1FN', '2FN', '3FN']) await fireEvent.press(screen.getByRole('button', { name: `${step}, sin número` }));
   await press(mode === 'recall' ? 'Ver respuesta' : 'Comprobar');
-  if (mode !== 'recall') expect(screen.getByText('Respuesta correcta.')).toBeTruthy();
+  if (mode !== 'recall') expect(screen.getByText(mode === 'order' ? 'Los ordenaste bien.' : 'Respuesta correcta.')).toBeTruthy();
   if (type === 'ordering') expect(screen.getByLabelText('Paso 3: 3FN')).toBeTruthy();
   await press('Bien');
   expect(screen.getByText('¡Práctica terminada!')).toBeTruthy();

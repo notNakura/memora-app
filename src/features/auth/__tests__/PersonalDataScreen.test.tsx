@@ -54,7 +54,7 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
     expect(screen.getByText('Fecha de nacimiento')).toBeTruthy();
     expect(screen.getByText('Sexo')).toBeTruthy();
     expect(screen.getByText(/tu profesor no los ve\./)).toBeTruthy();
-    expect(screen.getByText('CREAR CUENTA')).toBeTruthy();
+    expect(screen.getByText('GUARDAR Y CONTINUAR')).toBeTruthy();
     // The email is already verified: there is no way back to step 2.
     expect(screen.queryByRole('button', { name: 'Volver al paso 2' })).toBeNull();
     expect(screen.queryByText(/lista de inscritos/)).toBeNull();
@@ -65,11 +65,11 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
     expect(
       screen.getByText('Tu correo está en la lista de inscritos de la UNERG: tus datos ya están cargados. Revísalos.'),
     ).toBeTruthy();
-    expect(screen.getByLabelText('Cédula de identidad').props.value).toBe('V-20000001');
+    expect(screen.getByLabelText('Cédula de identidad').props.value).toBe('20000001');
     expect(screen.getByLabelText('Nombres').props.value).toBe('Luis Alberto');
     expect(screen.getByLabelText('Apellidos').props.value).toBe('Pérez Gil');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(onCreateAccount).toHaveBeenCalledWith({
       nationalId: 'V-20000001',
       firstNames: 'Luis Alberto',
@@ -79,12 +79,12 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
     });
   });
 
-  it('CREAR CUENTA completes the profile with the required data and optional fields empty', async () => {
+  it('GUARDAR Y CONTINUAR completes the profile with the required data and optional fields empty', async () => {
     const { onCreateAccount } = await renderScreen();
     await fillRequired();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(onCreateAccount).toHaveBeenCalledWith({
-      nationalId: 'V-20.000.001',
+      nationalId: 'V-20000001',
       firstNames: 'Luis Alberto',
       lastNames: 'Pérez Gil',
       birthDate: null,
@@ -92,9 +92,41 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
     });
   });
 
+  it('the cédula is written with only its numbers and V or E at its side, and what is pasted keeps its letter', async () => {
+    // It fails so the form stays there to be sent again.
+    const { onCreateAccount } = await renderScreen(newUser, jest.fn(() => Promise.reject(new ApiError(0, 'NETWORK', 'Sin conexión.'))));
+    await fillRequired();
+    const field = () => screen.getByLabelText('Cédula de identidad');
+    const sent = async () => {
+      await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
+      return onCreateAccount.mock.lastCall[0].nationalId;
+    };
+    await fireEvent.changeText(field(), '30123456');
+    expect(await sent()).toBe('V-30123456');
+    await fireEvent.press(screen.getByRole('radio', { name: 'E, extranjera' }));
+    expect(screen.getByRole('radio', { name: 'E, extranjera' })).toBeChecked();
+    expect(await sent()).toBe('E-30123456');
+    await fireEvent.changeText(field(), 'V-20.000.001');
+    expect(field().props.value).toBe('20000001');
+    expect(screen.getByRole('radio', { name: 'V, venezolana' })).toBeChecked();
+    expect(await sent()).toBe('V-20000001');
+    await fireEvent.changeText(field(), 'cédula e 80 000 001');
+    expect(await sent()).toBe('E-80000001');
+  });
+
+  it('a cédula with too few or too many numbers says so and is not cut', async () => {
+    const { onCreateAccount } = await renderScreen();
+    await fillRequired();
+    await fireEvent.changeText(screen.getByLabelText('Cédula de identidad'), '200000012');
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
+    expect(screen.getByLabelText('Cédula de identidad').props.value).toBe('200000012');
+    expect(screen.getByText('La cédula tiene entre 6 y 8 números. Revísala.')).toBeTruthy();
+    expect(onCreateAccount).not.toHaveBeenCalled();
+  });
+
   it('requires cédula, nombres and apellidos', async () => {
     const { onCreateAccount } = await renderScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(onCreateAccount).not.toHaveBeenCalled();
     expect(screen.getByText('Escribe tu cédula.')).toBeTruthy();
     expect(screen.getByText('Escribe tus nombres.')).toBeTruthy();
@@ -106,7 +138,7 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
     await fillRequired();
     await fireEvent.press(screen.getByRole('button', { name: /Sexo/ }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Femenino' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(onCreateAccount.mock.calls[0][0]).toMatchObject({ sex: 'female' });
   });
 
@@ -124,7 +156,7 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
       ),
     );
     await fillRequired();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(await screen.findByText('Esta cédula está en una lista de inscritos con otro correo.')).toBeTruthy();
     expect(screen.getByText(advice)).toBeTruthy();
     expect(screen.getByLabelText('Cédula de identidad').props['aria-invalid']).toBe(true);
@@ -140,7 +172,7 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
       ),
     );
     await fillRequired();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(await screen.findByText('Esta cédula ya pertenece a otra cuenta. Recupera tu contraseña.')).toBeTruthy();
     expect(screen.getByLabelText('Cédula de identidad').props['aria-invalid']).toBe(true);
   });
@@ -151,7 +183,7 @@ describe('PersonalDataScreen (pantalla 03, paso 3 de 3)', () => {
       jest.fn(() => Promise.reject(new ApiError(0, 'NETWORK', 'No pudimos conectar con Memora.'))),
     );
     await fillRequired();
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar y continuar' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('No pudimos conectar con Memora.')).toBeTruthy();
   });

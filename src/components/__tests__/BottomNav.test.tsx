@@ -23,6 +23,17 @@ describe('BottomNav', () => {
     expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(studentNavItems.map((i) => i.label));
   });
 
+  it('tells with a number, also to a screen reader, what is pending in a tab', async () => {
+    const withPending = (pending: number) => studentNavItems.map((item) => (item.key === 'assess' ? { ...item, pending } : item));
+    await renderNav({ items: withPending(2) });
+    expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Hoy', 'Mazos', 'Evaluar, 2 pendientes', 'Perfil']);
+    expect(screen.getByText('2', { includeHiddenElements: true })).toBeTruthy();
+    await screen.unmount();
+    await renderNav({ items: withPending(0) });
+    expect(screen.getByRole('tab', { name: 'Evaluar' })).toBeTruthy();
+    expect(screen.queryByText('0', { includeHiddenElements: true })).toBeNull();
+  });
+
   it('accepts another set of tabs and another bar name', async () => {
     const onSelect = jest.fn();
     const items = [

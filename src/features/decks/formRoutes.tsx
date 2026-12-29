@@ -40,7 +40,8 @@ export const EDIT_TEXTS = {
 };
 
 const NO_SUBJECTS = {
-  student: 'Los mazos son de una materia. Únete a una sección con el código que te dieron y vuelve a intentarlo.',
+  student:
+    'Los mazos son de una materia, y las materias llegan con tu sección. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
   teacher: 'Los mazos son de una materia. Cuando tengas una sección a tu cargo podrás crear mazos de su materia.',
 };
 
@@ -63,6 +64,7 @@ type Opened = { subjects: FormSubject[]; draft: Draft | null };
 
 function NewDeck({ scope, opened }: { scope: FormScope; opened?: string }) {
   const db = useSQLiteContext();
+  const router = useRouter();
   const goBack = useGoBack(scope.role);
   const [draftId] = useState(() => opened ?? newRecordId());
   // Before reading it: the sync must not publish it while it is being written.
@@ -86,7 +88,14 @@ function NewDeck({ scope, opened }: { scope: FormScope; opened?: string }) {
   return (
     <TeacherFrame title="Nuevo mazo" onBack={goBack}>
       <LoadGate state={state} onRetry={reload}>
-        {() => <EmptyState title="Aún no tienes materias" message={NO_SUBJECTS[scope.role]} />}
+        {() => (
+          <>
+            <EmptyState title="Aún no tienes materias" message={NO_SUBJECTS[scope.role]} />
+            {scope.role === 'student' ? (
+              <Button3D label="Unirme a una sección" onPress={() => router.push('/join-section' as Href)} />
+            ) : null}
+          </>
+        )}
       </LoadGate>
     </TeacherFrame>
   );

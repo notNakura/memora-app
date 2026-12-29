@@ -1,8 +1,8 @@
-// "Unirme a otra institución" of screen 22 (CU-35 steps 3-6). With the 8 characters of an institution its name and type
+// "Unirme a una institución" of screen 22 (CU-35 steps 3-6). With the 8 characters of an institution its name and type
 // show before joining, like the section of screen 5, and the person chooses to enter as student or as teacher. A
 // 6-character code is of a section: screen 5 opens with it.
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { FieldError } from '../../components/form/FieldError';
@@ -13,6 +13,7 @@ import type { InstitutionPreview, JoinOutcome, JoinRole } from '../../services/a
 import { colors, fonts, radius } from '../../theme';
 import {
   CODE_ALPHABET_ERROR,
+  CODE_LENGTH_ERROR,
   INSTITUTION_CODE_LENGTH,
   INSTITUTION_OUTCOME_MESSAGES,
   isValidCodeAlphabet,
@@ -20,8 +21,6 @@ import {
   normalizeCode,
   SECTION_CODE_LENGTH,
 } from '../onboarding/joinCode';
-
-const CODE_LENGTH_ERROR = 'Escribe un código de 6 u 8 caracteres.';
 
 export const INSTITUTION_TYPE_LABELS: Record<InstitutionType, string> = {
   university: 'Universidad',
@@ -41,6 +40,9 @@ const STATUS: Record<JoinOutcome, string> = {
 };
 
 type Props = {
+  label: string;
+  /** Code that another screen already has. */
+  initialCode?: string;
   /** Role chosen until the person picks another one: the one of the signup. */
   initialRole: JoinRole;
   onPreview: (code: string, role: JoinRole) => Promise<InstitutionPreview>;
@@ -48,7 +50,7 @@ type Props = {
   onSectionCode: (code: string) => void;
 };
 
-export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode }: Props) {
+export function JoinInstitution({ label, initialCode, initialRole, onPreview, onJoin, onSectionCode }: Props) {
   const [code, setCode] = useState('');
   const [role, setRole] = useState(initialRole);
   const [preview, setPreview] = useState<InstitutionPreview | null>(null);
@@ -56,6 +58,7 @@ export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode 
   const [formError, setFormError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isLargeLetter = useWindowDimensions().fontScale > 1.3;
   // Only the answer for the code and the role on screen counts.
   const latest = useRef('');
 
@@ -87,7 +90,7 @@ export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode 
   };
 
   const changeCode = (text: string) => {
-    const next = normalizeCode(text, INSTITUTION_CODE_LENGTH);
+    const next = normalizeCode(text);
     // The same code written again (a space, a dash) changes nothing.
     if (next === code) return;
     latest.current = '';
@@ -97,6 +100,12 @@ export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode 
     clearMessages();
     if (next.length === INSTITUTION_CODE_LENGTH && isValidCodeAlphabet(next)) void loadPreview(next, role);
   };
+
+  useEffect(() => {
+    if (initialCode) changeCode(initialCode);
+    // Only the code the screen was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCode]);
 
   const changeRole = (next: JoinRole) => {
     if (next === role) return;
@@ -130,11 +139,11 @@ export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode 
     <>
       <View style={styles.box}>
         <Text style={styles.label} nativeID="institution-code-label">
-          Unirme a otra institución
+          {label}
         </Text>
-        <View style={styles.row}>
+        <View style={isLargeLetter ? styles.stacked : styles.row}>
           <TextInput
-            accessibilityLabel="Unirme a otra institución"
+            accessibilityLabel={label}
             accessibilityHint={codeError ?? undefined}
             aria-labelledby="institution-code-label"
             aria-invalid={!!codeError}
@@ -147,7 +156,7 @@ export function JoinInstitution({ initialRole, onPreview, onJoin, onSectionCode 
             autoCorrect={false}
             autoComplete="off"
             onSubmitEditing={preview ? undefined : submit}
-            style={[styles.input, codeError ? styles.inputError : null]}
+            style={[styles.input, !isLargeLetter && styles.beside, codeError ? styles.inputError : null]}
           />
           {preview ? null : <Button3D label="Unirme" size="secondary" onPress={submit} disabled={busy} />}
         </View>
@@ -194,9 +203,10 @@ const styles = StyleSheet.create({
   box: { gap: 8, padding: 16, borderRadius: radius.field, backgroundColor: colors.surface },
   label: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textSecondaryOnDark },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // With a large letter the 8 characters need the whole width.
+  stacked: { gap: 10 },
+  beside: { flex: 1, minWidth: 0 },
   input: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 48,
     borderRadius: radius.field,
     borderWidth: 2,

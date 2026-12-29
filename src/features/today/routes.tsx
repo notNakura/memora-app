@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { IconButton3D } from '../../components/IconButton3D';
 import { ProgressIcon } from '../../components/icons';
 import { colors } from '../../theme';
+import { useOpenAssessment } from '../assessments/routes';
 import { useSession } from '../auth/session';
 import { institutionForRole } from '../auth/startRoute';
 import { postpone } from '../challenge/challenge';
@@ -37,6 +38,8 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
   const institutionIds = user.memberships.filter((m) => m.role === 'student' && m.status === 'active').map((m) => m.institutionId);
   const { state, retry, reload } = useToday(user.id, institutionIds, institutionId);
 
+  const { goTo, error } = useOpenAssessment(user.id);
+
   // A double tap must not open the same screen twice.
   const leaving = useRef(false);
   useFocusEffect(
@@ -56,6 +59,10 @@ function Today({ user, institutionId }: { user: User; institutionId: number }) {
       state={state}
       onRetry={retry}
       onStart={() => open(REVIEW)}
+      onOpenAssessment={(assessment) => void goTo(assessment)}
+      assessmentError={error}
+      onStartPlan={(attemptId) => open(`/reinforcement/${attemptId}` as Href)}
+      onOpenProgress={() => open(PROGRESS)}
       onAcceptChallenge={() => open(CHALLENGE)}
       // If it cannot be saved, the card stays: it can be tapped again.
       onPostponeChallenge={() => void postpone(db, { studentId: user.id, now: new Date() }).then(reload, () => undefined)}

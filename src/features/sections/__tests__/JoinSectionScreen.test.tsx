@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { API_URL, ApiError, type User } from '../../../services/api/client';
 import type { JoinOutcome, SectionPreview } from '../../../services/api/onboarding';
-import { JoinSectionScreen } from '../JoinSectionScreen';
+import { INSTITUTION_CODE_HINT, JoinSectionScreen, TYPING_PAUSE_MS } from '../JoinSectionScreen';
 import { QR_TEXTS } from '../QrScanner';
 
 jest.mock('expo-haptics', () => ({
@@ -67,6 +67,7 @@ async function renderScreen(props: Partial<Props> = {}) {
     onPreview: jest.fn(async () => preview),
     onJoin: jest.fn(async (): Promise<JoinOutcome> => 'active'),
     onOpenInstitutions: jest.fn(),
+    onInstitutionCode: jest.fn(),
     ...props,
   };
   await render(
@@ -77,14 +78,14 @@ async function renderScreen(props: Partial<Props> = {}) {
   return handlers;
 }
 
-const typeCode = (code: string) => fireEvent.changeText(screen.getByLabelText('Código de la sección'), code);
+const typeCode = (code: string) => fireEvent.changeText(screen.getByLabelText('Código de tu sección o institución'), code);
 
 describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
   it('shows the texts of the design, the link to Mis instituciones and no Volver when it is the start screen', async () => {
     const { onOpenInstitutions } = await renderScreen();
     expect(screen.getByRole('header', { name: 'Unirme a una sección' })).toBeTruthy();
     expect(
-      screen.getByText('Escribe el código de 6 caracteres, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.'),
+      screen.getByText('Escribe el código que te dieron, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Escanear código QR' })).toBeTruthy();
     expect(screen.getByText('UNIRME')).toBeTruthy();
@@ -164,12 +165,12 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     });
   });
 
-  it('loads the preview when the 6th character is typed (upper-cased)', async () => {
+  it('loads the preview a moment after the 6th character is typed (upper-cased)', async () => {
     const { onPreview } = await renderScreen();
     await typeCode('sk3a2');
-    expect(onPreview).not.toHaveBeenCalled();
     await typeCode('sk3a26');
-    expect(onPreview).toHaveBeenCalledWith('SK3A26');
+    expect(onPreview).not.toHaveBeenCalled();
+    await waitFor(() => expect(onPreview).toHaveBeenCalledWith('SK3A26'));
     expect(await screen.findByText('UNERG · Ingeniería de Sistemas')).toBeTruthy();
     expect(screen.getByText('Sistemas de Información III')).toBeTruthy();
     expect(screen.getByText('Sección 1 · Lapso 2026-II')).toBeTruthy();
@@ -218,7 +219,7 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     await typeCode('SK3');
     await fireEvent.press(screen.getByRole('button', { name: 'Unirme' }));
     expect(onJoin).not.toHaveBeenCalled();
-    expect(screen.getByText('Escribe los 6 caracteres del código.')).toBeTruthy();
+    expect(screen.getByText('Escribe un código de 6 u 8 caracteres.')).toBeTruthy();
   });
 
   it('Unirme joins with the code and says the outcome', async () => {
@@ -227,7 +228,34 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     await screen.findByText('Sistemas de Información III');
     await fireEvent.press(screen.getByRole('button', { name: 'Unirme' }));
     expect(onJoin).toHaveBeenCalledWith('SK3A26');
-    expect(await screen.findByText('Tu solicitud quedó por confirmar. La institución la revisará.')).toBeTruthy();
+    expect(await screen.findByText('Tu solicitud quedó por confirmar. Tu profesor o la institución la revisará.')).toBeTruthy();
+    // Sent: the code is not left there as if something were missing.
+    expect(screen.getByLabelText('Código de tu sección o institución').props.value).toBe('');
+  });
+
+  it('an institution code is not cut, does not spend an attempt with its first 6 characters and opens Mis instituciones', async () => {
+    const { onPreview, onInstitutionCode, onJoin } = await renderScreen();
+    for (const code of ['K7M2P', 'K7M2P9', 'K7M2P9Q', 'K7M2P9QA']) await typeCode(code);
+    expect(screen.getAllByTestId('code-box', { includeHiddenElements: true })).toHaveLength(8);
+    expect(screen.getByText(INSTITUTION_CODE_HINT)).toBeTruthy();
+    await act(() => new Promise((r) => setTimeout(r, TYPING_PAUSE_MS + 50)));
+    expect(onPreview).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Unirme' }));
+    expect(onInstitutionCode).toHaveBeenCalledWith('K7M2P9QA');
+    expect(onJoin).not.toHaveBeenCalled();
+
+    await typeCode(' k7m2-p9qa ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Unirme' }));
+    expect(onInstitutionCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('without a code it says who has it, and lets the person sign out when there is no other way', async () => {
+    const onSignOut = jest.fn();
+    await renderScreen({ onSignOut });
+    expect(screen.getByRole('header', { name: '¿No tienes un código?' })).toBeTruthy();
+    expect(screen.getByText(/^Pídeselo a tu profesor/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(onSignOut).toHaveBeenCalled();
   });
 
   it('Unirme for a section the person already belongs to says so (CU-35 6b)', async () => {
@@ -269,7 +297,7 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     expect(await screen.findByText('Esta sección ya no tiene cupo.')).toBeTruthy();
   });
 
-  it('lists pending enrollments with "Por confirmar"', async () => {
+  it('lists pending requests with "Por confirmar" once each, and says what to expect', async () => {
     const pending = {
       sectionId: 9,
       institutionId: 1,
@@ -278,9 +306,16 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
       status: 'pending' as const,
     };
     const active = { ...pending, sectionId: 10, subjectName: 'Física I', status: 'active' as const };
-    await renderScreen({ user: { ...user, enrollments: [pending, active] } });
+    const asks = (institutionId: number, institutionName: string, role: 'student' | 'teacher') =>
+      ({ institutionId, institutionName, role, status: 'pending', areaId: null }) as const;
+    // The institution of the section was asked for with it; the other one, with its own code.
+    const memberships = [asks(1, 'UNERG', 'student'), asks(2, 'IUTAG', 'teacher')];
+    await renderScreen({ user: { ...user, memberships, enrollments: [pending, active] } });
     expect(screen.getByText('Cálculo I · Sección 2')).toBeTruthy();
-    expect(screen.getByText('Por confirmar')).toBeTruthy();
+    expect(screen.getByText('IUTAG · Profesor')).toBeTruthy();
+    expect(screen.getAllByText('Por confirmar')).toHaveLength(2);
+    expect(screen.getByText(/podrás entrar con solo abrir Memora: no hace falta enviar el código otra vez/)).toBeTruthy();
+    expect(screen.queryByText('¿No tienes un código?')).toBeNull();
     expect(screen.queryByText(/Física I/)).toBeNull();
   });
 });

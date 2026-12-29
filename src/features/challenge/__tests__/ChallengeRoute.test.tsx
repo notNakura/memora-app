@@ -88,6 +88,12 @@ const press = async (name: string, times = 1) => {
   });
   await settle();
 };
+/** Opens a new one and starts it, once its first taps are no longer ignored. */
+const begin = async () => {
+  await show(<ChallengeRoute />);
+  await wait(600);
+  await press('Empezar ahora', 2);
+};
 const card = () => Number(screen.getByRole('header', { name: /^Pregunta \d+$/ }).props.children.replace('Pregunta ', ''));
 const answer = async (right: boolean, times = 1) => {
   await wait(1000);
@@ -104,6 +110,13 @@ it('goes from the card in Hoy to the badge, and a double tap answers only one qu
   await screen.unmount();
 
   await show(<ChallengeRoute />);
+  // The second tap of the double tap: it does not start without asking.
+  await press('Empezar ahora');
+  expect(screen.getByRole('header', { name: 'Antes de empezar' })).toBeTruthy();
+  expect(screen.getByText(/^Son 8 preguntas y tienes 8 segundos para cada una\./)).toBeTruthy();
+  await wait(60_000);
+  expect(node.all('SELECT * FROM challenge')).toEqual([]);
+  await press('Empezar ahora', 2);
   expect(screen.getByLabelText('Pregunta 1 de 8')).toBeTruthy();
   expect(screen.getByLabelText('Quedan 8 segundos')).toBeTruthy();
   await answer(true, 2);
@@ -127,7 +140,7 @@ it('goes from the card in Hoy to the badge, and a double tap answers only one qu
 });
 
 it('counts down, takes a question without an answer as failed, and shows at the end what goes back to review', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   const first = card();
   await wait(5000);
   expect(screen.getByLabelText('Quedan 3 segundos')).toBeTruthy();
@@ -143,7 +156,7 @@ it('counts down, takes a question without an answer as failed, and shows at the 
 });
 
 it('pauses with the question hidden, and more time is added when asked for', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   const first = card();
   await wait(5000);
   await press('Pausar o pedir más tiempo', 2);
@@ -160,7 +173,7 @@ it('pauses with the question hidden, and more time is added when asked for', asy
 });
 
 it('locking the phone or changing its time neither gives nor takes time, and closing the application loses nothing', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   await answer(true);
   const second = card();
   await wait(2000);
@@ -187,7 +200,7 @@ it('locking the phone or changing its time neither gives nor takes time, and clo
 });
 
 it('leaving while a question runs stops it where it was', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   await wait(6000);
   await screen.unmount();
   await settle();
@@ -198,7 +211,7 @@ it('leaving while a question runs stops it where it was', async () => {
 });
 
 it('goes to the background while an answer is being saved: the next question waits paused', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   await wait(1000);
   await act(async () => {
     void fireEvent.press(screen.getByRole('button', { name: `Respuesta ${card()}` }));
@@ -211,7 +224,7 @@ it('goes to the background while an answer is being saved: the next question wai
 });
 
 it('an answer that cannot be saved is not lost silently: the question waits with the time it had', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   const first = card();
   node.raw.exec("CREATE TRIGGER fail BEFORE INSERT ON challenge_card BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
   await answer(true);
@@ -228,7 +241,7 @@ it('an answer that cannot be saved is not lost silently: the question waits with
 it('gives five times more time with a screen reader and says each question', async () => {
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
   const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
-  await show(<ChallengeRoute />);
+  await begin();
   expect(screen.getByLabelText('Quedan 40 segundos')).toBeTruthy();
   expect(announce).toHaveBeenLastCalledWith(`Pregunta 1 de 8. Pregunta ${card()}`);
 });
@@ -238,7 +251,7 @@ it('gives twice the time with a large system letter, and Hoy says how long it ta
   await show(<TodayRoute />);
   expect(screen.getByRole('button', { name: 'Aceptar el reto de 2 minutos' })).toBeTruthy();
   await screen.unmount();
-  await show(<ChallengeRoute />);
+  await begin();
   expect(screen.getByLabelText('Quedan 16 segundos')).toBeTruthy();
 });
 
@@ -254,7 +267,7 @@ it('"Ahora no" hides it, and opening the screen without a proposal starts nothin
 });
 
 it('says it is in progress until it ends, and stops its clock while a touched reminder asks whether to leave', async () => {
-  await show(<ChallengeRoute />);
+  await begin();
   expect(inProgress()).toMatchObject({ title: 'Tienes un reto en curso', stay: 'Seguir en el reto' });
   await wait(2000);
   await act(async () => inProgress()?.onAsk?.());

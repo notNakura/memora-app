@@ -51,7 +51,7 @@ describe('which cards it asks', () => {
     addCards(node.raw, 101, 14, T0);
     addCard(node.raw, 201, T0, { deck: 2, status: 'review', stability: 22 });
     addCard(node.raw, 202, T0, { deck: 2, stability: 300 });
-    expect(await offer()).toEqual({ kind: 'new', cards: 15, minutes: 2, beforeExam: false });
+    expect(await offer()).toEqual({ kind: 'new', cards: 15, minutes: 2, beforeExam: false, secondsPerQuestion: 8 });
     const view = (await open())!;
     expect(view).toMatchObject({ total: 15, answered: 0, question: { limitMs: 8000, usedMs: 0 } });
     const { cards } = (await challengeStore.get(3)).run!;

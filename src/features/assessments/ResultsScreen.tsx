@@ -1,7 +1,7 @@
 // Pantalla 14 · Resultados y plan de refuerzo (CU-14, RF-20, RF-21).
 // Visual reference: design/pantallas_png/14_Resultados_y_plan_de_refuerzo.png
-import type { ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useEffect } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { Memo, type MemoPose } from '../../components/Memo';
@@ -9,13 +9,11 @@ import { Notice } from '../../components/Notice';
 import { READ_ONLY_MESSAGE } from '../../services/sync';
 import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius, typography } from '../../theme';
-import { plural } from '../review/reviewTexts';
 import { EmptyState, LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
-import { decimalText, goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN } from './assessmentTexts';
+import { decimalText, goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN, timeOutText } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 const NOT_SENT = 'Resultado calculado en el teléfono. Se confirma cuando se envíen tus respuestas.';
-const OUT_OF_TIME = 'Se acabó el tiempo. Las preguntas sin responder cuentan como falladas.';
 
 type Props = { state: Loaded<{ result: AttemptResult | null; rejection?: Rejection; at: Date }>; onRetry: () => void; onStartPlan: () => void; onExit: () => void };
 
@@ -32,9 +30,13 @@ export function ResultsScreen({ state, onRetry, onStartPlan, onExit }: Props) {
 
 function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rejection?: Rejection; onStartPlan: () => void }) {
   const { cards, updatesCards } = result;
+  const timeOut = timeOutText(result);
+  useEffect(() => {
+    if (timeOut) AccessibilityInfo.announceForAccessibility(timeOut);
+  }, [timeOut]);
   return (
     <>
-      {result.ranOutOfTime ? <Notice message={OUT_OF_TIME} /> : null}
+      {timeOut ? <Notice message={timeOut} /> : null}
       {rejection ? <Notice tone="error" message={rejectionText(rejection)} /> : null}
       {result.isEstimate && !rejection?.isEnd ? <Notice message={NOT_SENT} /> : null}
       <Goal {...result} />
@@ -53,12 +55,12 @@ function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rej
 }
 
 function rightText(n: number, updatesCards: boolean) {
-  if (!updatesCards) return n === 1 ? 'respuesta correcta' : 'respuestas correctas';
-  return n === 1 ? 'tarjeta reforzada, se aleja en tu calendario' : 'tarjetas reforzadas, se alejan en tu calendario';
+  const right = n === 1 ? 'respuesta correcta' : 'respuestas correctas';
+  return updatesCards ? `${right}: verás ${n === 1 ? 'esa tarjeta' : 'esas tarjetas'} menos seguido` : right;
 }
 function failedText(n: number, updatesCards: boolean) {
-  if (!updatesCards) return n === 1 ? 'respuesta fallada' : 'respuestas falladas';
-  return n === 1 ? 'tarjeta vuelve a Aprendiendo' : 'tarjetas vuelven a Aprendiendo';
+  const failed = n === 1 ? 'respuesta fallada' : 'respuestas falladas';
+  return updatesCards ? `${failed}: verás ${n === 1 ? 'esa tarjeta' : 'esas tarjetas'} más seguido` : failed;
 }
 
 /** The number and the texts say everything: the bar is only drawn. */
@@ -107,11 +109,11 @@ function Next({ result, onStartPlan }: { result: AttemptResult; onStartPlan: () 
   }
   if (plan?.pending.length) {
     const { label, note } = planAction(plan);
-    const cards = plan.total === 1 ? 'Repasa la tarjeta fallada.' : `Repasa poco a poco las ${plan.total} tarjetas falladas.`;
+    const cards = plan.total === 1 ? 'Repasa la tarjeta que fallaste.' : `Repasa poco a poco las ${plan.total} tarjetas que fallaste.`;
     return (
       <NextCard
         pose="studying"
-        title={`Plan de refuerzo de ${plural(plan.days, 'día', 'días')}`}
+        title={plan.days === 1 ? 'Plan de refuerzo' : `Plan de refuerzo de ${plan.days} días`}
         text={[note ?? cards, ...(plan.done ? [`Llevas ${planProgressText(plan)}.`] : []), ...(retake ? [RETAKE_AFTER_PLAN] : [])].join(' ')}
       >
         {result.isSuspended ? null : <Button3D label={label} size="secondary" tone="ink" onPress={onStartPlan} style={styles.action} />}

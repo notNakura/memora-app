@@ -57,6 +57,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
   );
 
   const reload = useCallback(() => run(openAttempt), [run]);
+  const pause = useCallback(() => run(pauseAttempt), [run]);
   useEffect(() => {
     void reload();
     const stopSync = onSyncFinished((outcome) => {
@@ -69,8 +70,10 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     return () => {
       stopSync();
       subscription.remove();
+      // However the person leaves the screen, the clock stops. If it cannot be saved, Evaluar says that it still runs.
+      pauseAttempt(db, { studentId, attemptId, now: new Date() }).catch(() => undefined);
     };
-  }, [reload, attemptId]);
+  }, [db, studentId, reload, attemptId]);
 
   const attempt = state.phase === 'ready' && state.attempt.canGoOn ? state.attempt : null;
   const hasLimit = attempt !== null && (attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null);
@@ -96,7 +99,7 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     reload,
     answer: (questionId: number, optionId: number | null) =>
       run((database, step) => answerQuestion(database, step, questionId, optionId), 1),
-    pause: () => run(pauseAttempt),
+    pause,
     resume: () => run(resumeAttempt),
   };
 }

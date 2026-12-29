@@ -125,7 +125,12 @@ describe('SettingsScreen (23)', () => {
     expect(screen.getByText('Racha de 6 días')).toBeTruthy();
     expect(screen.getByText('1 congelación disponible para un día sin repasar')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Congelar mañana' }));
-    expect(onFreeze).toHaveBeenCalled();
+    expect(onFreeze).not.toHaveBeenCalled();
+    expect(screen.getByRole('header', { name: '¿Congelar mañana?' })).toBeTruthy();
+    expect(screen.getByText(/^Usas 1 congelación: si mañana no repasas, no pierdes la racha\./)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, congelar' }));
+    expect(onFreeze).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('¿Congelar mañana?')).toBeNull();
   });
 
   it('without a review today, says that freezing tomorrow does not save the streak before spending it', async () => {
@@ -358,5 +363,10 @@ describe('SettingsScreen (23)', () => {
 
     expect(props.onSavePersonalData).toHaveBeenCalledWith({ birthDate: '2004-05-09', sex: 'female' });
     expect(screen.getByRole('header', { name: 'Ajustes y cuenta' })).toBeTruthy();
+    expect(screen.getByText('Tus datos personales quedaron guardados.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Datos personales y contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen.queryByText('Tus datos personales quedaron guardados.')).toBeNull();
   });
 });

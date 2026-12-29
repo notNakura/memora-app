@@ -1,7 +1,7 @@
 // Pure helpers of Perfil (21) and Ajustes y cuenta (23).
 import type { MembershipRole, Preferences, User } from '../../services/api/client';
 import type { Streak } from '../../services/review';
-import { ROLE_LABELS } from '../institutions/MyInstitutionsScreen';
+import { ROLE_LABELS } from '../onboarding/pendingRequests';
 
 /** The app_user column defaults, used while the server does not send a preference. */
 export const DEFAULT_PREFERENCES: Preferences = {

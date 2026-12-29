@@ -1,9 +1,9 @@
 // Pantalla 05 · Unirse a una sección (RF-04, RF-60, RF-63, RF-65, RF-67, CU-35).
-// The preview loads when the 6th character is typed and "Unirme" confirms. The QR
+// The preview loads with the 6 characters of a section and "Unirme" confirms; the 8 of an institution open screen 22. The QR
 // (QrScanner) and an invitation link (InvitationRunner) only fill the code in. Pending requests are listed with "Por confirmar".
 // Visual reference: design/pantallas_png/05_Unirse_a_una_seccion.png
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -15,6 +15,8 @@ import type { JoinOutcome, SectionPreview } from '../../services/api/onboarding'
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import {
   CODE_ALPHABET_ERROR,
+  CODE_LENGTH_ERROR,
+  INSTITUTION_CODE_LENGTH,
   isValidCodeAlphabet,
   joinErrorMessage,
   normalizeCode,
@@ -22,10 +24,18 @@ import {
   SECTION_OUTCOME_MESSAGES,
 } from '../onboarding/joinCode';
 import { PendingList } from '../onboarding/PendingList';
+import { pendingRequests } from '../onboarding/pendingRequests';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { QrScanner } from './QrScanner';
 
-const CODE_INCOMPLETE = 'Escribe los 6 caracteres del código.';
+const FIELD_LABEL = 'Código de tu sección o institución';
+export const INSTITUTION_CODE_HINT = 'Este código es de una institución. Toca Unirme para verla y elegir cómo entras.';
+
+/**
+ * Wait after the 6th character typed by hand: with an institution code two more are coming, and asking for its first 6
+ * would count as a failed attempt (five block the person for 15 minutes).
+ */
+export const TYPING_PAUSE_MS = 700;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -36,12 +46,17 @@ type Props = {
   onPreview: (code: string) => Promise<SectionPreview>;
   onJoin: (code: string) => Promise<JoinOutcome>;
   onOpenInstitutions: () => void;
+  /** An 8-character code belongs to an institution: screen 22 opens with it. */
+  onInstitutionCode: (code: string) => void;
+  /** Only while the person has no other screen to do it from (Ajustes y cuenta needs an active membership). */
+  onSignOut?: () => void;
   /** Only when the screen was opened from another one. */
   onBack?: () => void;
   onJoined?: (outcome: JoinOutcome) => void;
 };
 
-export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpenInstitutions, onBack, onJoined }: Props) {
+export function JoinSectionScreen(props: Props) {
+  const { user, initialCode, onPreview, onJoin, onOpenInstitutions, onInstitutionCode, onSignOut, onBack, onJoined } = props;
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<SectionPreview | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -51,6 +66,9 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
   const [scanning, setScanning] = useState(false);
   // Only the answer for the code on screen counts when the person keeps typing.
   const latest = useRef('');
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(typing.current), []);
+  const isLargeLetter = useWindowDimensions().fontScale > 1.3;
 
   const loadPreview = async (value: string) => {
     latest.current = value;
@@ -66,7 +84,9 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
   };
 
   const changeCode = (text: string) => {
-    const next = normalizeCode(text, SECTION_CODE_LENGTH);
+    const next = normalizeCode(text);
+    const isTyped = Math.abs(next.length - code.length) === 1;
+    clearTimeout(typing.current);
     latest.current = next;
     setCode(next);
     setPreview(null);
@@ -77,7 +97,9 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
       setCodeError(CODE_ALPHABET_ERROR);
       return;
     }
-    if (next.length === SECTION_CODE_LENGTH) loadPreview(next);
+    if (next.length !== SECTION_CODE_LENGTH) return;
+    if (isTyped) typing.current = setTimeout(() => void loadPreview(next), TYPING_PAUSE_MS);
+    else void loadPreview(next);
   };
 
   useEffect(() => {
@@ -93,14 +115,19 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
       setCodeError(CODE_ALPHABET_ERROR);
       return;
     }
-    if (code.length < SECTION_CODE_LENGTH) {
-      setCodeError(CODE_INCOMPLETE);
+    if (code.length === INSTITUTION_CODE_LENGTH) return onInstitutionCode(code);
+    if (code.length !== SECTION_CODE_LENGTH) {
+      setCodeError(CODE_LENGTH_ERROR);
       return;
     }
     setCodeError(null);
     setBusy(true);
     try {
       const outcome = await onJoin(code);
+      if (outcome === 'pending') {
+        // Sent: it is in the list of requests now, and there is nothing left to do with the code.
+        changeCode('');
+      }
       setInfo(SECTION_OUTCOME_MESSAGES[outcome]);
       onJoined?.(outcome);
     } catch (err) {
@@ -112,16 +139,19 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
     }
   };
 
-  const pending = (user.enrollments ?? [])
-    .filter((e) => e.status === 'pending')
-    .map((e) => ({ key: String(e.sectionId), label: `${e.subjectName} · ${e.sectionName}` }));
+  const pending = pendingRequests(user);
+  const isInstitutionCode = code.length === INSTITUTION_CODE_LENGTH && !codeError;
+  const boxCount = code.length > SECTION_CODE_LENGTH ? INSTITUTION_CODE_LENGTH : SECTION_CODE_LENGTH;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Unirme a una sección" onBack={onBack} />
+        <PendingList items={pending} />
         <Text style={styles.lead}>
-          Escribe el código de 6 caracteres, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.
+          {pending.length > 0
+            ? 'Si tienes el código de otra sección, puedes enviarlo también.'
+            : 'Escribe el código que te dieron, abre el enlace que te enviaron o escanea el QR que proyecta tu profesor.'}
         </Text>
 
         <Button3D label="Escanear código QR" size="secondary" tone="dark" disabled={busy} onPress={() => setScanning(true)} />
@@ -137,20 +167,20 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
 
         <View style={styles.codeGroup}>
           <Text style={typography.label} nativeID="section-code-label">
-            Código de la sección
+            {FIELD_LABEL}
           </Text>
           <View>
-            <View style={styles.boxes} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {Array.from({ length: SECTION_CODE_LENGTH }, (_, i) => (
-                <View key={i} style={[styles.box, code[i] ? styles.boxFilled : null]}>
+            <View style={[styles.boxes, isLargeLetter && styles.boxesLarge]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {Array.from({ length: boxCount }, (_, i) => (
+                <View key={i} testID="code-box" style={[styles.box, isLargeLetter && { flexBasis: boxCount === SECTION_CODE_LENGTH ? '30%' : '22%' }, code[i] ? styles.boxFilled : null]}>
                   <Text style={styles.char}>{code[i] ?? ''}</Text>
                 </View>
               ))}
             </View>
-            {/* One real input over the six boxes, like screen 02: paste and the keyboard work as usual. */}
+            {/* One real input over the boxes, like screen 02: paste and the keyboard work as usual. */}
             <TextInput
-              accessibilityLabel="Código de la sección"
-              accessibilityHint={codeError ?? 'Seis caracteres: números del 2 al 9 y letras sin I ni O'}
+              accessibilityLabel={FIELD_LABEL}
+              accessibilityHint={codeError ?? 'Seis caracteres si es de una sección y ocho si es de una institución: números del 2 al 9 y letras sin I ni O'}
               aria-labelledby="section-code-label"
               aria-invalid={!!codeError}
               value={code}
@@ -158,7 +188,6 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
               autoCapitalize="characters"
               autoCorrect={false}
               autoComplete="off"
-              maxLength={SECTION_CODE_LENGTH + 2}
               caretHidden
               selectionColor="transparent"
               style={styles.hiddenInput}
@@ -166,18 +195,33 @@ export function JoinSectionScreen({ user, initialCode, onPreview, onJoin, onOpen
             />
           </View>
           <FieldError message={codeError ?? undefined} />
+          <View accessibilityLiveRegion="polite">
+            {isInstitutionCode ? <Text style={typography.secondary}>{INSTITUTION_CODE_HINT}</Text> : null}
+          </View>
         </View>
 
         {preview ? <PreviewCard preview={preview} user={user} /> : null}
 
-        <PendingList items={pending} />
-
-        <TextLink label="Mis instituciones" tone="primary" onPress={onOpenInstitutions} style={styles.center} />
+        {pending.length === 0 && code === '' ? (
+          <View style={styles.noCode}>
+            <Text accessibilityRole="header" style={typography.bodyStrong}>
+              ¿No tienes un código?
+            </Text>
+            <Text style={typography.secondary}>
+              Pídeselo a tu profesor: cada sección tiene el suyo. Con él verás aquí los mazos de la sección, tu repaso de cada
+              día y las evaluaciones.
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.footer}>
           {info ? <Notice message={info} /> : null}
           {formError ? <Notice tone="error" message={formError} /> : null}
           <Button3D label="Unirme" onPress={join} disabled={busy} />
+          <View style={styles.links}>
+            <TextLink label="Mis instituciones" tone="primary" onPress={onOpenInstitutions} />
+            {onSignOut ? <TextLink label="Cerrar sesión" onPress={onSignOut} /> : null}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -236,6 +280,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Rows of three (section) or four (institution): the letters keep their size without leaving their box.
+  boxesLarge: { flexWrap: 'wrap' },
   boxFilled: { borderColor: colors.amber },
   char: { fontFamily: fonts.displaySemi, fontSize: 26, color: colors.textOnDark },
   hiddenInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, opacity: 0.02, color: 'transparent', fontSize: 1 },
@@ -246,6 +292,7 @@ const styles = StyleSheet.create({
   detail: { fontFamily: fonts.body, fontSize: 15, lineHeight: 20, color: colors.textSecondaryOnLight },
   status: { fontFamily: fonts.bodySemi, color: colors.tealText },
   statusPending: { color: colors.textOnLight },
-  center: { alignSelf: 'center' },
+  noCode: { gap: 6, padding: 16, borderRadius: radius.field, backgroundColor: colors.surface },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 28 },
   footer: { marginTop: 'auto', gap: 12 },
 });

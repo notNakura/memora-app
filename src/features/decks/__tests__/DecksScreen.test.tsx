@@ -148,6 +148,15 @@ describe('Mazos (17)', () => {
     expect(screen.getByText('Aún no tienes mazos propios')).toBeTruthy();
   });
 
+  it('Míos of a student without a section does not send them to the +, but to join one', async () => {
+    const { onJoinSection } = await show('student', ready({ canCreate: false }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Míos' }));
+    expect(screen.queryByText(/Toca el botón \+/)).toBeNull();
+    expect(screen.getByText(/^Para crear uno necesitas una sección/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección' }));
+    expect(onJoinSection).toHaveBeenCalled();
+  });
+
   it('a failed read offers Reintentar', async () => {
     const { onRetry } = await show('teacher', { status: 'error', message: 'No pudimos leer tus mazos.' });
     await fireEvent.press(screen.getByText('REINTENTAR'));

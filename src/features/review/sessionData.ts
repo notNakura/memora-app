@@ -3,7 +3,7 @@ import { getDailyQueue } from '../../services/review';
 import { startOfLocalDay } from '../../services/review/dates';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type CardPicture, localPicture } from '../cardImages/zones';
-import { type CardType, sameAnswer, shuffled, shuffledSteps } from './cardContent';
+import { type CardType, sameAnswer, sameOrder, shuffled, shuffledSteps } from './cardContent';
 
 export type CardOption = { id: number; text: string; isCorrect: boolean };
 export type SessionCard = {
@@ -16,17 +16,19 @@ export type SessionCard = {
   /** "SI3 · Unidad 2" */
   topic: string;
   averageMs: number | null;
-  /** How to try the answer before turning the card: pick an option, write it, or just think it. */
-  mode: 'choice' | 'typing' | 'recall';
+  /** How to try the answer before turning the card: pick an option, write it, order the steps, or just think it. */
+  mode: 'choice' | 'typing' | 'order' | 'recall';
   /** The right option and up to three wrong ones, shuffled; empty unless mode is choice. */
   options: CardOption[];
-  /** Shuffled steps of an "ordenar" card, unless the student has to write them. */
+  /** Shuffled steps; empty unless mode is order. */
   steps: string[];
 };
 
 /** Whether the chosen or written answer is the right one; a written one may be right and worded differently. */
-export const isRightAnswer = (card: SessionCard, answer: string): boolean =>
-  card.mode === 'choice' ? card.options.some((o) => o.isCorrect && o.text === answer) : sameAnswer(card.type, answer, card.back);
+export function isRightAnswer(card: SessionCard, answer: string): boolean {
+  if (card.mode === 'choice') return card.options.some((o) => o.isCorrect && o.text === answer);
+  return card.mode === 'order' ? sameOrder(answer, card.back) : sameAnswer(answer, card.back);
+}
 
 type CardRow = {
   type: CardType;
@@ -55,8 +57,10 @@ export async function loadSessionCard(db: SyncDatabase, studentId: number, cardI
   if (!row) return null;
   const picture = localPicture(row.image_id, row.image_zones);
   // The zones are recalled all together: there is nothing to choose or to write.
-  const typing = row.format === 'typing' && !picture;
-  const options = typing ? [] : await loadOptions(db, cardId);
+  // The steps are always ordered by tapping them, never written, whatever the format of the card.
+  const ordering = row.type === 'ordering';
+  const typing = row.format === 'typing' && !picture && !ordering;
+  const options = typing || ordering ? [] : await loadOptions(db, cardId);
   return {
     cardId,
     type: row.type,
@@ -65,9 +69,9 @@ export async function loadSessionCard(db: SyncDatabase, studentId: number, cardI
     picture,
     topic: row.unit_number === null ? row.code : `${row.code} · Unidad ${row.unit_number}`,
     averageMs: row.avg_response_ms,
-    mode: typing ? 'typing' : options.length ? 'choice' : 'recall',
+    mode: ordering ? 'order' : typing ? 'typing' : options.length ? 'choice' : 'recall',
     options,
-    steps: row.type === 'ordering' && !typing && !options.length ? shuffledSteps(row.back) : [],
+    steps: ordering ? shuffledSteps(row.back) : [],
   };
 }
 

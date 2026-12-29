@@ -37,8 +37,8 @@ type Props = {
   user: User;
   onSave: (data: PersonalDataChange) => Promise<void>;
   password: PasswordChange;
-  /** Back to Ajustes y cuenta, after saving or with "Volver". */
-  onDone: () => void;
+  /** Back to Ajustes y cuenta, which says it when they were saved. */
+  onDone: (saved: boolean) => void;
 };
 
 export function PersonalDataEdit({ user, onSave, password, onDone }: Props) {
@@ -56,7 +56,7 @@ export function PersonalDataEdit({ user, onSave, password, onDone }: Props) {
     setBusy(true);
     try {
       await onSave({ birthDate, sex });
-      onDone();
+      onDone(true);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -82,7 +82,7 @@ export function PersonalDataEdit({ user, onSave, password, onDone }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHeader title="Datos y contraseña" onBack={onDone} />
+        <ScreenHeader title="Datos y contraseña" onBack={() => onDone(false)} />
 
         <View style={styles.fixed}>
           <View style={styles.fixedRow}>

@@ -19,7 +19,7 @@ function textsOf(offer: ChallengeOffer) {
     };
   }
   return {
-    label: offer.beforeExam ? 'Reto de dominio antes de tu evaluación' : 'Reto de dominio',
+    label: offer.beforeExam ? 'Reto de dominio antes de tu examen o evaluación' : 'Reto de dominio',
     title: `¿De verdad dominas estas ${offer.cards}?`,
     detail: 'Pocos segundos por pregunta. Las que falles vuelven a repaso.',
     action: `${offer.minutes} min · aceptar`,
