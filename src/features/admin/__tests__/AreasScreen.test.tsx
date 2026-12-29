@@ -1,10 +1,19 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Clipboard } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../../services/api/client';
 import type { Member, Overview } from '../../../services/api/admin';
 import { AreasScreen } from '../AreasScreen';
 
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
+let mockPickDate: (event: { type: 'set' }, date: Date) => void;
+jest.mock('@react-native-community/datetimepicker', () => ({
+  __esModule: true,
+  default: ({ onChange }: { onChange: typeof mockPickDate }) => {
+    mockPickDate = onChange;
+    return null;
+  },
+}));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
@@ -42,10 +51,16 @@ function makeService() {
   };
 }
 
-async function renderScreen(service = makeService()) {
+/** Opens the calendar of that field and chooses the day. */
+async function pickDate(label: string | RegExp, date: Date) {
+  await fireEvent.press(screen.getByRole('button', { name: label }));
+  await act(async () => mockPickDate({ type: 'set' }, date));
+}
+
+async function renderScreen(service = makeService(), onOpenStep = jest.fn()) {
   await render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <AreasScreen institutionName="UNERG" service={service} />
+      <AreasScreen institutionName="UNERG" service={service} onOpenStep={onOpenStep} />
     </SafeAreaProvider>,
   );
   await screen.findByText('UNERGK26');
@@ -183,7 +198,7 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     await fireEvent.press(screen.getByRole('radio', { name: /^Solo inscritos/ }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ joinMode: 'roster' }));
     expect(await screen.findByLabelText('Guardamos el modo de ingreso.')).toBeTruthy();
-    await fireEvent.changeText(screen.getByLabelText('Vence el (AAAA-MM-DD)'), '2027-01-31');
+    await pickDate('El código vence: no vence', new Date(2027, 0, 31));
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
     await waitFor(() => expect(service.updateJoin).toHaveBeenCalledWith({ codeExpiresOn: '2027-01-31' }));
     expect(await screen.findByLabelText('Guardamos el vencimiento.')).toBeTruthy();
@@ -251,14 +266,72 @@ describe('AreasScreen (pantalla 34, CU-34, RF-58, RF-61, RF-63)', () => {
     service.updateJoin.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { codeExpiresOn: past }));
     await renderScreen(service);
     await fireEvent.press(screen.getByRole('button', { name: 'Ingreso' }));
-    const field = screen.getByLabelText('Vence el (AAAA-MM-DD)');
-    await fireEvent.changeText(field, '31/01/2027');
-    await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
-    expect(screen.getByText('Escribe la fecha como AAAA-MM-DD o deja el campo vacío.')).toBeTruthy();
-    expect(service.updateJoin).not.toHaveBeenCalled();
-    await fireEvent.changeText(field, '2020-01-31');
+    await pickDate('El código vence: no vence', new Date(2020, 0, 31));
     await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
     expect(await screen.findByText(past)).toBeTruthy();
     expect(screen.queryByText('Revisa los datos marcados.')).toBeNull();
+    // It can also be left without one.
+    await fireEvent.press(screen.getByRole('link', { name: 'Quitar la fecha: El código vence' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Guardar vencimiento' }));
+    expect(service.updateJoin).toHaveBeenLastCalledWith({ codeExpiresOn: null });
+  });
+
+  it('copies the code of the institution, and says it', async () => {
+    await renderScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Copiar el código de la institución' }));
+    expect(Clipboard.setString).toHaveBeenCalledWith('UNERGK26');
+    expect(screen.getByRole('button', { name: 'Copiado el código de la institución' })).toBeTruthy();
+  });
+});
+
+describe('Primeros pasos (34)', () => {
+  const none = { type: 'university' as const, terms: 0, subjects: 0, sections: 0, teachers: 0, sectionsWithTeacher: 0, enrollments: 0 };
+  const withSetup = (setup: Overview['setup'], areas = overview.areas) => {
+    const service = makeService();
+    service.overview.mockResolvedValue({ ...overview, areas, setup });
+    return service;
+  };
+  const steps = () => screen.getAllByRole('button', { name: /^Paso \d/ }).map((b) => b.props.accessibilityLabel.replace(/^Paso /, ''));
+
+  it('a new institution sees them in order, each with its way', async () => {
+    const open = jest.fn();
+    await renderScreen(withSetup(none, []), open);
+    expect(screen.getByText('0 de 6 listos')).toBeTruthy();
+    expect(steps()).toEqual([
+      '1 de 6: Crea un área. Falta',
+      '2 de 6: Crea un lapso. Falta',
+      '3 de 6: Crea una materia. Falta',
+      '4 de 6: Abre una sección. Falta',
+      '5 de 6: Asigna un profesor. Falta',
+      '6 de 6: Reparte el código de la sección. Falta',
+    ]);
+    await fireEvent.press(screen.getByRole('button', { name: /^Paso 1/ }));
+    expect(screen.getByRole('button', { name: 'Guardar área' })).toBeTruthy();
+    for (const n of [2, 3, 4, 5, 6]) await fireEvent.press(screen.getByRole('button', { name: new RegExp(`^Paso ${n}`) }));
+    expect(open.mock.calls.map(([target]) => target)).toEqual(['term', 'subject', 'section', 'users', 'sections']);
+  });
+
+  it('marks what is done; with a teacher, the next one is choosing them in the section', async () => {
+    const open = jest.fn();
+    await renderScreen(withSetup({ ...none, terms: 1, subjects: 2, sections: 1, teachers: 1 }), open);
+    expect(screen.getByText('4 de 6 listos')).toBeTruthy();
+    expect(steps()[3]).toBe('4 de 6: Abre una sección. Listo');
+    expect(screen.getByText('Toca la sección, elige su profesor y guarda.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Paso 5/ }));
+    expect(open).toHaveBeenCalledWith('sections');
+  });
+
+  it('a course starts with the term: its area was created with it', async () => {
+    await renderScreen(withSetup({ ...none, type: 'course' }, [{ areaId: 1, name: 'General', subjectCount: 0, admins: [] }]));
+    expect(steps()[0]).toBe('1 de 5: Crea un lapso. Falta');
+  });
+
+  it('they are gone when all is done, and with a server that does not send them', async () => {
+    const done = { ...none, terms: 1, subjects: 1, sections: 1, teachers: 1, sectionsWithTeacher: 1, enrollments: 1 };
+    await renderScreen(withSetup(done));
+    expect(screen.queryByText('Primeros pasos')).toBeNull();
+    await screen.unmount();
+    await renderScreen();
+    expect(screen.queryByText('Primeros pasos')).toBeNull();
   });
 });

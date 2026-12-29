@@ -7,10 +7,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { Confirmation, NewCodeConfirmation } from '../../components/Confirmation';
+import { DateField } from '../../components/form/DateField';
 import { TextField } from '../../components/form/TextField';
 import { OptionRow } from '../../components/OptionRow';
 import { Outcome } from '../../components/Outcome';
+import { Revealed } from '../../components/Reveal';
 import { TextLink } from '../../components/TextLink';
+import { useCopy } from '../../components/useCopy';
 import type { AdminEntry, AreaEntry, Candidate, JoinMode } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
 import { LoadGate, OutdatedNotice, useLoad } from '../teacher/parts';
@@ -18,6 +21,8 @@ import { AdminFrame, AdminRow, adminStyles, PillButton, SectionHeader } from './
 import { AdminPicker } from './AdminPicker';
 import type { AdminService } from './adminService';
 import { adminScope, areaLine, JOIN_MODES, joinLine, removalText } from './adminText';
+import { FirstSteps } from './FirstSteps';
+import { firstSteps, type StepTarget } from './setupSteps';
 import { useAction } from './useAction';
 
 export const LAST_ADMIN_NOTE =
@@ -40,6 +45,8 @@ type Service = Pick<
 type Props = {
   institutionName: string;
   service: Service;
+  /** Opens the first step that is done in another tab. */
+  onOpenStep?: (target: Exclude<StepTarget, 'area'>) => void;
   /** Grows each time the person is back on this tab. */
   visits?: number;
   /** At the right of the title. */
@@ -48,12 +55,11 @@ type Props = {
 
 type Form = 'join' | 'newArea' | 'rename';
 const AREA_NAME_REQUIRED = 'Escribe el nombre del área.';
-const DATE_FORMAT = 'Escribe la fecha como AAAA-MM-DD o deja el campo vacío.';
 
 /** Who is being named admin: an area (areaId) or the whole institution (null). */
 type Picking = { areaId: number | null } | null;
 
-export function AreasScreen({ institutionName, service, visits = 0, action }: Props) {
+export function AreasScreen({ institutionName, service, onOpenStep, visits = 0, action }: Props) {
   // The subjects of each area and who can be an admin change in other tabs.
   const { state, outdated, reload, refresh } = useLoad(() => service.overview(), visits);
   const data = state.status === 'ready' ? state.data : null;
@@ -62,7 +68,7 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
   const [sent, setSent] = useState<Form | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
-  const [expiry, setExpiry] = useState('');
+  const [expiry, setExpiry] = useState<string | null>(null);
   const [newArea, setNewArea] = useState<string | null>(null);
   const [openArea, setOpenArea] = useState<number | null>(null);
   const [rename, setRename] = useState('');
@@ -70,6 +76,8 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
   const [confirmCode, setConfirmCode] = useState(false);
   /** Whose role is about to be removed. `stays`: they have another role here; null while it is not known. */
   const [removing, setRemoving] = useState<{ admin: AdminEntry; stays: boolean | null } | null>(null);
+
+  const copy = useCopy(data?.join.code ?? '', 'el código de la institución');
 
   /** Runs a change and loads the screen again when it worked. The error is read at that place, or in its field. */
   const change = async <T,>(at: string, work: () => Promise<T>, form: Form | null = null): Promise<T | undefined> => {
@@ -97,10 +105,8 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
     if (await change('joinMode', () => service.updateJoin({ joinMode }))) show('joinMode', 'Guardamos el modo de ingreso.');
   };
   const saveExpiry = async () => {
-    const date = expiry.trim();
-    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return refuse('join', DATE_FORMAT);
-    if (await change('expiry', () => service.updateJoin({ codeExpiresOn: date || null }), 'join'))
-      show('expiry', date ? 'Guardamos el vencimiento.' : 'Guardado: el código no vence.');
+    if (await change('expiry', () => service.updateJoin({ codeExpiresOn: expiry }), 'join'))
+      show('expiry', expiry ? 'Guardamos el vencimiento.' : 'Guardado: el código no vence.');
   };
   const newCode = async () => {
     const done = await change('code', () => service.regenerateCode());
@@ -155,6 +161,11 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
     setRemoving((now) => (now?.admin === admin ? { admin, stays } : now));
   };
 
+  const startNewArea = () => {
+    clear();
+    setNewArea('');
+    setSent(null);
+  };
   const startPicking = (areaId: number | null) => {
     clear();
     setPicking({ areaId });
@@ -190,12 +201,13 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                   <Text style={styles.codeLine}>{joinLine(data.join.joinMode, data.join.pendingCount)}</Text>
                   {data.join.codeExpired ? <Text style={styles.codeLine}>El código venció.</Text> : null}
                 </View>
+                <PillButton onLight {...copy} />
                 <PillButton
                   label="Ingreso"
                   onLight
                   onPress={() => {
                     setJoinOpen((v) => !v);
-                    setExpiry(data.join.codeExpiresOn ?? '');
+                    setExpiry(data.join.codeExpiresOn);
                     setConfirmCode(false);
                     clear();
                   }}
@@ -217,14 +229,17 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                   ))}
                 </View>
                 <Outcome result={result} at="joinMode" />
-                <TextField
-                  label="Vence el (AAAA-MM-DD)"
-                  value={expiry}
-                  onChangeText={setExpiry}
-                  placeholder="Sin vencimiento"
-                  keyboardType="numbers-and-punctuation"
-                  error={fieldError('join', 'codeExpiresOn')}
-                />
+                <View style={styles.date}>
+                  <DateField
+                    label="El código vence"
+                    value={expiry}
+                    onChange={setExpiry}
+                    onClear={() => setExpiry(null)}
+                    empty="No vence"
+                    minimumDate={new Date()}
+                    error={fieldError('join', 'codeExpiresOn')}
+                  />
+                </View>
                 <View style={adminStyles.actions}>
                   <PillButton label="Guardar vencimiento" disabled={busy} onPress={() => void saveExpiry()} />
                 </View>
@@ -254,18 +269,15 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
               </View>
             ) : null}
 
-            <SectionHeader
-              title="Áreas"
-              action="Nueva área"
-              onAction={() => {
-                clear();
-                setNewArea('');
-                setSent(null);
-              }}
+            <FirstSteps
+              steps={firstSteps(data)}
+              onOpen={({ target }) => (target === 'area' ? startNewArea() : onOpenStep?.(target))}
             />
+
+            <SectionHeader title="Áreas" action="Nueva área" onAction={startNewArea} />
             <Outcome result={result} at="areas" />
             {newArea !== null ? (
-              <View style={adminStyles.panel}>
+              <Revealed style={adminStyles.panel}>
                 <TextField
                   label="Nombre del área"
                   value={newArea}
@@ -282,7 +294,7 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
                 />
                 <Outcome result={formResult('newArea', 'name')} at="newArea" />
                 <TextLink label="Cancelar" onPress={() => setNewArea(null)} />
-              </View>
+              </Revealed>
             ) : null}
             {data.areas.length === 0 ? (
               <Text style={adminStyles.muted}>
@@ -367,6 +379,8 @@ export function AreasScreen({ institutionName, service, visits = 0, action }: Pr
 
 const styles = StyleSheet.create({
   list: { gap: 10 },
+  // The field takes the width of its row.
+  date: { flexDirection: 'row' },
   codeCard: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   codeText: { flex: 1, minWidth: 180, gap: 2 },
   codeLabel: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textOnLight },
