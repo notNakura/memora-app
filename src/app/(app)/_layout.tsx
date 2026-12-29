@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSession } from '../../features/auth/session';
 import { useApplyVibrationPreference } from '../../features/profile/routes';
 import { SyncRunner } from '../../services/sync/SyncRunner';
@@ -11,7 +12,10 @@ export default function SignedInLayout() {
   return (
     <>
       <SyncRunner />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.appBackground } }} />
+      {/* Measured again here: below the notices, the screens must not leave room for the status bar too. */}
+      <SafeAreaProvider>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.appBackground } }} />
+      </SafeAreaProvider>
     </>
   );
 }

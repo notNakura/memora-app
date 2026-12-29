@@ -152,8 +152,18 @@ async function applyStreak(db: SyncDatabase, server: StreakRow) {
 
 /** A notice that holds only while the institution is suspended, or while the person is out of it. */
 export type AccessNotice = { message: string; kind: 'suspended' | 'removed'; institutionId: number };
-/** What the server says of the institutions of the person: which ones accept changes, and in which ones they are active. */
-export type Access = { active: readonly number[]; joined: readonly number[] };
+/** What the server says of the institutions of the person: in which ones they are active. */
+export type Access = { joined: readonly number[] };
+
+/** The notice of each suspended institution of the person, from what the phone has: the ones the server sends them (memora-api, pull). */
+export async function suspendedNotices(db: SyncDatabase, userId: number): Promise<AccessNotice[]> {
+  const rows = await db.getAllAsync<{ institution_id: number; name: string }>(
+    `SELECT institution_id, name FROM institution i WHERE status = 'suspended' AND EXISTS (
+       SELECT 1 FROM membership m WHERE m.institution_id = i.institution_id AND m.user_id = ? AND m.status IN ('active', 'pending', 'invited'))
+      ORDER BY name`, [userId],
+  );
+  return rows.map(({ institution_id: institutionId, name }) => ({ message: notices.suspended(name, 0), kind: 'suspended', institutionId }));
+}
 
 type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string; institution_id: number | null; of_sent_attempt: number };
 
@@ -181,7 +191,6 @@ export async function applyPull(
   const institutions = (tables.institution ?? []) as { institution_id: number; name: string; status: string }[];
   const suspended = institutions.filter((i) => i.status === 'suspended');
   const access: Access = {
-    active: institutions.filter((i) => i.status === 'active').map((i) => i.institution_id),
     joined: memberships.filter((m) => m.status === 'active').map((m) => m.institution_id),
   };
   const affected = new Set([...removed, ...suspended.map((i) => i.institution_id)]);
