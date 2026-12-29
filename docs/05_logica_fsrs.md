@@ -206,7 +206,7 @@ Lo propone el Planificador, no el estudiante, y se puede dejar para después sin
 
 - Hay uno solo, si `allows_retake`, el primero no alcanzó la meta y su plan está completo. Si no se creó plan, se
   habilita al terminar el primero.
-- Debe empezar antes del cierre, igual que el primero.
+- Debe empezar antes del cierre, igual que el primero. Uno ya empezado se puede terminar después del cierre.
 
 ### Intento anulado
 

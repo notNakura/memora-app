@@ -4,6 +4,7 @@ import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { refusalOf } from '../../services/sync/refusedAttempts';
 import { MY_SECTIONS } from '../decks/deckList';
 import type { AttemptResult } from './attemptResults';
+import { isOnScreen } from './onScreen';
 import { type TimeLimits, timeLimits } from './timeLimits';
 
 /** upcoming: not open yet. open: can start now. closed: closed without an attempt of the person. */
@@ -30,7 +31,7 @@ export type AssessmentSummary = {
   isAdjusted: boolean;
   /** When the latest attempt ended. */
   finishedAt: Date | null;
-  /** The attempt in progress has its clock stopped. */
+  /** The attempt in progress has its clock stopped, or will when the person leaves it. */
   isPaused: boolean;
   /** The attempt in progress started on another phone, the only one that can go on with it. */
   isElsewhere: boolean;
@@ -119,7 +120,7 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
     createsPlan: row.creates_plan === 1,
     isAdjusted: Boolean(row.has_exception),
     finishedAt: parseUtc(row.finished_at),
-    isPaused: row.paused_at !== null,
+    isPaused: row.paused_at !== null || isOnScreen(row.attempt_id),
     isElsewhere: attempted === 'in_progress' && !row.started_here,
     isRetake: false,
     refusal: row.refusal,

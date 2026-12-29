@@ -10,7 +10,8 @@ import { READ_ONLY_MESSAGE } from '../../services/sync';
 import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius, typography } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
-import { decimalText, goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN, timeOutText } from './assessmentTexts';
+import { gradeText } from '../teacher-grades/texts';
+import { goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN, timeOutText } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 const NOT_SENT = 'Resultado calculado en el teléfono. Se confirma cuando se envíen tus respuestas.';
@@ -49,16 +50,18 @@ function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rej
       {updatesCards ? null : <Text style={styles.note}>Esta evaluación no cambia tus tarjetas.</Text>}
       <Next result={result} onStartPlan={onStartPlan} />
       {result.isSuspended ? <Notice message={READ_ONLY_MESSAGE} /> : null}
-      {result.grade === null ? null : <Text style={styles.note}>{`Nota de la evaluación: ${decimalText(result.grade)} / 20`}</Text>}
+      {result.grade === null ? null : <Text style={styles.note}>{`Nota de la evaluación: ${gradeText(result.grade)}`}</Text>}
     </>
   );
 }
 
 function rightText(n: number, updatesCards: boolean) {
+  if (n === 0) return 'respuestas correctas: repasar te ayudará a recordarlas';
   const right = n === 1 ? 'respuesta correcta' : 'respuestas correctas';
   return updatesCards ? `${right}: verás ${n === 1 ? 'esa tarjeta' : 'esas tarjetas'} menos seguido` : right;
 }
 function failedText(n: number, updatesCards: boolean) {
+  if (n === 0) return 'respuestas falladas: respondiste todas bien';
   const failed = n === 1 ? 'respuesta fallada' : 'respuestas falladas';
   return updatesCards ? `${failed}: verás ${n === 1 ? 'esa tarjeta' : 'esas tarjetas'} más seguido` : failed;
 }
@@ -69,7 +72,7 @@ function Goal({ masteryPct, minMastery }: Pick<AttemptResult, 'masteryPct' | 'mi
     <Card3D contentStyle={styles.card}>
       <View style={styles.goalRow}>
         <Text style={styles.goalLabel}>Cómo vas</Text>
-        <Text style={styles.goalText}>{`Meta: ${percentText(minMastery)}`}</Text>
+        <Text style={styles.goalText}>{`Meta: ${percentText(minMastery)} de aciertos`}</Text>
       </View>
       <Text style={styles.mastery}>{percentText(masteryPct)}</Text>
       <View aria-hidden style={styles.track}>

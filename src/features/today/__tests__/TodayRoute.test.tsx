@@ -12,6 +12,7 @@ let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 const mockRouter = { push: jest.fn(), navigate: jest.fn() };
 let mockFocus: () => void = () => undefined;
 let mockSex: Sex | null = null;
+const mockSetActive = jest.fn(async () => undefined);
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
 jest.mock('expo-secure-store', () => ({ getItemAsync: async () => null }));
@@ -32,12 +33,12 @@ jest.mock('expo-router', () => {
       }, [effect]),
   };
 });
-const mockMemberships = [1, 2].map((institutionId) => ({ institutionId, institutionName: 'I', role: 'student', status: 'active', areaId: null }));
+const mockMemberships = [1, 2].map((institutionId) => ({ institutionId, institutionName: ['UNERG', 'Academia Llanos'][institutionId - 1], role: 'student', status: 'active', areaId: null }));
 jest.mock('../../auth/session', () => ({
   useSession: () => {
     const { useMemo } = jest.requireActual<typeof import('react')>('react');
     const user = useMemo(() => ({ id: 3, firstNames: 'Luisa', sex: mockSex, memberships: mockMemberships }), []);
-    return { user, activeInstitutionId: 1 };
+    return { user, activeInstitutionId: 1, setActiveInstitution: mockSetActive };
   },
 }));
 
@@ -219,4 +220,25 @@ it('names the exam date, which is not an assessment', async () => {
   await open();
   expect(await screen.findByText(/^Fecha de examen de .+: en 3 días$/)).toBeTruthy();
   expect(screen.getByText('Fecha de examen: en 3 días')).toBeTruthy();
+});
+
+it('what is left in another institution is told with its name, and one touch goes there', async () => {
+  mockSex = 'male';
+  seedSection(raw);
+  raw.exec('UPDATE card SET is_active = 0');
+  addAssessment(raw, 1, { title: 'Verbos', section: 8, deck: 2, opensAt: iso(-24), closesAt: iso(48) }, [20]);
+  await open();
+  expect(await screen.findByRole('header', { name: 'Pendiente en otra institución' })).toBeTruthy();
+  expect(screen.getByText('Academia Llanos')).toBeTruthy();
+  expect(screen.getByText('1 evaluación. Al ir, pasas a esta institución.')).toBeTruthy();
+  expect(screen.queryByText('¡Estás listo por hoy!')).toBeNull();
+  expect(screen.queryByText('Pendiente en Evaluar')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ir a Evaluar de Academia Llanos' }));
+  expect(mockSetActive).toHaveBeenCalledWith(2, 'student');
+  expect(mockRouter.navigate).toHaveBeenCalledWith('/student/assess');
+
+  raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 2");
+  await act(async () => mockFocus());
+  expect(await screen.findByText('¡Estás listo por hoy!')).toBeTruthy();
+  expect(screen.queryByText('Academia Llanos')).toBeNull();
 });
