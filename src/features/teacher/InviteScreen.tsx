@@ -7,6 +7,7 @@ import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from '
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { NewCodeConfirmation } from '../../components/Confirmation';
+import { DateField } from '../../components/form/DateField';
 import { FieldError } from '../../components/form/FieldError';
 import { TextField } from '../../components/form/TextField';
 import { OptionRow } from '../../components/OptionRow';
@@ -16,6 +17,7 @@ import type { CsvFile } from '../../services/csvFile';
 import type { RosterPreview, SectionHeader } from '../../services/api/teacher';
 import { colors, fonts, spacing, typography } from '../../theme';
 import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
+import { AFTER_IMPORT, RosterGuide } from '../roster/RosterGuide';
 import { LoadGate, OutdatedNotice, QrCode, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { errorMessage, JOIN_MODES, plural, shortDate } from './texts';
@@ -28,7 +30,6 @@ type Props = {
   onShare: (url: string, code: string) => void;
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** To read it: browsers add the https:// themselves. */
 const shortLink = (s: SectionHeader) => s.inviteLink.replace(/^https:\/\//, '');
 /** It is already large, and cut in two lines it reads as two codes. */
@@ -49,7 +50,7 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
   const [confirmCode, setConfirmCode] = useState(false);
   const [editing, setEditing] = useState(false);
   const [capacityText, setCapacityText] = useState('');
-  const [expiryInput, setExpiryInput] = useState('');
+  const [expiry, setExpiry] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [rosterOpen, setRosterOpen] = useState(false);
   const [csv, setCsv] = useState('');
@@ -86,23 +87,21 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
 
   const openEditor = (s: SectionHeader) => {
     setCapacityText(s.capacity === null ? '' : String(s.capacity));
-    setExpiryInput(s.codeExpiresOn ?? '');
+    setExpiry(s.codeExpiresOn);
     setFieldErrors({});
     setEditing(true);
   };
 
   const saveLimits = () => {
     const capacityRaw = capacityText.trim();
-    const expiryRaw = expiryInput.trim();
     const local: Record<string, string> = {};
     if (capacityRaw && !/^\d+$/.test(capacityRaw)) local.capacity = 'Escribe un número entero o deja el campo vacío.';
-    if (expiryRaw && !DATE.test(expiryRaw)) local.codeExpiresOn = 'Escribe la fecha como AAAA-MM-DD o deja el campo vacío.';
     setFieldErrors(local);
     if (Object.keys(local).length > 0) return;
     run('limits', async () => {
       const section = await client.updateJoinSettings(sectionId, {
         capacity: capacityRaw ? Number(capacityRaw) : null,
-        codeExpiresOn: expiryRaw || null,
+        codeExpiresOn: expiry,
       });
       replaceHeader(section);
       setEditing(false);
@@ -170,10 +169,7 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
             <Outcome result={result} at="imported" />
             {rosterOpen ? (
               <View style={styles.panel}>
-                <Text style={t.onDarkSecondary}>
-                  Elige un archivo CSV con las columnas cedula, nombres, apellidos y correo, de hasta 2000 filas. Desde aquí
-                  solo se cargan estudiantes.
-                </Text>
+                <RosterGuide kind="section" />
                 <RosterFile
                   file={file}
                   disabled={busy}
@@ -247,7 +243,7 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                                 loaded.invited,
                                 'invitada',
                                 'invitadas',
-                              )} y ${plural(loaded.activated, 'ya inscrita', 'ya inscritas')}.`,
+                              )} y ${plural(loaded.activated, 'ya inscrita', 'ya inscritas')}. ${AFTER_IMPORT}`,
                             );
                           })
                         }
@@ -281,14 +277,17 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
                   keyboardType="number-pad"
                   error={fieldErrors.capacity}
                 />
-                <TextField
-                  label="Vence el (AAAA-MM-DD, vacío: no vence)"
-                  value={expiryInput}
-                  onChangeText={setExpiryInput}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  error={fieldErrors.codeExpiresOn}
-                />
+                <View style={styles.date}>
+                  <DateField
+                    label="El código vence"
+                    value={expiry}
+                    onChange={setExpiry}
+                    onClear={() => setExpiry(null)}
+                    empty="No vence"
+                    minimumDate={new Date()}
+                    error={fieldErrors.codeExpiresOn}
+                  />
+                </View>
                 <Button3D label="Guardar" size="secondary" tone="amber" disabled={busy} onPress={saveLimits} />
               </View>
             ) : null}
@@ -347,6 +346,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 12 },
   actionsStacked: { flexDirection: 'column' },
   panel: { gap: 12 },
+  // The field takes the width of its row.
+  date: { flexDirection: 'row' },
   rowError: { ...typography.secondary, color: colors.amber },
   projectorPage: { flex: 1, backgroundColor: colors.white },
   // It scrolls: with a large letter and a long address it is taller than the phone.

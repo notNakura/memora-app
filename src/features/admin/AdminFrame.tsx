@@ -86,13 +86,14 @@ export function PillButton({
   );
 }
 
-/** A row on a dark surface: name, one line under it and actions on the right. */
-export function AdminRow({ title, line, children }: { title: string; line?: string; children?: ReactNode }) {
+/** A row on a dark surface: name, one or two lines under it and actions on the right. */
+export function AdminRow({ title, line, detail, children }: { title: string; line?: string; detail?: string; children?: ReactNode }) {
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{title}</Text>
         {line ? <Text style={styles.rowLine}>{line}</Text> : null}
+        {detail ? <Text style={styles.rowLine}>{detail}</Text> : null}
       </View>
       {children ? <View style={styles.rowActions}>{children}</View> : null}
     </View>

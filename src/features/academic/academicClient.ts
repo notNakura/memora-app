@@ -32,6 +32,7 @@ export type AcademicClient = {
   updateSubject(subjectId: number, patch: Partial<SubjectInput>): Promise<Subject>;
   deleteSubject(subjectId: number): Promise<void>;
   createUnit(subjectId: number, input: UnitInput): Promise<Unit>;
+  updateUnit(unitId: number, patch: Partial<UnitInput>): Promise<Unit>;
   deleteUnit(unitId: number): Promise<void>;
   createSection(subjectId: number, input: SectionInput): Promise<Section>;
   updateSection(sectionId: number, patch: SectionPatch): Promise<Section>;
@@ -58,6 +59,7 @@ export function bindAcademicApi(run: AccessRunner, institutionId: number, api: A
     updateSubject: async (subjectId, patch) => (await run((t) => api.updateSubject(t, id, subjectId, patch))).subject,
     deleteSubject: (subjectId) => run((t) => api.deleteSubject(t, id, subjectId)),
     createUnit: async (subjectId, input) => (await run((t) => api.createUnit(t, id, subjectId, input))).unit,
+    updateUnit: async (unitId, patch) => (await run((t) => api.updateUnit(t, id, unitId, patch))).unit,
     deleteUnit: (unitId) => run((t) => api.deleteUnit(t, id, unitId)),
     createSection: async (subjectId, input) => (await run((t) => api.createSection(t, id, subjectId, input))).section,
     updateSection: async (sectionId, patch) => (await run((t) => api.updateSection(t, id, sectionId, patch))).section,

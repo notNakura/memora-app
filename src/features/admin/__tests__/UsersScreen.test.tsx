@@ -8,6 +8,8 @@ import { UsersScreen } from '../UsersScreen';
 const mockPickCsv = jest.fn();
 jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
+const mockSaveCsv = jest.fn(async (_name: string, _csv: string) => true);
+jest.mock('../../teacher-grades/saveCsv', () => ({ saveCsv: (name: string, csv: string) => mockSaveCsv(name, csv) }));
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const NOW = new Date('2026-11-20T10:00:00');
@@ -136,6 +138,7 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     expect(screen.getByRole('button', { name: 'Revisar en bloque' })).toBeTruthy();
     expect(screen.getByText('Se registró como profesor · No está en la lista')).toBeTruthy();
     expect(screen.getByText('Se registró como profesor · En la lista')).toBeTruthy();
+    expect(screen.getByText('jose@gmail.com')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Confirmar a José Ramírez' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Todos' })).toBeTruthy();
     expect(screen.getByText('Profesor · activo')).toBeTruthy();
@@ -392,6 +395,30 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await waitFor(() =>
       expect(service.importRoster).toHaveBeenCalledWith('cedula;nombres;apellidos;correo\n...', 'inscritos_SI3_2026-II.csv'),
     );
+    // Memora does not write to them: it says who has to.
+    expect(await screen.findByLabelText(/Memora no les avisa: diles que creen su cuenta con el mismo correo de la lista\./)).toBeTruthy();
+  });
+
+  it('explains each column, says where the code of the section is and gives a template', async () => {
+    await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Importar CSV');
+    for (const column of ['cedula', 'nombres, apellidos', 'correo', 'rol', 'seccion']) expect(screen.getByText(new RegExp(`^${column}\\.`))).toBeTruthy();
+    expect(screen.getByText(/^seccion\..*Está en Gestión académica › Secciones/)).toBeTruthy();
+    mockSaveCsv.mockResolvedValueOnce(false);
+    await press('Descargar plantilla');
+    expect(screen.queryByLabelText(/^Guardamos «plantilla/)).toBeNull();
+    await press('Descargar plantilla');
+    expect(await screen.findByLabelText(/^Guardamos «plantilla-inscritos-memora\.csv»/)).toBeTruthy();
+    const [name, csv] = mockSaveCsv.mock.lastCall!;
+    expect(name).toBe('plantilla-inscritos-memora.csv');
+    const [header, ...rows] = csv.trim().split('\r\n');
+    expect(header).toBe('cedula;nombres;apellidos;correo;rol;seccion');
+    // The server takes from 6 digits: loaded without changes, it creates no account.
+    expect(rows.every((r) => !/^[VE]-?\d{6,8}$/.test(r.split(';')[0]))).toBe(true);
+    mockSaveCsv.mockRejectedValueOnce(new Error('no'));
+    await press('Descargar plantilla');
+    expect(await screen.findByRole('alert', { name: 'No pudimos guardar la plantilla ahí. Elige otra carpeta.' })).toBeTruthy();
   });
 
   it('imports a chosen file with its name, without losing the pasted text, and cancelling changes nothing', async () => {

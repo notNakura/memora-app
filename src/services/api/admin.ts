@@ -1,7 +1,7 @@
 // Institution administration routes (memora-api src/admin/admin.routes.ts):
 // screens 34, 36 and 37. The institution goes in the path, so the shared request helper is enough; only
 // the roster CSV goes as text/csv (it can be larger than the server's JSON limit).
-import { postCsv, request, type MembershipRole } from './client';
+import { postCsv, request, type InstitutionType, type MembershipRole } from './client';
 import type { Pictured } from './decks';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
@@ -23,7 +23,24 @@ export type AreaEntry = {
   subjectCount: number;
   admins: { membershipId: number; userId: number; name: string }[];
 };
-export type Overview = { join: JoinSettings; areas: AreaEntry[]; admins: AdminEntry[] };
+/** How many there are, also closed or archived ones: what was done once is not asked again. */
+export type SetupProgress = {
+  type: InstitutionType;
+  terms: number;
+  subjects: number;
+  sections: number;
+  /** Active ones. */
+  teachers: number;
+  sectionsWithTeacher: number;
+  enrollments: number;
+};
+export type Overview = {
+  join: JoinSettings;
+  areas: AreaEntry[];
+  admins: AdminEntry[];
+  /** Older servers do not send it. */
+  setup?: SetupProgress;
+};
 export type Candidate = { userId: number; name: string; email: string };
 
 export type Member = {

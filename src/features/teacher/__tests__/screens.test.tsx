@@ -207,7 +207,7 @@ describe('Invitar a la sección (26)', () => {
     expect(await screen.findByText('40 estudiantes · hasta el 30 sep')).toBeTruthy();
     await fireEvent.press(screen.getByText('EDITAR'));
     await fireEvent.changeText(screen.getByLabelText('Cupo (vacío: sin límite)'), '10');
-    await fireEvent.changeText(screen.getByLabelText('Vence el (AAAA-MM-DD, vacío: no vence)'), '');
+    await fireEvent.press(screen.getByRole('link', { name: 'Quitar la fecha: El código vence' }));
     await fireEvent.press(screen.getByText('GUARDAR'));
     expect(await screen.findByText('El cupo no puede ser menor que los 32 estudiantes inscritos.')).toBeTruthy();
     expect(updateJoinSettings).toHaveBeenCalledWith(1, { capacity: 10, codeExpiresOn: null });
@@ -229,13 +229,16 @@ describe('Invitar a la sección (26)', () => {
   it('previews a pasted roster CSV with row errors and imports the valid rows', async () => {
     const { client } = await renderInvite();
     await fireEvent.press(await screen.findByText('ACTUALIZAR'));
+    // Its list has only the students of this section.
+    expect(screen.getByText(/^correo\./)).toBeTruthy();
+    expect(screen.queryByText(/^seccion\./)).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Contenido del archivo CSV'), 'cedula,nombres,apellidos,correo\n...');
     await fireEvent.press(screen.getByText('REVISAR ARCHIVO'));
     expect(await screen.findByText('1 fila lista · 1 con error')).toBeTruthy();
     expect(screen.getByText('Fila 3: Falta la cédula.')).toBeTruthy();
     await fireEvent.press(screen.getByText('CARGAR 1 PERSONA'));
     await waitFor(() => expect(client.importRoster).toHaveBeenCalledWith(1, 'cedula,nombres,apellidos,correo\n...'));
-    expect(await screen.findByText('Cargamos 1 persona: 1 invitada y 0 ya inscritas.')).toBeTruthy();
+    expect(await screen.findByText(/^Cargamos 1 persona: 1 invitada y 0 ya inscritas\. Memora no les avisa/)).toBeTruthy();
   });
 
   it('loads a chosen roster file, says what is wrong with it, and cancelling keeps the pasted text', async () => {
