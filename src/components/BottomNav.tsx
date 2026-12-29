@@ -7,7 +7,13 @@ import { colors, fonts, radius, spacing } from '../theme';
 import { tapFeedback } from './feedback';
 import { AssessIcon, DecksIcon, ProfileIcon, TodayIcon } from './icons';
 
-export type NavItem = { key: string; label: string; Icon: ComponentType<{ color: string; size?: number }> };
+export type NavItem = {
+  key: string;
+  label: string;
+  Icon: ComponentType<{ color: string; size?: number }>;
+  /** How many things are pending there; none with 0. */
+  pending?: number;
+};
 
 export const studentNavItems: NavItem[] = [
   { key: 'today', label: 'Hoy', Icon: TodayIcon },
@@ -69,20 +75,29 @@ export function BottomNav({
       accessibilityLabel={accessibilityLabel}
       style={[styles.bar, large ? styles.barLarge : { bottom: spacing.block + insets.bottom, left: side, right: side }]}
     >
-      {items.map(({ key, label, Icon }) => {
+      {items.map(({ key, label, Icon, pending = 0 }) => {
         const active = key === activeKey;
         const color = active ? colors.textOnDark : colors.textSecondaryOnDark;
         return (
           <Pressable
             key={key}
             accessibilityRole="tab"
-            accessibilityLabel={label}
+            accessibilityLabel={pending ? `${label}, ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'}` : label}
             accessibilityState={{ selected: active }}
             onPressIn={tapFeedback}
             onPress={() => onSelect(key)}
             style={[styles.item, large && { flexBasis: `${Math.floor(100 / large.columns)}%`, flexGrow: 0, maxWidth: '100%' }]}
           >
-            <Icon color={color} />
+            <View>
+              <Icon color={color} />
+              {pending ? (
+                <View aria-hidden style={styles.badge}>
+                  <Text maxFontSizeMultiplier={1.4} style={styles.badgeText}>
+                    {pending > 9 ? '9+' : pending}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <Text
               maxFontSizeMultiplier={large?.maxScale}
               style={[styles.label, { color, fontFamily: active ? fonts.bodySemi : fonts.bodyMedium }]}
@@ -123,5 +138,7 @@ const styles = StyleSheet.create({
   },
   under: { paddingTop: TIGHT_INSET, paddingHorizontal: TIGHT_INSET, backgroundColor: colors.appBackground },
   item: { flex: 1, maxWidth: TAB_MAX_WIDTH, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  badge: { position: 'absolute', top: -7, left: 13, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderRadius: radius.pill, backgroundColor: colors.amber },
+  badgeText: { fontFamily: fonts.bodySemi, fontSize: 12, lineHeight: 17, color: colors.textOnLight },
   label: { fontSize: LABEL_SIZE, textAlign: 'center' },
 });

@@ -29,7 +29,7 @@ type Props = {
   user: User;
   /** Null until the first review. */
   streak: Streak | null;
-  /** Freezes tomorrow; the button is only shown when there is a streak to protect and a freeze to spend. */
+  /** Freezes tomorrow, once confirmed; the button is only shown when there is a streak to protect and a freeze to spend. */
   onFreeze?: () => void;
   onBack: () => void;
   onSavePreferences: (patch: PreferencesPatch) => Promise<void>;
@@ -47,6 +47,8 @@ type Props = {
   /** Changes of this account not sent yet; with some, signing out first says what happens to them. */
   countUnsent?: () => Promise<number>;
 };
+
+const FREEZE_TEXT = 'Usas 1 congelación: si mañana no repasas, no pierdes la racha. Si mañana sí repasas, recuperas la congelación. No se puede deshacer.';
 
 const sectionLabel = (e: Enrollment) => `${e.subjectName} · ${e.sectionName}`;
 
@@ -164,19 +166,22 @@ export function SettingsScreen(props: Props) {
             <Text style={styles.streakDetail}>{streakTexts.detail}</Text>
           </View>
           {canFreeze ? (
-            <PillButton label="Congelar mañana" onPress={() => (streak.reviewedToday ? onFreeze() : setConfirmingFreeze(true))} />
+            <PillButton label="Congelar mañana" onPress={() => setConfirmingFreeze(true)} />
           ) : null}
         </Surface3D>
-        {canFreeze && !streak.reviewedToday && confirmingFreeze ? (
+        {canFreeze && confirmingFreeze ? (
           <View style={styles.confirm} accessibilityLiveRegion="polite">
             <Text accessibilityRole="header" style={styles.confirmTitle}>
-              Todavía no has repasado hoy
+              {streak.reviewedToday ? '¿Congelar mañana?' : 'Todavía no has repasado hoy'}
             </Text>
-            <Text style={styles.confirmBody}>
-              Congelar mañana no cubre el día de hoy: si hoy no repasas, pierdes la racha y también gastas la congelación.
-            </Text>
+            <Text style={styles.confirmBody}>{FREEZE_TEXT}</Text>
+            {streak.reviewedToday ? null : (
+              <Text style={styles.confirmBody}>
+                Congelar mañana no cubre el día de hoy: si hoy no repasas, pierdes la racha y también gastas la congelación.
+              </Text>
+            )}
             <Button3D
-              label="Congelar de todos modos"
+              label={streak.reviewedToday ? 'Sí, congelar' : 'Congelar de todos modos'}
               size="secondary"
               onPress={() => {
                 setConfirmingFreeze(false);

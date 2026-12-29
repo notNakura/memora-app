@@ -194,7 +194,7 @@ it('leaving a question stops the clock and says so, and one touch in Evaluar goe
   await wait(10_000);
   await press('Salir de la evaluación');
   expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
-  expect(screen.getByText(/^El reloj está detenido .* Si sales, sigue en pausa: podrás continuar desde Evaluar, en este teléfono\.$/)).toBeTruthy();
+  expect(screen.getByText(/^El reloj está detenido .* Si sales, sigue en pausa: podrás continuar desde Hoy o Evaluar, en este teléfono\.$/)).toBeTruthy();
   expect(screen.queryAllByRole('radio')).toEqual([]);
   expect(mockRouter.back).not.toHaveBeenCalled();
   await press('Salir y seguir después');

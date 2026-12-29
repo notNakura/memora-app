@@ -170,7 +170,7 @@ function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onRes
 }
 
 function Paused({ isTimed, onResume, onExit }: { isTimed: boolean; onResume: () => void; onExit: () => void }) {
-  const text = `${isTimed ? 'El reloj está detenido y lo que dure la pausa queda registrado como tiempo extra.' : 'Lo que ya respondiste está guardado.'} Si sales, sigue en pausa: podrás continuar desde Evaluar, en este teléfono.`;
+  const text = `${isTimed ? 'El reloj está detenido y lo que dure la pausa queda registrado como tiempo extra.' : 'Lo que ya respondiste está guardado.'} Si sales, sigue en pausa: podrás continuar desde Hoy o Evaluar, en este teléfono.`;
   useEffect(() => AccessibilityInfo.announceForAccessibility(`En pausa. ${text}`), [text]);
   return (
     <Message title="En pausa" text={text}>
