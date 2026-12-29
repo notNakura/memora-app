@@ -22,7 +22,7 @@ const toCard = ({ deck: { subject, authorName, ...deck } }: PendingEndorsement) 
   authorName: authorName ?? 'una persona que no muestra su nombre',
   isEndorsed: false,
   daysToExam: null,
-  mastery: null,
+  mastery: null, inReview: 0, learning: 0,
   lockedUnits: [],
 });
 

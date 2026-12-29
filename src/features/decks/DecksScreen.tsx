@@ -10,7 +10,7 @@ import { IconButton3D } from '../../components/IconButton3D';
 import { EnterIcon, PlusIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { TabSwitch } from '../../components/TabSwitch';
-import { colors, fonts, radius, spacing } from '../../theme';
+import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { EmptyState, LoadGate, type Loaded } from '../teacher/parts';
@@ -19,6 +19,7 @@ import type { DeckLists, DeckRole } from './deckList';
 import { DraftList } from './DraftList';
 import { InstitutionTab } from './InstitutionTab';
 import type { SavedNotice } from './savedDeck';
+import { MASTERY_HELP } from './masteryText';
 import type { LoadCatalog } from './useCatalog';
 import type { MyDecks } from './useDeckLists';
 
@@ -27,7 +28,7 @@ type DeckTab = LocalTab | 'institution';
 
 const TABS: { key: DeckTab; label: string }[] = [
   { key: 'assigned', label: 'Asignados' },
-  { key: 'mine', label: 'Míos' },
+  { key: 'mine', label: 'Mis mazos' },
   { key: 'institution', label: 'Institución' },
 ];
 
@@ -44,19 +45,19 @@ const EMPTY: Record<LocalTab, Record<DeckRole, { title: string; message: string 
   },
   mine: {
     student: {
-      title: 'Aún no tienes mazos propios',
-      message: 'Toca el botón + para crear uno. Aquí verás también los que agregues para estudiar.',
+      title: 'Aún no tienes mazos',
+      message: 'Aquí estarán los que hagas con el botón + y los que agregues para estudiar.',
     },
     teacher: {
-      title: 'Aún no tienes mazos propios',
-      message: 'Toca el botón + para crear uno. Aquí verás también los que agregues.',
+      title: 'Aún no tienes mazos',
+      message: 'Aquí estarán los que hagas con el botón + y los que agregues.',
     },
   },
 };
 
-/** Míos of a student without a section: the + button would lead nowhere. */
+/** Mis mazos of a student without a section: the + button would lead nowhere. */
 const NO_SECTION = {
-  title: 'Aún no tienes mazos propios',
+  title: 'Aún no tienes mazos',
   message:
     'Para crear uno necesitas una sección, porque cada mazo es de una de sus materias. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
 };
@@ -73,7 +74,7 @@ type Props = {
   /** Opens a deck not published yet in that same form. */
   onOpenDraft: (draftId: string) => void;
   onDeleteDraft: (draftId: string) => void;
-  /** What was just saved in the form (19), to show it in Míos. */
+  /** What was just saved in the form (19), to show it in Mis mazos. */
   saved?: SavedNotice | null;
   /** Opens Reportes y tarjetas problemáticas (29). */
   onReports: () => void;
@@ -91,7 +92,7 @@ export function DecksScreen(props: Props) {
   }, [savedAt]);
   // Its deck was published, or rejected, since.
   const outdated =
-    saved?.saved === 'queued' && state.status === 'ready' && !state.data.drafts.some((d) => d.status === 'queued' || d.status === 'sent');
+    saved?.saved.startsWith('queued') && state.status === 'ready' && !state.data.drafts.some((d) => d.status === 'queued' || d.status === 'sent');
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]} keyboardShouldPersistTaps="handled">
@@ -120,6 +121,8 @@ export function DecksScreen(props: Props) {
                   )
                 ) : (
                   <View style={styles.list}>
+                    {tab === 'mine' ? <Text style={typography.secondary}>Los que hiciste y los que agregaste.</Text> : null}
+                    {role === 'student' && lists[tab].length > 0 ? <Text style={typography.secondary}>{MASTERY_HELP}</Text> : null}
                     {tab === 'mine' ? <DraftList drafts={lists.drafts} onOpen={onOpenDraft} onDelete={onDeleteDraft} /> : null}
                     {lists[tab].map((deck, index) => (
                       <DeckCard

@@ -56,7 +56,7 @@ it('publishes the drafts the person asked to publish, and they leave the phone o
   // Received again, so the deck is on the phone at once.
   expect(steps).toEqual(['pull', 'create', 'pull']);
   expect(await listDrafts(fixture.db, LUIS)).toEqual([
-    { draftId: 'd2', name: '', subjectName: null, cardCount: 1, status: 'draft', reason: null },
+    { draftId: 'd2', name: '', subjectName: null, cardCount: 1, isPrivate: true, status: 'draft', reason: null },
   ]);
 });
 
@@ -107,9 +107,9 @@ it('rejected: kept with its reason, told, not sent again until it is corrected',
   create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', fields));
   const outcome = await sync();
   expect(outcome).toMatchObject({ result: 'partial', sent: 1, rejected: 1 });
-  expect(outcome.notices).toEqual(['No se publicó el mazo «Normalización». Ábrelo en Mazos, en Míos, para ver el motivo y corregirlo.']);
+  expect(outcome.notices).toEqual(['No se guardó el mazo «Normalización». Ábrelo en Mazos, en Mis mazos, para ver el motivo y corregirlo.']);
   expect(await readDraft(fixture.db, LUIS, 'd1')).toMatchObject({ sent: false, rejected: { reason: 'Revisa los datos marcados.', fields } });
-  // Míos says which card it is.
+  // Mis mazos says which card it is.
   expect((await listDrafts(fixture.db, LUIS)).map((d) => d.reason)).toEqual(['Tarjeta 1: falta el reverso.']);
   await sync();
   expect(create).toHaveBeenCalledTimes(2);
@@ -141,7 +141,7 @@ it('a failure of the server leaves it in the queue and does not stop the others'
   expect(await statuses()).toEqual([]);
 });
 
-it('with many problems, Míos says the first ones and how many are left', async () => {
+it('with many problems, Mis mazos says the first ones and how many are left', async () => {
   await save('d1');
   const fields = Object.fromEntries([1, 2, 3, 4].map((n) => [`cards.${n - 1}.back`, `Tarjeta ${n}: falta el reverso.`]));
   create.mockRejectedValueOnce(new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', fields));

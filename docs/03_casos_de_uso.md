@@ -104,15 +104,15 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 3. El usuario escribe el nombre y elige la materia.
 4. El usuario agrega las tarjetas indicando el tipo, el anverso, el reverso y, cuando corresponde, las opciones y la unidad.
 5. El usuario selecciona la visibilidad del mazo entre solo yo, mi sección o toda la institución.
-6. El usuario toca Publicar mazo.
+6. El usuario toca el botón final: Guardar mazo si eligió solo yo, o Publicar si lo comparte.
 7. La aplicación valida los datos, envía el mazo al servidor, que le asigna sus identificadores, y crea el estado Nueva de cada tarjeta para el autor.
 
 **Flujos alternos y excepciones**
 
-- 4a. El usuario elige importar desde un archivo CSV; la aplicación muestra una vista previa, marca las filas con errores y agrega las válidas.
+- 4a. El usuario elige importar desde un archivo CSV; la aplicación explica cómo hacerlo con una hoja de cálculo y ofrece un ejemplo para descargar. Al elegir el archivo muestra una vista previa, marca las filas con errores y agrega las válidas.
 - 5a. Si el autor es estudiante y elige mi sección, el mazo queda pendiente de aval en el panel del profesor.
-- 7a. Si falta el nombre o no hay tarjetas, la aplicación indica qué falta y no publica.
-- 7b. Si no hay conexión, el mazo queda como borrador en el teléfono y se publica automáticamente al reconectar.
+- 7a. Si falta el nombre o no hay tarjetas, la aplicación indica qué falta y no guarda ni publica.
+- 7b. Si no hay conexión, el mazo queda como borrador en el teléfono y se guarda o se publica automáticamente al reconectar.
 
 - **Postcondiciones:** El mazo y sus tarjetas quedan publicados en el servidor, o como borrador en el teléfono si no había conexión.
 - **Requerimientos:** RF-05, RF-06

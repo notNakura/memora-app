@@ -19,6 +19,9 @@ export type DeckSummary = {
   isEndorsed: boolean;
   /** 0-100, or null while the person has not reviewed any of its cards. */
   mastery: number | null;
+  /** Cards reviewed and not mastered yet: with an interval of days, and in their first steps. */
+  inReview: number;
+  learning: number;
   /** Locked units with cards of this deck, in order; always empty for a teacher. */
   lockedUnits: LockedUnit[];
 };
@@ -45,6 +48,7 @@ export type DeckRow = {
   total: number;
   reviewed: number;
   mastered: number;
+  in_review: number;
 };
 
 // Archived sections are left out, as in the teacher panel of the API.
@@ -69,7 +73,8 @@ exam AS (
 progress AS (
   SELECT c.deck_id, COUNT(*) AS total,
          SUM(CASE WHEN cs.status <> 'new' THEN 1 ELSE 0 END) AS reviewed,
-         SUM(CASE WHEN cs.status = 'mastered' THEN 1 ELSE 0 END) AS mastered
+         SUM(CASE WHEN cs.status = 'mastered' THEN 1 ELSE 0 END) AS mastered,
+         SUM(CASE WHEN cs.status = 'review' THEN 1 ELSE 0 END) AS in_review
     FROM card c JOIN me LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = me.user_id
    WHERE c.is_active
    GROUP BY c.deck_id
@@ -84,7 +89,7 @@ SELECT * FROM (
          exam.exam_date,
          (SELECT MIN(s.exam_date) FROM assigned s WHERE s.deck_id = d.deck_id AND s.exam_date >= me.today) AS teacher_exam_date,
          COALESCE(p.total, 0) AS total, COALESCE(p.reviewed, 0) AS reviewed,
-         COALESCE(p.mastered, 0) AS mastered
+         COALESCE(p.mastered, 0) AS mastered, COALESCE(p.in_review, 0) AS in_review
     FROM deck d
     JOIN subject subj ON subj.subject_id = d.subject_id
     JOIN area a ON a.area_id = subj.area_id
@@ -137,6 +142,8 @@ export async function readDeckLists(
         daysToExam: row.exam_date === null ? null : daysBetween(day, row.exam_date),
         isEndorsed: Boolean(row.is_endorsed),
         mastery: masteryOf(row),
+        inReview: row.in_review,
+        learning: row.reviewed - row.mastered - row.in_review,
         lockedUnits: locked.get(row.deck_id) ?? [],
       }))
       .sort(byExamThenName);

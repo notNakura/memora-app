@@ -14,6 +14,7 @@ export type DeckClient = {
   detail(deckId: number): Promise<DeckDetail>;
   /** Returns the id of the copy. */
   copy(deckId: number, clientId: string): Promise<number>;
+  rename(deckId: number, name: string): Promise<unknown>;
   delete(deckId: number): Promise<void>;
 };
 
@@ -23,10 +24,14 @@ export const DETAIL_TEXTS = {
   gone: 'Su autor lo eliminó o dejó de compartirlo contigo. Si lo estabas estudiando, tu progreso se conserva.',
   hidden: 'Un administrador lo ocultó. Si lo estabas estudiando, tu progreso se conserva.',
   copyOffline: 'Para copiar un mazo necesitas conexión a internet. Intenta de nuevo: no se creará una copia repetida.',
-  copyInterrupted: 'No pudimos terminar la copia. Toca Copiar otra vez.',
+  copyInterrupted: 'No pudimos terminar la copia. Toca Crear copia otra vez.',
   deleteOffline: 'Para eliminar un mazo necesitas conexión a internet. El mazo no se ha eliminado.',
   removed: 'Lo quitamos de tus mazos. Tu progreso se conserva.',
 };
+
+const NAME_MAX = 100;
+/** The copy is told apart from the original in the lists. A cut emoji would not be saved. */
+export const copyName = (name: string) => `Copia de ${name}`.slice(0, NAME_MAX).replace(/[\uD800-\uDBFF]$/, '');
 
 export type DeckView =
   | { status: 'loading' }
@@ -43,6 +48,9 @@ export type DeckView =
       warning: string | null;
     };
 
+/** Where the message is shown: with Agregar, in the sheet of the copy, or with the other actions. */
+type About = 'add' | 'copy' | 'deck';
+
 const isNetwork = (err: unknown) => err instanceof ApiError && err.code === 'NETWORK';
 const goneMessage = (err: unknown) => {
   if (!(err instanceof ApiError)) return null;
@@ -54,7 +62,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   const { userId, institutionId, role, deckId } = scope;
   const [view, setView] = useState<DeckView>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ about: About; tone: 'info' | 'error'; text: string } | null>(null);
   const [copyId, setCopyId] = useState<number | null>(null);
   const clientRef = useRef(client);
   clientRef.current = client;
@@ -126,36 +134,38 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
   );
 
   /** Resolves to whether it worked; the message says why it did not. */
-  const run = async (work: () => Promise<string | null>): Promise<boolean> => {
+  const run = async (work: () => Promise<string | null>, about: About = 'deck'): Promise<boolean> => {
     setBusy(true);
     setMessage(null);
     try {
       const text = await work();
-      if (text) setMessage({ tone: 'info', text });
+      if (text) setMessage({ about, tone: 'info', text });
       return true;
     } catch (err) {
       const goneText = goneMessage(err);
       if (goneText) showGone(goneText);
-      else setMessage({ tone: 'error', text: err instanceof ReadOnlyInstitutionError ? err.message : errorMessage(err) });
+      else setMessage({ about, tone: 'error', text: err instanceof ReadOnlyInstitutionError ? err.message : errorMessage(err) });
       return false;
     } finally {
       setBusy(false);
     }
   };
   /** Saved on the phone first; the sync is not awaited because without connection it is sent later. */
-  const change = (write: () => Promise<unknown>, done: string | null = null) =>
+  const change = (write: () => Promise<unknown>, done: string | null = null, about?: About) =>
     run(async () => {
       await write();
       void requestSync();
       await refresh();
       return done;
-    });
+    }, about);
 
-  const copy = () =>
+  /** The server copies the name too, so it is changed afterwards; a retry gets the same copy until that is done. */
+  const copy = (name: string) =>
     run(async () => {
       const clientId = await copyClientId(db, scope, newRecordId);
       try {
         const id = await clientRef.current.copy(deckId, clientId);
+        await clientRef.current.rename(id, copyName(name));
         await forgetCopy(db, clientId);
         setCopyId(id);
         void requestSync();
@@ -169,7 +179,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
         }
         throw err;
       }
-    });
+    }, 'copy');
 
   /** Deletes an own deck. Resolves to why it could not be done, or null when it is deleted. */
   const deleteDeck = async (): Promise<string | null> => {
@@ -195,7 +205,7 @@ export function useDeckDetail(db: SyncDatabase, scope: DeckScope, client: DeckCl
     /** Deck created by "Copiar", or null. */
     copyId,
     retry: load,
-    add: () => change(() => addDeck(db, scope)),
+    add: () => change(() => addDeck(db, scope), null, 'add'),
     remove: () => change(() => removeDeck(db, scope), DETAIL_TEXTS.removed),
     setExamDate: (date: string | null) => change(() => saveExamDate(db, scope, date)),
     copy,

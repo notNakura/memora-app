@@ -60,6 +60,8 @@ instante usan interruptor (switch); las opciones que se confirman con un botón 
 - Un protagonista por pantalla; nada de chips ni etiquetas de adorno.
 - Barra de navegación flotante, azul oscuro al 86 % de opacidad.
 - Los estados no se distinguen solo por color: llevan texto o forma.
+- El resultado de una acción, bueno o malo, aparece junto al botón que la causó y se trae a la vista.
+- Una lista distingue tres casos: cargando, sin conexión (con «Reintentar») y vacía de verdad.
 
 ## Mascota: Memo
 

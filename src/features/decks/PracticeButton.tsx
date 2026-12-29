@@ -1,6 +1,6 @@
 // "Practicar ahora" of Detalle del mazo (18, CU-20): the whole deck or one of its units.
 import { useState } from 'react';
-import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { typography } from '../../theme';
@@ -14,10 +14,9 @@ export type PracticeUnit = number | 'all' | 'none';
 type Props = Pick<DeckStudy, 'lockedUnits'> & {
   units: DeckContent['units'];
   onPractice: (unit: PracticeUnit) => void;
-  style?: StyleProp<ViewStyle>;
 };
 
-export function PracticeButton({ units, lockedUnits, onPractice, style }: Props) {
+export function PracticeButton({ units, lockedUnits, onPractice }: Props) {
   const [choosing, setChoosing] = useState(false);
   const start = (unit: PracticeUnit) => {
     setChoosing(false);
@@ -28,12 +27,9 @@ export function PracticeButton({ units, lockedUnits, onPractice, style }: Props)
     <>
       <Button3D
         label="Practicar ahora"
-        size="secondary"
-        tone="dark"
         accessibilityHint="No cambia tus próximos repasos"
         // With a single unit there is nothing to choose.
         onPress={() => (units.length > 1 ? setChoosing(true) : start('all'))}
-        style={style}
       />
       <Sheet visible={choosing} title="¿Qué quieres practicar?" onClose={() => setChoosing(false)}>
         <Text style={typography.body}>La práctica no cambia tus próximos repasos, tu racha ni tu progreso.</Text>

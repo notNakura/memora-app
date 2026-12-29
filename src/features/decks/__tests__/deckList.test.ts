@@ -46,7 +46,7 @@ describe('which decks appear', () => {
     expect(names((await read('teacher')).assigned)).toEqual(['Activa']);
   });
 
-  it('Míos: decks the person created or added, not those of other people', async () => {
+  it('Mis mazos: decks the person created or added, not those of other people', async () => {
     const { read } = await open(
       deck(11, 'Creado', STUDENT) + deck(12, 'Agregado') + subscribe(12) + deck(13, 'Agregado por otra persona') + subscribe(13, null, 8),
     );
@@ -55,7 +55,7 @@ describe('which decks appear', () => {
     expect(names((await read('teacher')).mine)).toEqual(['Modelo ER']);
   });
 
-  it('a personal exam date on an assigned deck does not repeat it in Míos', async () => {
+  it('a personal exam date on an assigned deck does not repeat it in Mis mazos', async () => {
     const { read } = await open(deck(11, 'Asignado') + assign(11) + subscribe(11, '2026-10-15') + deck(12, 'Propio', STUDENT) + subscribe(12, '2026-10-16'));
     const { assigned, mine } = await read();
     expect([names(assigned), names(mine)]).toEqual([['Asignado'], ['Propio']]);
@@ -152,11 +152,11 @@ describe('what each deck shows', () => {
         deck(13, 'Sin repasar') + assign(13) + card(301, 13, 'new') + card(302, 13, null) +
         deck(14, 'Vacío') + assign(14),
     );
-    expect((await read()).assigned.map((d) => [d.name, d.mastery])).toEqual([
-      ['A medias', 33],
-      ['Repasado sin dominar', 0],
-      ['Sin repasar', null],
-      ['Vacío', null],
+    expect((await read()).assigned.map((d) => [d.name, d.mastery, d.inReview, d.learning])).toEqual([
+      ['A medias', 33, 1, 0],
+      ['Repasado sin dominar', 0, 0, 1],
+      ['Sin repasar', null, 0, 0],
+      ['Vacío', null, 0, 0],
     ]);
   });
 });
