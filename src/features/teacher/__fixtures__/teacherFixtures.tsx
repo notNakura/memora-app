@@ -57,9 +57,9 @@ export const performance: StudentPerformance = {
   student: { studentId: 4, name: 'Carla Rojas', nationalId: 'V-20000002', extendedTime: true },
   overall: 62,
   units: [
-    { unitId: 1, number: 1, name: 'Fundamentos', mastery: 84, unlocked: false },
-    { unitId: 2, number: 2, name: 'Modelo ER', mastery: 48, unlocked: false },
-    { unitId: 3, number: 3, name: 'Normalización', mastery: null, unlocked: true },
+    { unitId: 1, number: 1, name: 'Fundamentos', mastery: 84, unlocked: false, locked: false },
+    { unitId: 2, number: 2, name: 'Modelo ER', mastery: 48, unlocked: false, locked: false },
+    { unitId: 3, number: 3, name: 'Normalización', mastery: null, unlocked: true, locked: false },
   ],
   lastReviewAt: '2026-11-16T10:00:00',
   daysSinceReview: 4,
