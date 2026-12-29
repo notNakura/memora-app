@@ -31,6 +31,9 @@ import { QrScanner } from './QrScanner';
 const FIELD_LABEL = 'Código de tu sección o institución';
 export const INSTITUTION_CODE_HINT = 'Este código es de una institución. Toca Unirme para verla y elegir cómo entras.';
 
+export const AS_STUDENT =
+  'Con este código entrarás como estudiante. Para entrar como profesor, usa el código de 8 caracteres de tu institución.';
+
 /**
  * Wait after the 6th character typed by hand: with an institution code two more are coming, and asking for its first 6
  * would count as a failed attempt (five block the person for 15 minutes).
@@ -46,6 +49,10 @@ type Props = {
   onPreview: (code: string) => Promise<SectionPreview>;
   onJoin: (code: string) => Promise<JoinOutcome>;
   onOpenInstitutions: () => void;
+  /** «Actualizar» of the requests waiting. */
+  onCheckRequests: () => Promise<boolean>;
+  /** They are, or said they are, a teacher: a section code would make them its student. */
+  isTeacher: boolean;
   /** An 8-character code belongs to an institution: screen 22 opens with it. */
   onInstitutionCode: (code: string) => void;
   /** Only while the person has no other screen to do it from (Ajustes y cuenta needs an active membership). */
@@ -56,7 +63,7 @@ type Props = {
 };
 
 export function JoinSectionScreen(props: Props) {
-  const { user, initialCode, onPreview, onJoin, onOpenInstitutions, onInstitutionCode, onSignOut, onBack, onJoined } = props;
+  const { user, initialCode, onPreview, onJoin, onOpenInstitutions, onCheckRequests, isTeacher, onInstitutionCode, onSignOut, onBack, onJoined } = props;
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<SectionPreview | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -147,7 +154,7 @@ export function JoinSectionScreen(props: Props) {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Unirme a una sección" onBack={onBack} />
-        <PendingList items={pending} />
+        <PendingList items={pending} onRefresh={onCheckRequests} />
         <Text style={styles.lead}>
           {pending.length > 0
             ? 'Si tienes el código de otra sección, puedes enviarlo también.'
@@ -201,6 +208,7 @@ export function JoinSectionScreen(props: Props) {
         </View>
 
         {preview ? <PreviewCard preview={preview} user={user} /> : null}
+        {preview && isTeacher && preview.outcome !== 'already' ? <Notice message={AS_STUDENT} /> : null}
 
         {pending.length === 0 && code === '' ? (
           <View style={styles.noCode}>

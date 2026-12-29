@@ -2,7 +2,7 @@
 // requests notice and the roster, students who need attention first.
 // Visual reference: design/pantallas_png/25_Mi_seccion.png
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { TabSwitch } from '../../components/TabSwitch';
@@ -11,7 +11,7 @@ import type { RosterStudent } from '../../services/api/teacher';
 import { colors, fonts, radius, sizes } from '../../theme';
 import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { attentionText, initials, percentLabel, percentText, plural } from './texts';
+import { attentionText, initials, keepNumber, percentLabel, percentText, plural } from './texts';
 
 type Props = {
   client: TeacherClient;
@@ -20,7 +20,7 @@ type Props = {
   onInvite: () => void;
   onRequests: () => void;
   onStudent: (studentId: number) => void;
-  /** "Ver rendimiento por tema": the unit averages of Panel docente (24, CU-17). */
+  /** "Ver rendimiento por tema": the unit averages of this section (CU-17). */
   onUnits: () => void;
   /** Grows when the person is back here (useVisits): the code or the requests may have changed. */
   visits?: number;
@@ -31,11 +31,12 @@ type Filter = 'attention' | 'all';
 export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests, onStudent, onUnits, visits }: Props) {
   const { state, outdated, reload } = useLoad(() => client.section(sectionId), visits);
   const [filter, setFilter] = useState<Filter>('attention');
+  const isLargeLetter = useWindowDimensions().fontScale > 1.3;
   const ready = state.status === 'ready' ? state.data.section : null;
 
   return (
     <TeacherFrame
-      title={ready ? `${ready.subjectCode} · ${ready.sectionName}` : 'Mi sección'}
+      title={ready ? `${ready.subjectCode} · ${keepNumber(ready.sectionName)}` : 'Mi sección'}
       subtitle={ready ? `Lapso ${ready.termName} · ${plural(ready.activeCount, 'inscrito', 'inscritos')}` : undefined}
       onBack={onBack}
     >
@@ -47,12 +48,24 @@ export function SectionScreen({ client, sectionId, onBack, onInvite, onRequests,
             <>
               <OutdatedNotice reason={outdated} onRetry={reload} />
               <Card3D>
-                <View style={t.row}>
-                  <View style={t.grow}>
+                <View style={isLargeLetter ? t.cardBody : t.row}>
+                  <View style={isLargeLetter ? null : t.grow}>
                     <Text style={t.onLightSecondary}>Código, enlace o QR</Text>
-                    <Text style={styles.code} accessibilityLabel={`Código ${section.joinCode.split('').join(' ')}`}>
+                    {/* It is already large, and cut in two lines it reads as two codes. */}
+                    <Text
+                      numberOfLines={1}
+                      maxFontSizeMultiplier={1.5}
+                      style={styles.code}
+                      accessibilityLabel={`Código ${section.joinCode.split('').join(' ')}${section.codeExpired ? '. Vencido' : ''}`}
+                    >
                       {section.joinCode}
                     </Text>
+                    {section.codeExpired ? (
+                      <>
+                        <Text style={styles.expired}>Vencido</Text>
+                        <Text style={t.onLightSecondary}>Ya no sirve para entrar. En Invitar puedes cambiar su vencimiento.</Text>
+                      </>
+                    ) : null}
                   </View>
                   <Button3D label="Invitar" size="secondary" tone="amber" onPress={onInvite} />
                 </View>
@@ -129,6 +142,18 @@ function StudentRow({ student, onPress }: { student: RosterStudent; onPress: () 
 
 const styles = StyleSheet.create({
   code: { fontFamily: fonts.display, fontSize: 32, letterSpacing: 4, color: colors.textOnLight },
+  expired: {
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.cream,
+    fontFamily: fonts.bodySemi,
+    fontSize: 14,
+    color: colors.warningOnLight,
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

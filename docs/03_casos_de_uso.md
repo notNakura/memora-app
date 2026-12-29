@@ -265,13 +265,14 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 1. El profesor abre Mi sección desde el Panel docente.
 2. La aplicación muestra la lista de inscritos con su dominio general y marca a quienes necesitan atención: dominio por debajo del mínimo, varios días sin repasar o un plan de refuerzo sin completar.
 3. El profesor toca el nombre del estudiante.
-4. La aplicación muestra su dominio por unidad, sus evaluaciones con la nota y el número de intento, las tarjetas que más falla, el avance de su plan de refuerzo y su constancia (racha y último día de repaso).
+4. La aplicación muestra su dominio por unidad, sus evaluaciones con la nota sobre 20, el porcentaje de aciertos y el número de intento, las tarjetas que más falla, el avance de su plan de refuerzo y su constancia (racha, último día de repaso y cuántos repasos hizo cada uno de los últimos 7 días).
 5. El profesor puede conceder tiempo extra en una evaluación o desbloquear una unidad desde esta pantalla.
 
 **Flujos alternos y excepciones**
 
 - 2a. Si el estudiante no ha repasado nunca, la aplicación lo indica y no muestra porcentajes.
 - 5a. Toda concesión pide una justificación y queda registrada en la bitácora.
+- 5b. Desbloquear una unidad explica qué cambia, ofrece solo las que el estudiante tiene bloqueadas y pide confirmar. Si no tiene ninguna, lo dice.
 
 - **Postcondiciones:** El profesor conoce la situación del estudiante; si concedió una excepción, esta queda guardada y notificada.
 - **Requerimientos:** RF-38

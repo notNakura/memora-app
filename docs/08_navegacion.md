@@ -43,6 +43,11 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Evaluación diagnóstica (8):** se ofrece al tocar Empezar en Hoy (6), antes de la Sesión de repaso (9), si ese repaso empieza un
   mazo que la tiene, y en Detalle del mazo (18) mientras no se haya empezado. Al terminar o salir vuelve a donde se abrió. Salir
   a la mitad pide confirmar, porque se presenta una sola vez.
+- **Rendimiento por tema (CU-17):** Mi sección (25) → Ver rendimiento por tema abre el dominio promedio de cada unidad de esa
+  sección. No tiene maqueta propia y requiere conexión.
+- **Lapso cerrado:** el Panel docente (24) dice qué lapso cerró y lleva a Secciones archivadas, la misma pantalla de la pestaña
+  Evaluaciones.
+- **Profesor en espera:** en 5 y 22, Actualizar vuelve a preguntar si la institución ya aprobó la solicitud; si lo hizo, abre 24.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar y Rechazar. Estas dos pantallas no tienen maqueta y requieren conexión.
 - **Anular un intento:** Notas de la evaluación (32) → Intentos sin terminar muestra quién tiene uno, desde cuándo y si se le

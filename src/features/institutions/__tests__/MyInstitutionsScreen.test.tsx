@@ -55,6 +55,7 @@ async function renderScreen(props: Partial<Props> = {}) {
     onJoinInstitution: jest.fn(async (): Promise<JoinOutcome> => 'pending'),
     onSectionCode: jest.fn(),
     onRegisterInstitution: jest.fn(),
+    onCheckRequests: jest.fn(async () => true),
     ...props,
   };
   await render(
@@ -85,6 +86,21 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Registrar mi institución' })).toBeTruthy();
     expect(screen.getByPlaceholderText('K7M2P9QA')).toBeTruthy();
+  });
+
+  it('speaks to a teacher without an institution about their case, and lets them ask whether they were confirmed', async () => {
+    const asked = { ...unerg, role: 'teacher' as const, status: 'pending' as const };
+    const onCheckRequests = jest.fn(async () => true).mockResolvedValueOnce(false);
+    await renderScreen({ user: { ...user, memberships: [asked] }, signupChoice: 'teacher', onCheckRequests });
+    expect(
+      screen.getByText('Aún no estás en ninguna. Entra con el código que te dio tu institución: ella confirma que eres profesor y te asigna tus secciones.'),
+    ).toBeTruthy();
+    expect(screen.getByText(/con él entras como estudiante/)).toBeTruthy();
+    expect(screen.getByText(/^Falta que la institución la apruebe/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(await screen.findByText(/No pudimos actualizar/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(await screen.findByText('Todavía no hay respuesta.')).toBeTruthy();
   });
 
   it('lists each active institution with role, type and sections; the stored one is selected', async () => {

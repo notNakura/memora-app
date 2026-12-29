@@ -1,6 +1,6 @@
 // Building blocks shared by the teacher screens 24-28: frame, loading/empty states, bars and the QR.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Button3D } from '../../components/Button3D';
@@ -15,6 +15,16 @@ import { errorMessage } from './texts';
 /** Content keeps a phone width on wide screens until the wide web layout exists. */
 const MAX_CONTENT_WIDTH = 560;
 
+const TITLE_SIZE = 28;
+/** Widest letters of Fredoka on average, as a part of the size. */
+const LETTER_WIDTH = 0.6;
+/** The round button and what separates it from the title. */
+const BUTTON_ROOM = 60;
+
+/** Size that leaves the longest word of a title whole in its line, with the letter of the phone. */
+export const titleSize = (title: string, room: number, fontScale: number) =>
+  Math.min(TITLE_SIZE, Math.floor(room / (LETTER_WIDTH * fontScale * Math.max(...title.split(' ').map((word) => word.length)))));
+
 type FrameProps = {
   title: string;
   subtitle?: string;
@@ -28,6 +38,8 @@ type FrameProps = {
 
 export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children }: FrameProps) {
   const tabBarSpace = useTabBarSpace();
+  const { width, fontScale } = useWindowDimensions();
+  const room = Math.min(width - 2 * spacing.screenX, MAX_CONTENT_WIDTH) - (onBack ? BUTTON_ROOM : 0) - (action ? BUTTON_ROOM : 0);
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ['top'] : ['top', 'bottom']}>
       <ScrollView
@@ -37,7 +49,7 @@ export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children
         <View style={styles.column}>
           <View style={styles.header}>
             <View style={styles.titles}>
-              <ScreenHeader title={title} onBack={onBack} fontSize={28} />
+              <ScreenHeader title={title} onBack={onBack} fontSize={titleSize(title, room, fontScale)} />
               {subtitle ? <Text style={typography.secondary}>{subtitle}</Text> : null}
             </View>
             {action}

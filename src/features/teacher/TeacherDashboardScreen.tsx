@@ -7,14 +7,20 @@ import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { TabSwitch } from '../../components/TabSwitch';
 import type { SectionSummary } from '../../services/api/teacher';
-import { colors, fonts } from '../../theme';
-import { Bar, EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
+import type { ArchivedTerm } from './localSections';
+import { EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { percentLabel, percentText, plural } from './texts';
+import { plural } from './texts';
+import { UnitAverages } from './UnitAverages';
 
 type Props = {
   client: TeacherClient;
   teacherName: string;
+  institutionName: string;
+  /** Only asked when there is no current section: why they are not here. */
+  readArchived: () => Promise<ArchivedTerm | null>;
+  /** Opens Secciones archivadas. */
+  onArchived: () => void;
   onOpenSection: (sectionId: number) => void;
   onNewAssessment: (sectionId: number) => void;
   /** Opens the decks waiting for endorsement in that section. */
@@ -28,19 +34,23 @@ type Props = {
 };
 
 export function TeacherDashboardScreen(props: Props) {
-  const { client, teacherName, onOpenSection, onNewAssessment, onReviewDecks, onReports, visits, action } = props;
-  const { state, outdated, reload } = useLoad(() => client.sections(), visits);
+  const { client, teacherName, institutionName, readArchived, onArchived, onOpenSection, onNewAssessment, onReviewDecks, onReports, visits, action } = props;
+  const { state, outdated, reload } = useLoad(async () => {
+    const sections = await client.sections();
+    return { sections, archived: sections.length === 0 ? await readArchived().catch(() => null) : null };
+  }, visits);
   const [selected, setSelected] = useState<string | null>(null);
 
   const subjectOf = (sections: SectionSummary[]) =>
     sections.find((s) => String(s.sectionId) === selected) ?? sections[0];
-  const title = state.status === 'ready' && state.data.length > 0 ? subjectOf(state.data).subjectName : 'Panel docente';
+  const title = state.status === 'ready' && state.data.sections.length > 0 ? subjectOf(state.data.sections).subjectName : 'Panel docente';
 
   return (
-    <TeacherFrame title={title} subtitle={`Prof. ${teacherName}`} inTabs action={action}>
+    <TeacherFrame title={title} subtitle={`Prof. ${teacherName} · ${institutionName}`} inTabs action={action}>
       <LoadGate state={state} onRetry={reload}>
-        {(sections) => {
+        {({ sections, archived }) => {
           if (sections.length === 0) {
+            if (archived) return <Archived term={archived} onOpen={onArchived} />;
             return (
               <EmptyState
                 title="Aún no tienes secciones"
@@ -90,6 +100,19 @@ export function TeacherDashboardScreen(props: Props) {
   );
 }
 
+/** They had sections: the term closed, or somebody archived them. */
+function Archived({ term, onOpen }: { term: ArchivedTerm; onOpen: () => void }) {
+  return (
+    <>
+      <EmptyState
+        title={term.isClosed ? `El lapso ${term.name} cerró` : 'Tus secciones están archivadas'}
+        message="Las notas de sus evaluaciones siguen en Secciones archivadas. Cuando tu institución te asigne una sección nueva, aparecerá aquí."
+      />
+      <Button3D label="Ver secciones archivadas" onPress={onOpen} />
+    </>
+  );
+}
+
 function SectionCard({ section, onOpen }: { section: SectionSummary; onOpen: () => void }) {
   return (
     <Card3D>
@@ -98,39 +121,13 @@ function SectionCard({ section, onOpen }: { section: SectionSummary; onOpen: () 
           {`Lapso ${section.termName} · ${plural(section.activeCount, 'inscrito', 'inscritos')}`}
           {section.pendingCount > 0 ? ` · ${section.pendingCount} por confirmar` : ''}
         </Text>
-        <SectionTitleOnLight>Dominio promedio por unidad</SectionTitleOnLight>
-        {section.units.length === 0 ? (
-          <Text style={t.onLightSecondary}>Esta materia aún no tiene unidades.</Text>
-        ) : (
-          section.units.map((u) => {
-            const name = `Unidad ${u.number} · ${u.name}`;
-            return (
-              <View key={u.unitId} style={styles.unit} accessible accessibilityLabel={`${name}: ${percentLabel(u.mastery)}`}>
-                <View style={t.row}>
-                  <Text style={[t.onLight, t.grow]}>{name}</Text>
-                  <Text style={t.percent}>{percentText(u.mastery)}</Text>
-                </View>
-                <Bar value={u.mastery} tone={u.mastery !== null && u.mastery < 50 ? 'amber' : 'teal'} />
-              </View>
-            );
-          })
-        )}
+        <UnitAverages units={section.units} />
         <Button3D label="Ver sección" size="secondary" tone="dark" onPress={onOpen} style={styles.open} />
       </View>
     </Card3D>
   );
 }
 
-function SectionTitleOnLight({ children }: { children: string }) {
-  return (
-    <Text accessibilityRole="header" style={styles.cardTitle}>
-      {children}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
-  unit: { gap: 6 },
   open: { alignSelf: 'flex-start', marginTop: 4 },
-  cardTitle: { fontFamily: fonts.displaySemi, fontSize: 18, color: colors.textOnLight },
 });

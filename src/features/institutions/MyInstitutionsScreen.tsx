@@ -75,6 +75,8 @@ type Props = {
   /** A 6-character code belongs to a section: screen 5 opens with it. */
   onSectionCode: (code: string) => void;
   onRegisterInstitution: () => void;
+  /** «Actualizar» of the requests waiting. */
+  onCheckRequests: () => Promise<boolean>;
   /** Only while the person has no other screen to do it from (Ajustes y cuenta needs an active membership). */
   onSignOut?: () => void;
   onBack?: () => void;
@@ -91,6 +93,7 @@ export function MyInstitutionsScreen({
   initialCode,
   onSectionCode,
   onRegisterInstitution,
+  onCheckRequests,
   onSignOut,
   onBack,
 }: Props) {
@@ -104,15 +107,21 @@ export function MyInstitutionsScreen({
   const isSelected = (row: InstitutionRow) =>
     row.id === openId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
   const hasInstitution = rows.length > 0;
+  const choice = 'Elige la institución activa para ver sus secciones, mazos y evaluaciones.';
+  const lead = hasInstitution
+    ? rows.some((row) => row.role === 'student')
+      ? `Tu repaso del día reúne las tarjetas de todas. ${choice}`
+      : choice
+    : signupChoice === 'teacher'
+      ? 'Aún no estás en ninguna. Entra con el código que te dio tu institución: ella confirma que eres profesor y te asigna tus secciones.'
+      : 'Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Mis instituciones" onBack={onBack} fontSize={28} />
         <Text style={styles.lead}>
-          {hasInstitution
-            ? 'Tu repaso del día reúne las tarjetas de todas. Elige la institución activa para ver sus secciones, mazos y evaluaciones.'
-            : 'Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.'}
+          {lead}
         </Text>
 
         {hasInstitution ? (
@@ -129,7 +138,7 @@ export function MyInstitutionsScreen({
           </View>
         ) : null}
 
-        <PendingList items={pendingRequests(user)} />
+        <PendingList items={pendingRequests(user)} onRefresh={onCheckRequests} />
 
         <JoinInstitution
           label={hasInstitution ? 'Unirme a otra institución' : 'Unirme a una institución'}

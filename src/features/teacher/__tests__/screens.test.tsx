@@ -1,27 +1,30 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { ApiError } from '../../../services/api/client';
+import type { ArchivedTerm } from '../localSections';
+import { UnitsScreen } from '../UnitAverages';
 import { InviteScreen } from '../InviteScreen';
 import { RequestsScreen } from '../RequestsScreen';
 import { SectionScreen } from '../SectionScreen';
 import { StudentScreen } from '../StudentScreen';
 import { TeacherDashboardScreen } from '../TeacherDashboardScreen';
-import { fakeClient, header, renderWithSafeArea, summary, withSafeArea } from '../__fixtures__/teacherFixtures';
+import { fakeClient, header, performance, renderWithSafeArea, students, summary, withSafeArea } from '../__fixtures__/teacherFixtures';
 
 const mockPickCsv = jest.fn();
 jest.mock('../../../services/csvFile', () => ({ ...jest.requireActual('../../../services/csvFile'), pickCsv: () => mockPickCsv() }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
 
 describe('Panel docente (24)', () => {
-  const renderDashboard = async (client = fakeClient()) => {
-    const handlers = { onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn(), onReports: jest.fn() };
-    await renderWithSafeArea(<TeacherDashboardScreen client={client} teacherName="María Hernández" {...handlers} />);
+  const renderDashboard = async (client = fakeClient(), archived: ArchivedTerm | null = null) => {
+    const handlers = { onArchived: jest.fn(), readArchived: jest.fn(async () => archived), onOpenSection: jest.fn(), onNewAssessment: jest.fn(), onReviewDecks: jest.fn(), onReports: jest.fn() };
+    await renderWithSafeArea(<TeacherDashboardScreen client={client} teacherName="María Hernández" institutionName="UNERG" {...handlers} />);
     return { client, ...handlers };
   };
 
   it('shows the subject, the teacher, unit mastery averages and the decks waiting for endorsement', async () => {
     const { onReviewDecks, onNewAssessment, onOpenSection, onReports } = await renderDashboard();
     expect(await screen.findByText('Sistemas de Información III')).toBeTruthy();
-    expect(screen.getByText('Prof. María Hernández')).toBeTruthy();
+    expect(screen.getByText('Prof. María Hernández · UNERG')).toBeTruthy();
     expect(screen.getByText('Unidad 1 · Fundamentos')).toBeTruthy();
     expect(screen.getByText('84 %')).toBeTruthy();
     expect(screen.getByText('61 %')).toBeTruthy();
@@ -52,6 +55,22 @@ describe('Panel docente (24)', () => {
     await renderDashboard(fakeClient({ sections: jest.fn(async () => []) }));
     expect(await screen.findByText('Aún no tienes secciones')).toBeTruthy();
     expect(screen.getByText('Cuando tu institución te asigne una sección, aparecerá aquí.')).toBeTruthy();
+  });
+
+  it('says that the term closed and where its sections are, instead of treating them as new', async () => {
+    const { onArchived } = await renderDashboard(fakeClient({ sections: jest.fn(async () => []) }), { name: '2027-I', isClosed: true });
+    expect(await screen.findByText('El lapso 2027-I cerró')).toBeTruthy();
+    expect(screen.queryByText('Aún no tienes secciones')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ver secciones archivadas' }));
+    expect(onArchived).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the average per unit of one section', async () => {
+    const other = summary({ sectionId: 2, sectionName: 'Sección 2', units: [{ unitId: 8, number: 1, name: 'Redes', mastery: 33 }] });
+    await renderWithSafeArea(<UnitsScreen client={fakeClient({ sections: jest.fn(async () => [summary(), other]) })} sectionId={2} onBack={jest.fn()} />);
+    expect(await screen.findByLabelText('Unidad 1 · Redes: 33 %')).toBeTruthy();
+    expect(screen.getByText('Sistemas de Información III · Sección 2')).toBeTruthy();
+    expect(screen.queryByText('Unidad 1 · Fundamentos')).toBeNull();
   });
 
   it('shows the server error and retries', async () => {
@@ -104,6 +123,12 @@ describe('Mi sección (25)', () => {
     expect(onRequests).toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText(/Carla Rojas/));
     expect(onStudent).toHaveBeenCalledWith(4);
+  });
+
+  it('marks a code that expired', async () => {
+    await renderSection(fakeClient({ section: jest.fn(async () => ({ section: { ...header, codeExpired: true }, students })) }));
+    expect(await screen.findByText('Vencido')).toBeTruthy();
+    expect(screen.getByLabelText('Código S K 3 A 2 6. Vencido')).toBeTruthy();
   });
 
   it('lists everybody in Todos, with a dash for a student without data', async () => {
@@ -288,7 +313,7 @@ describe('Desempeño del estudiante (28)', () => {
   const onExtraTime = jest.fn();
   const onRemoved = jest.fn(() => true);
   const renderStudent = async (client = fakeClient()) => {
-    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
+    await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} readUnitsWithCards={async () => new Set([1, 2, 3, 4])} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
     return client;
   };
 
@@ -304,11 +329,26 @@ describe('Desempeño del estudiante (28)', () => {
     expect(screen.getByText('Hace 4 días')).toBeTruthy();
     expect(screen.getByText('Día 1 de 3')).toBeTruthy();
     expect(screen.getByText('0 días (mejor: 9)')).toBeTruthy();
-    expect(screen.getByText('Intento 1 · 50 % de dominio')).toBeTruthy();
-    expect(screen.getByText('10')).toBeTruthy();
+    expect(screen.getByText('Intento 1 · 50 % de aciertos')).toBeTruthy();
+    expect(screen.getByLabelText('Nota: 10 sobre 20')).toHaveTextContent('10/20');
     expect(screen.getByText('¿Qué indica la cardinalidad 1:N?')).toBeTruthy();
     expect(screen.getByText('5 fallos')).toBeTruthy();
-    expect(screen.getByLabelText('Actividad de los últimos 7 días: 3 repasos')).toBeTruthy();
+    expect(
+      screen.getByLabelText('Actividad de los últimos 7 días: 3 repasos. sábado, 0; domingo, 0; lunes, 3; martes, 0; miércoles, 0; jueves, 0; hoy, 0'),
+    ).toBeTruthy();
+  });
+
+  it('draws the 7 days in columns, a day at zero without a bar, and in rows with a large letter', async () => {
+    const window = { width: 390, height: 844, scale: 2, fontScale: 1 };
+    const size = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+    await renderStudent();
+    expect(await screen.findByTestId('activity-2026-11-14')).toHaveStyle({ height: 0 });
+    expect(screen.getByTestId('activity-2026-11-16')).toHaveStyle({ height: 40 });
+    size.mockRestore();
+    await screen.unmount();
+    await renderStudent();
+    expect(await screen.findByText('Repasos de los últimos 7 días: 3')).toBeTruthy();
+    expect(screen.queryByTestId('activity-2026-11-16')).toBeNull();
   });
 
   it('shows no percentages for a student who never reviewed (CU-23 2a)', async () => {
@@ -334,16 +374,30 @@ describe('Desempeño del estudiante (28)', () => {
     expect(screen.getByText('Aún no hay tarjetas falladas.')).toBeTruthy();
   });
 
-  it('unlocks a unit with a justification (RF-46)', async () => {
-    const client = await renderStudent();
+  it('explains the unlock, offers only locked units and asks before doing it (RF-46)', async () => {
+    const units = [...performance.units, { unitId: 4, number: 4, name: 'SQL', mastery: 0, unlocked: false }];
+    const client = await renderStudent(fakeClient({ student: jest.fn(async () => ({ ...performance, units })) }));
     await fireEvent.press(await screen.findByText('DESBLOQUEAR UNIDAD'));
-    await fireEvent.press(screen.getByText('Unidad 2'));
-    await fireEvent.press(screen.getByText('CONFIRMAR DESBLOQUEO'));
+    expect(screen.getByText(/se abre sola cuando la anterior llega al 80 % de dominio/)).toBeTruthy();
+    // The first is always open, the second follows a mastered one and the third was already unlocked.
+    for (const open of ['Unidad 1', 'Unidad 2', 'Unidad 3']) expect(screen.queryByText(open)).toBeNull();
+    await fireEvent.press(screen.getByText('Unidad 4'));
+    await fireEvent.press(screen.getByText('CONTINUAR'));
     expect(await screen.findByText('Escribe la justificación.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Justificación'), 'Reposo médico');
-    await fireEvent.press(screen.getByText('CONFIRMAR DESBLOQUEO'));
-    await waitFor(() => expect(client.unlockUnit).toHaveBeenCalledWith(1, 4, 2, 'Reposo médico'));
-    expect(await screen.findByText('Desbloqueaste la Unidad 2.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('CONTINUAR'));
+    expect(screen.getByText('Carla Rojas recibirá las tarjetas nuevas de la Unidad 4 · SQL aunque no domine la anterior. No se puede deshacer.')).toBeTruthy();
+    expect(client.unlockUnit).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('SÍ, DESBLOQUEAR UNIDAD'));
+    await waitFor(() => expect(client.unlockUnit).toHaveBeenCalledWith(1, 4, 4, 'Reposo médico'));
+    expect(await screen.findByText('Desbloqueaste la Unidad 4.')).toBeTruthy();
+  });
+
+  it('says so when no unit is locked', async () => {
+    await renderStudent();
+    await fireEvent.press(await screen.findByText('DESBLOQUEAR UNIDAD'));
+    expect(screen.getByText(/Ahora Carla Rojas no tiene unidades bloqueadas/)).toBeTruthy();
+    expect(screen.queryByText('CONTINUAR')).toBeNull();
   });
 
   it('opens the extra time of the student', async () => {

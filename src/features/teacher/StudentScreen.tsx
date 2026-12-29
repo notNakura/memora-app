@@ -4,7 +4,7 @@
 // "Desbloquear unidad" (RF-46) and "Retirar de la sección" (RF-45) work here; "Dar tiempo extra" (RF-42) has its own screen.
 // Visual reference: design/pantallas_png/28_Desempeno_del_estudiante.png
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
 import { TextField } from '../../components/form/TextField';
@@ -12,20 +12,27 @@ import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
 import type { StudentPerformance } from '../../services/api/teacher';
+import { UNIT_MASTERY } from '../../services/review/queueOrder';
 import { colors, fonts, radius } from '../../theme';
+import { lockedUnits } from './localSections';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
 import { daysAgoText, decimalText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
+import { WeekActivity } from './WeekActivity';
 
 type Props = {
   client: TeacherClient;
   sectionId: number;
   studentId: number;
+  /** Which units have cards to study, from the phone. */
+  readUnitsWithCards: () => Promise<Set<number>>;
   onBack: () => void;
   onExtraTime: () => void;
   /** The student is no longer in the section. Returns whether the screen closes: not while another one is over it. */
   onRemoved: () => boolean;
 };
+
+const unitName = (u: { number: number; name: string }) => `Unidad ${u.number} · ${u.name}`;
 
 function subtitleOf(p: StudentPerformance) {
   const parts = [p.student.nationalId ? `C.I. ${formatNationalId(p.student.nationalId)}` : null];
@@ -33,11 +40,15 @@ function subtitleOf(p: StudentPerformance) {
   return parts.filter(Boolean).join(' · ') || undefined;
 }
 
-export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTime, onRemoved }: Props) {
-  const { state, reload } = useLoad(() => client.student(sectionId, studentId));
+export function StudentScreen({ client, sectionId, studentId, readUnitsWithCards, onBack, onExtraTime, onRemoved }: Props) {
+  const { state, reload } = useLoad(async () => {
+    const [p, withCards] = await Promise.all([client.student(sectionId, studentId), readUnitsWithCards().catch(() => new Set<number>())]);
+    return { ...p, locked: lockedUnits(p.units, withCards) };
+  });
+  const { fontScale } = useWindowDimensions();
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [unlocking, setUnlocking] = useState(false);
+  const [unlocking, setUnlocking] = useState<'choose' | 'confirm' | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [unitId, setUnitId] = useState<number | null>(null);
@@ -46,24 +57,26 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
   const [busy, setBusy] = useState(false);
   const ready = state.status === 'ready' ? state.data : null;
 
-  const confirmUnlock = async (p: StudentPerformance) => {
+  const askUnlock = () => {
     const errors = {
       unit: unitId === null ? 'Elige una unidad.' : undefined,
       reason: reason.trim() === '' ? 'Escribe la justificación.' : undefined,
     };
     setFieldErrors(errors);
-    if (errors.unit || errors.reason || unitId === null) return;
+    setError(null);
+    if (!errors.unit && !errors.reason) setUnlocking('confirm');
+  };
+  const unlock = async (unit: StudentPerformance['units'][number]) => {
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
-      await client.unlockUnit(sectionId, studentId, unitId, reason.trim());
-      const unit = p.units.find((u) => u.unitId === unitId);
-      setUnlocking(false);
+      await client.unlockUnit(sectionId, studentId, unit.unitId, reason.trim());
+      setUnlocking(null);
       setUnitId(null);
       setReason('');
       await reload();
-      setInfo(`Desbloqueaste la Unidad ${unit?.number ?? ''}.`);
+      setInfo(`Desbloqueaste la Unidad ${unit.number}.`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -104,9 +117,9 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
     <TeacherFrame title={ready ? ready.student.name : 'Estudiante'} subtitle={ready ? subtitleOf(ready) : undefined} onBack={() => leave(onBack)}>
       <LoadGate state={state} onRetry={reload}>
         {(p) => {
-          const totalReviews = p.activity.reduce((n, d) => n + d.reviews, 0);
-          const maxReviews = Math.max(1, ...p.activity.map((d) => d.reviews));
-          const locked = p.units.filter((u) => !u.unlocked);
+          const { name } = p.student;
+          const chosen = p.locked.find((u) => u.unitId === unitId);
+          const half = [styles.action, { flexBasis: 140 * Math.max(1, fontScale) }];
           return (
             <>
               <Card3D>
@@ -117,11 +130,11 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                   </View>
                   {p.overall === null ? <Text style={t.onLightSecondary}>Aún no ha repasado</Text> : null}
                   {p.units.map((u) => {
-                    const name = `Unidad ${u.number} · ${u.name}`;
+                    const unit = unitName(u);
                     return (
-                      <View key={u.unitId} style={styles.unit} accessible accessibilityLabel={`${name}: ${percentLabel(u.mastery)}`}>
+                      <View key={u.unitId} style={styles.unit} accessible accessibilityLabel={`${unit}: ${percentLabel(u.mastery)}`}>
                         <View style={t.row}>
-                          <Text style={[t.onLight, t.grow]}>{name}</Text>
+                          <Text style={[t.onLight, t.grow]}>{unit}</Text>
                           {u.unlocked ? <Text style={styles.tag}>Desbloqueada</Text> : null}
                           <Text style={t.percent}>{percentText(u.mastery)}</Text>
                         </View>
@@ -150,22 +163,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                 </View>
               </Card3D>
 
-              {p.activity.length > 0 ? (
-                <View
-                  accessible
-                  accessibilityLabel={`Actividad de los últimos 7 días: ${plural(totalReviews, 'repaso', 'repasos')}`}
-                  style={styles.activity}
-                >
-                  <Text style={t.onDarkSecondary}>Actividad de los últimos 7 días</Text>
-                  <View style={styles.bars}>
-                    {p.activity.map((d) => (
-                      <View key={d.day} style={styles.barSlot}>
-                        <View style={[styles.activityBar, { height: 4 + (40 * d.reviews) / maxReviews }]} />
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
+              {p.activity.length > 0 ? <WeekActivity days={p.activity} /> : null}
 
               <SectionTitle>Evaluaciones</SectionTitle>
               {p.assessments.length === 0 ? (
@@ -179,10 +177,12 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                         <Text style={t.onDarkSecondary}>
                           {a.masteryPct === null
                             ? `Intento ${a.attemptNumber}`
-                            : `Intento ${a.attemptNumber} · ${percentText(a.masteryPct)} de dominio`}
+                            : `Intento ${a.attemptNumber} · ${percentText(a.masteryPct)} de aciertos`}
                         </Text>
                       </View>
-                      {a.grade === null ? null : <Text style={styles.grade}>{decimalText(a.grade)}</Text>}
+                      {a.grade === null ? null : (
+                        <Text style={styles.grade} accessibilityLabel={`Nota: ${decimalText(a.grade)} sobre 20`}>{`${decimalText(a.grade)}/20`}</Text>
+                      )}
                     </View>
                   </Card3D>
                 ))
@@ -201,20 +201,37 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
               )}
 
               <View style={styles.actions}>
-                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} disabled={busy} style={t.grow} />
+                <Button3D label="Dar tiempo extra" size="secondary" tone="dark" onPress={onExtraTime} disabled={busy} style={half} />
                 <Button3D
                   label="Desbloquear unidad"
                   size="secondary"
-                  tone="amber"
-                  onPress={() => setUnlocking((v) => !v)}
-                  disabled={busy || locked.length === 0}
-                  style={t.grow}
+                  tone="dark"
+                  onPress={() => {
+                    setInfo(null);
+                    setUnlocking((v) => (v ? null : 'choose'));
+                  }}
+                  disabled={busy}
+                  style={half}
                 />
               </View>
 
-              {unlocking ? (
+              {unlocking && p.locked.length === 0 ? (
+                <Notice message={`Ahora ${name} no tiene unidades bloqueadas: puede estudiar las tarjetas de todas.`} />
+              ) : unlocking === 'confirm' && chosen ? (
                 <View style={styles.panel}>
-                  {locked.map((u) => (
+                  <Notice
+                    message={`${name} recibirá las tarjetas nuevas de la ${unitName(chosen)} aunque no domine la anterior. No se puede deshacer.`}
+                  />
+                  {error ? <Notice tone="error" message={error} /> : null}
+                  <Button3D label="Sí, desbloquear unidad" tone="amber" disabled={busy} onPress={() => void unlock(chosen)} />
+                  <TextLink label="Cancelar" onPress={() => setUnlocking(null)} style={styles.center} />
+                </View>
+              ) : unlocking ? (
+                <View style={styles.panel}>
+                  <Text style={t.onDarkSecondary}>
+                    {`Una unidad se abre sola cuando la anterior llega al ${UNIT_MASTERY * 100}\u00a0% de dominio. Si desbloqueas una, ${name} puede empezar sus tarjetas nuevas sin esperar.`}
+                  </Text>
+                  {p.locked.map((u) => (
                     <OptionRow
                       key={u.unitId}
                       title={`Unidad ${u.number}`}
@@ -231,16 +248,16 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                     maxLength={200}
                     error={fieldErrors.reason}
                   />
-                  <Button3D label="Confirmar desbloqueo" tone="amber" disabled={busy} onPress={() => confirmUnlock(p)} />
+                  <Button3D label="Continuar" disabled={busy} onPress={askUnlock} />
                 </View>
               ) : null}
 
               {removed ? (
-                <Notice message={`${p.student.name} ya no está en la sección.`} />
+                <Notice message={`${name} ya no está en la sección.`} />
               ) : removing ? (
                 <View style={styles.panel}>
                   <Notice
-                    message={`${p.student.name} dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.`}
+                    message={`${name} dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.`}
                   />
                   <Button3D label="Sí, retirar de la sección" tone="amber" disabled={busy} onPress={() => void remove()} />
                   <TextLink label="Cancelar" onPress={() => setRemoving(false)} style={styles.center} />
@@ -250,7 +267,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
               )}
 
               {info ? <Notice message={info} /> : null}
-              {error ? <Notice tone="error" message={error} /> : null}
+              {error && !unlocking ? <Notice tone="error" message={error} /> : null}
             </>
           );
         }}
@@ -280,14 +297,11 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: radius.pill,
   },
-  activity: { gap: 8 },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 48 },
-  barSlot: { flex: 1, justifyContent: 'flex-end' },
-  activityBar: { borderRadius: 4, backgroundColor: colors.teal },
   grade: { fontFamily: fonts.display, fontSize: 28, color: colors.amber },
   cardRow: { paddingVertical: 6 },
   lapses: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.amber },
-  actions: { flexDirection: 'row', gap: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  action: { flexGrow: 1, flexShrink: 1 },
   panel: { gap: 12 },
   center: { alignSelf: 'center' },
 });
