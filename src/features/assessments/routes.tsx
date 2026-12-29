@@ -140,7 +140,7 @@ export function AttemptRoute() {
 
 const IN_PROGRESS = {
   title: 'Tienes una evaluación en curso',
-  text: 'Queda en pausa y lo que ya respondiste está guardado. Puedes seguir después desde Evaluar.',
+  text: 'Queda en pausa y lo que ya respondiste está guardado. Puedes seguir después desde Hoy o Evaluar.',
   stay: 'Seguir en la evaluación',
 };
 

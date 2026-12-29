@@ -74,6 +74,8 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   sección ni de la institución: se compara el nombre completo que trae el texto y solo se abren si hay una única
   coincidencia. Si hay dudas, el destino ya no existe o la persona perdió el acceso, se explica debajo del aviso y no se
   cambia de institución.
+- **Pendiente en Evaluar:** Inicio (6) muestra las mismas tarjetas de Evaluar (12) para lo que falta: una evaluación por presentar abre
+  Antes de empezar (12b), una a medias vuelve a su pregunta (13) y un plan abre su repaso. Mientras quede algo, no dice «¡Estás listo por hoy!».
 - **Antes de empezar (12b):** una evaluación pasa por la pantalla de sus reglas antes de su primera pregunta (13). «Empezar ahora» crea
   el intento y pone a correr el reloj; volver atrás no lo crea. El Reto de dominio (11) también espera «Empezar ahora».
 - **Salir de una evaluación (13):** la X, el botón atrás del teléfono y abrir un aviso o un enlace la dejan en pausa, igual que «Pausar». Un solo toque

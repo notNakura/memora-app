@@ -69,7 +69,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
 type CardProps = { assessment: AssessmentSummary; now: Date };
 
 /** Teal when it can be presented now; dark while it has not opened or when it goes on in another phone. */
-function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejection?: Rejection; onOpen: () => void }) {
+export function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejection?: Rejection; onOpen: () => void }) {
   const { isElsewhere } = assessment;
   const waiting = assessment.phase === 'upcoming' || isElsewhere;
   const isTimed = assessment.phase === 'in_progress' && !isElsewhere && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
@@ -102,7 +102,7 @@ function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejec
 }
 
 /** Progress of a reinforcement plan (RF-32). The bar repeats the numbers. */
-function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { result: AttemptResult; onStart: () => void }) {
+export function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { result: AttemptResult; onStart: () => void }) {
   if (!plan) return null;
   const { label, note } = planAction(plan);
   return (
