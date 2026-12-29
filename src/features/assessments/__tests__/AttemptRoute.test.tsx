@@ -176,8 +176,9 @@ it('moves on when the time of a question runs out, also in the background, and e
   await choose('Opción 10-1');
   await wait(25_000);
   expect(screen.getByText('Pregunta 2 de 3')).toBeTruthy();
-  expect(screen.getByText('Se acabó el tiempo de la pregunta anterior.')).toBeTruthy();
-  expect(answers()).toEqual([{ q: 101, o: null }]);
+  // The option was marked and not sent: it is the answer.
+  expect(screen.getByText('Se acabó el tiempo de la pregunta anterior: contó la opción que tenías marcada.')).toBeTruthy();
+  expect(answers()).toEqual([{ q: 101, o: 101 }]);
 
   jest.setSystemTime(new Date('2026-12-20T15:00:56.000Z'));
   await act(async () => appState('active'));
@@ -187,6 +188,51 @@ it('moves on when the time of a question runs out, also in the background, and e
   await wait(5000);
   expect(screen.getByText(/^Se acabó el tiempo\. Las preguntas sin responder/)).toBeTruthy();
   expect(node.all('SELECT finished_at FROM attempt')).toEqual([{ finished_at: '2026-12-20T15:01:01.000Z' }]);
+});
+
+it('the option marked is there after a pause, and the second tap of a double tap does not send it', async () => {
+  await begin({ totalMin: 15 });
+  await choose('Opción 10-2');
+  await press('Pausar');
+  await press('Continuar');
+  expect(screen.getByRole('radio', { name: 'Opción 10-2' })).toBeChecked();
+  await press('Siguiente');
+  expect(answers()).toEqual([]);
+  await wait(600);
+  await press('Siguiente');
+  expect(answers()).toEqual([{ q: 101, o: 102 }]);
+});
+
+it('the option marked counts when the application is killed and the total runs out, and the results say it', async () => {
+  await begin({ totalMin: 1 });
+  await choose('Opción 10-1');
+  await settle();
+  // Killed, not left: nothing of this screen runs again.
+  const later = Date.now() + 3_600_000;
+  await screen.unmount();
+  await settle();
+  node.raw.exec('UPDATE attempt SET paused_at = NULL');
+  jest.setSystemTime(later);
+  await show(<AttemptRoute />);
+  expect(answers()).toEqual([{ q: 101, o: 101 }]);
+  expect(screen.getByText('Se acabó el tiempo. Contó la opción que tenías marcada. Las preguntas sin responder cuentan como falladas.')).toBeTruthy();
+});
+
+it('shows what was failed with its right answer once the server sends it', async () => {
+  await begin({ totalMin: 15 });
+  for (const [option, next] of [['Opción 10-1', 'Siguiente'], ['Opción 11-2', 'Siguiente'], ['Opción 12-1', 'Terminar']]) {
+    await choose(option);
+    await press(next);
+  }
+  expect(screen.getByText('Verás cuáles fallaste cuando ya no te quede otro intento.')).toBeTruthy();
+  expect(screen.queryByText(/Respuesta correcta/)).toBeNull();
+  node.raw.exec(`UPDATE assessment SET allows_retake = 0; UPDATE attempt SET mastery_pct = 66.67;
+    INSERT INTO failed_question (attempt_id, question_id, selected_option_id) VALUES ('${mockAttemptId}', 102, 112)`);
+  await act(async () => appState('active'));
+  await settle();
+  expect(screen.getByRole('header', { name: 'Qué fallaste' })).toBeTruthy();
+  expect(screen.getByLabelText('Pregunta 2. Pregunta 11. Tu respuesta: Opción 11-2. Respuesta correcta: Opción 11-1')).toBeTruthy();
+  expect(screen.queryByText(/Verás cuáles/)).toBeNull();
 });
 
 it('leaving a question stops the clock and says so, and one touch in Evaluar goes on with it', async () => {
@@ -252,7 +298,7 @@ it('tells the real rules before the clock starts, and going back does not use th
   // The second tap of a double tap on "Empezar".
   await press('Empezar ahora');
   expect(screen.getByText('Tienes 15 minutos en total y 1 minuto por pregunta')).toBeTruthy();
-  expect(screen.getByText(/pasas a la siguiente\. Si se acaba el total, la evaluación termina/)).toBeTruthy();
+  expect(screen.getByText(/cuenta la opción que tengas marcada y pasas a la siguiente\. Sin ninguna, cuenta como fallada\. Si se acaba el total, la evaluación termina: cuenta la opción que tengas marcada/)).toBeTruthy();
   expect(screen.getByText('No se vuelve atrás')).toBeTruthy();
   expect(screen.getByText('Si sales, queda en pausa')).toBeTruthy();
   expect(screen.getByText('La meta es 80\u00a0% de aciertos. Si no llegas, podrás presentarla una vez más, al completar tu plan de refuerzo y antes del cierre.')).toBeTruthy();
@@ -278,10 +324,10 @@ it('says that the time of the last question ran out, also to a screen reader', a
   await choose('Opción 10-1');
   await press('Siguiente');
   await wait(30_000);
-  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo de la pregunta anterior. Pregunta 3 de 3. Pregunta 12');
+  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo de la pregunta anterior sin ninguna opción marcada: cuenta como fallada. Pregunta 3 de 3. Pregunta 12');
   await wait(30_000);
-  expect(screen.getByText('Se acabó el tiempo en 2 preguntas: cuentan como falladas.')).toBeTruthy();
-  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo en 2 preguntas: cuentan como falladas.');
+  expect(screen.getByText('Se acabó el tiempo en 2 preguntas sin opción marcada: cuentan como falladas.')).toBeTruthy();
+  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo en 2 preguntas sin opción marcada: cuentan como falladas.');
 });
 
 it('keeps the question when saving fails', async () => {

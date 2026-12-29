@@ -1,7 +1,7 @@
 // Pantalla 13 · Presentar evaluación (CU-13, RF-19, RF-27).
 // Visual reference: design/pantallas_png/13_Presentar_evaluacion.png. It never tells whether an answer was right.
 import { useFocusEffect } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
@@ -22,7 +22,7 @@ import type { AttemptSession } from './useAttempt';
 type Props = { session: AttemptSession; onExit: () => void };
 
 export function AttemptScreen({ session, onExit }: Props) {
-  const { state, now, notice, error, wasVoided, reload, answer, pause, resume } = session;
+  const { state, now, notice, error, wasVoided, reload, answer, mark, pause, resume } = session;
   const attempt = state.phase === 'ready' ? state.attempt : null;
   const question = attempt && !attempt.clock.pausedAt ? attempt.question : null;
   const left = attempt ? timeLeft(attempt.clock, now) : null;
@@ -89,6 +89,7 @@ export function AttemptScreen({ session, onExit }: Props) {
               questionLeftMs={left?.questionMs ?? null}
               isLast={position === total}
               onPause={left && (left.totalMs !== null || left.questionMs !== null) ? () => void pause() : null}
+              onMark={(optionId) => void mark(question.questionId, optionId)}
               onAnswer={(optionId) => void answer(question.questionId, optionId)}
             />
           </>
@@ -125,13 +126,24 @@ type QuestionProps = {
   isLast: boolean;
   /** Null without a limit: there is no clock to stop. */
   onPause: (() => void) | null;
+  onMark: (optionId: number) => void;
   onAnswer: (optionId: number | null) => void;
 };
 
-function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }: QuestionProps) {
-  const [selected, setSelected] = useState<number | null>(null);
-  // Nothing is chosen when a question appears, so the second tap of a double tap finds the button disabled.
+/** Taps on the button this soon after a question comes back with its mark are ignored. */
+const IGNORE_TAPS_MS = 500;
+
+function Question({ title, question, questionLeftMs, isLast, onPause, onMark, onAnswer }: QuestionProps) {
+  // The one left marked, after a pause or with the application closed.
+  const [selected, setSelected] = useState(question.marked);
+  // Nothing is chosen when a new question appears, so the second tap of a double tap finds the button disabled. When it
+  // comes back with its mark, that second tap is ignored.
   const canAnswer = selected !== null || question.options.length === 0;
+  const readyAt = useRef(question.marked === null ? 0 : Date.now() + IGNORE_TAPS_MS);
+  const choose = (optionId: number) => {
+    setSelected(optionId);
+    onMark(optionId);
+  };
   return (
     <>
       <Card3D contentStyle={styles.card}>
@@ -143,7 +155,7 @@ function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }
       </Card3D>
       <View accessibilityRole="radiogroup" accessibilityLabel="Opciones" style={styles.options}>
         {question.options.map((option) => (
-          <OptionRow key={option.id} title={option.text} selected={selected === option.id} onPress={() => setSelected(option.id)} />
+          <OptionRow key={option.id} title={option.text} selected={selected === option.id} onPress={() => choose(option.id)} />
         ))}
       </View>
       <View style={styles.actions}>
@@ -152,7 +164,7 @@ function Question({ title, question, questionLeftMs, isLast, onPause, onAnswer }
           label={isLast ? 'Terminar' : 'Siguiente'}
           accessibilityHint={canAnswer ? undefined : 'Elige una opción primero'}
           disabled={!canAnswer}
-          onPress={() => onAnswer(selected)}
+          onPress={() => (Date.now() < readyAt.current ? undefined : onAnswer(selected))}
         />
       </View>
     </>

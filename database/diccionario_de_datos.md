@@ -1,6 +1,6 @@
 # Diccionario de datos (PostgreSQL)
 
-Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (34 tablas: no incluye `email_code`, `audit_log`, `card_image` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `sync_log.cursor` y `deck.author_name`). Son 36 tablas.
+Nombres de tablas y campos en inglés; descripciones en español. El script completo está en `memora_postgresql.sql` y la versión del teléfono en `memora_sqlite.sql` (35 tablas: no incluye `email_code`, `audit_log`, `card_image` ni `app_user.password_hash`, no tiene disparadores y agrega `pending_change`, `failed_question`, `sync_log.cursor` y `deck.author_name`). Son 36 tablas.
 
 ## institution
 
@@ -415,6 +415,9 @@ Cada vez que un estudiante presenta una evaluación (máximo 2).
 | grade | NUMERIC(4,2) | Sí |  | Nota en escala de 0 a 20 (se muestra si el profesor lo decide). |
 | extra_time_sec | INT | No |  | Tiempo extra otorgado. |
 
+En el teléfono, `attempt` guarda además `marked_option_id` (INT, nulo sin nada marcado): la opción marcada en la pregunta actual, que
+es la respuesta si se acaba el tiempo. No se envía.
+
 ## answer
 
 Respuesta a cada pregunta dentro de un intento.
@@ -423,9 +426,19 @@ Respuesta a cada pregunta dentro de un intento.
 |---|---|---|---|---|
 | attempt_id | UUID | No | PK / FK → attempt | Referencia a attempt. |
 | question_id | INT | No | PK / FK → question | Referencia a question. |
-| selected_option_id | INT | Sí | FK → card_option | Opción elegida; nula si respondió No lo sé todavía o se acabó el tiempo. |
+| selected_option_id | INT | Sí | FK → card_option | Opción elegida; nula si respondió No lo sé todavía o se acabó el tiempo sin una opción marcada. |
 | is_correct | BOOLEAN | No |  | Si acertó. |
 | response_time_ms | INT | Sí |  | Tiempo de respuesta. |
+
+## failed_question (solo en el teléfono)
+
+Preguntas falladas de cada intento. El servidor las envía cuando la persona ya no tiene otro intento posible.
+
+| Campo | Tipo | Nulo | Clave | Descripción |
+|---|---|---|---|---|
+| attempt_id | TEXT | No | PK / FK → attempt | Referencia a attempt. |
+| question_id | INT | No | PK / FK → question | Referencia a question. |
+| selected_option_id | INT | Sí |  | Opción elegida; nula si no se respondió. |
 
 ## reinforcement_plan
 

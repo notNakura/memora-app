@@ -5,7 +5,8 @@ import { AppState } from 'react-native';
 import { onSyncFinished, ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import { timeLeft } from './attemptClock';
-import { answerQuestion, type AttemptView, openAttempt, pauseAttempt, resumeAttempt } from './attempts';
+import { timeOverText } from './assessmentTexts';
+import { answerQuestion, type AttemptView, markOption, openAttempt, pauseAttempt, resumeAttempt } from './attempts';
 
 const TICK_MS = 500;
 const NOT_SAVED = 'No pudimos guardar el cambio. Intenta de nuevo.';
@@ -44,7 +45,8 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
         if (!attempt || !before) return;
         const left = timeLeft(before.clock, at);
         const onTime = answers && left.totalMs !== 0 && left.questionMs !== 0 ? 1 : 0;
-        if (attempt.answered > before.answered + onTime) setNotice('Se acabó el tiempo de la pregunta anterior.');
+        const timedOut = attempt.answered - before.answered - onTime;
+        if (timedOut > 0) setNotice(timeOverText(timedOut, attempt.lastHadOption));
         else if (onTime) setNotice(null);
       } catch (err) {
         if (shown.current) setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_SAVED);
@@ -99,6 +101,9 @@ export function useAttempt(db: SyncDatabase, studentId: number, attemptId: strin
     reload,
     answer: (questionId: number, optionId: number | null) =>
       run((database, step) => answerQuestion(database, step, questionId, optionId), 1),
+    /** Never waits for another step nor makes one wait: the database does them in the order they were asked for. */
+    mark: (questionId: number, optionId: number) =>
+      markOption(db, { studentId, attemptId, now: new Date() }, questionId, optionId).catch(() => setError(NOT_SAVED)),
     pause,
     resume: () => run(resumeAttempt),
   };

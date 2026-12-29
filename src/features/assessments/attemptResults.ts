@@ -5,6 +5,7 @@ import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { isRejected, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
 import { countingAttempt, gradeQuestions, planDays } from './grading';
+import { timeLimits } from './timeLimits';
 
 export type ReinforcementPlan = {
   /** Up to the last day with cards: a plan of one card has one day, not the three of the longest one. */
@@ -17,6 +18,28 @@ export type ReinforcementPlan = {
   done: number;
   /** The rest, in order. The ones of days already gone are still to do. */
   pending: { cardId: number; day: number }[];
+};
+
+/** An option that was marked when the time ran out counts as the answer; without one, the question is failed. */
+export type TimeOut = {
+  /** The total time ran out. */
+  total: boolean;
+  /** Questions that were not reached or had nothing marked at the end of the total time. */
+  unanswered: number;
+  /** Questions whose own time ran out without an option marked, and with one. */
+  failed: number;
+  marked: number;
+  /** The last answer is the option that was marked when the total time ran out. */
+  lastMarked: boolean;
+};
+export type FailedQuestion = {
+  questionId: number;
+  /** From 1. */
+  position: number;
+  prompt: string;
+  /** Null when it was not answered. */
+  chosen: string | null;
+  right: string;
 };
 
 export type AttemptResult = {
@@ -36,12 +59,14 @@ export type AttemptResult = {
   grade: number | null;
   /** The server has not graded it yet. */
   isEstimate: boolean;
-  /** Its total time ran out before the last question. */
-  ranOutOfTime: boolean;
-  /** Questions whose own time ran out; 0 when another phone has the answers. */
-  timedOut: number;
+  /** What the end of the time did; null when it did nothing or when another phone has the answers. */
+  timeOut: TimeOut | null;
   /** Right and failed questions; null when only the server knows them. */
   cards: { right: number; failed: number } | null;
+  /** The failed questions with their right answer: empty until the server says that this person has no attempt left. */
+  failed: FailedQuestion[];
+  /** Why they are not shown yet: there may be another attempt, or this one has not been sent. Null when there is nothing to say. */
+  failedWait: 'attempts' | 'sync' | null;
   /** The answers change when their cards come back. */
   updatesCards: boolean;
   plan: ReinforcementPlan | null;
@@ -73,19 +98,27 @@ type AttemptRow = {
   creates_plan: number;
   allows_retake: number;
   has_second: number;
+  in_progress: number;
+  total_time_min: number | null;
+  time_per_question_sec: number | null;
+  time_factor: number;
+  extra_time_sec: number | null;
   end_rejected: number;
   suspended: number;
 };
-type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; is_timed_out: number; is_active: number };
+type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; has_option: number; ms: number; is_active: number };
 
 // Without the ones the server refused. A diagnostic has its own screen (8). Another phone's attempt always arrives graded.
 const FINISHED = `
 SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, a.closes_at, x.new_closes_at, t.mastery_pct, t.grade,
        t.started_here, a.min_mastery, a.show_grade, a.updates_cards, a.creates_plan, a.allows_retake,
-       i.status = 'suspended' AS suspended, ${isRejected('attempt', 't.attempt_id')} AS end_rejected,
+       a.total_time_min, a.time_per_question_sec, u.time_factor, x.extra_time_sec, i.status = 'suspended' AS suspended, ${isRejected('attempt', 't.attempt_id')} AS end_rejected,
        EXISTS (SELECT 1 FROM attempt n WHERE n.assessment_id = t.assessment_id AND n.student_id = t.student_id
-                  AND n.attempt_number = 2 AND ${refusalOf('n.attempt_id')} IS NULL) AS has_second
+                  AND n.attempt_number = 2 AND ${refusalOf('n.attempt_id')} IS NULL) AS has_second,
+       EXISTS (SELECT 1 FROM attempt n WHERE n.assessment_id = t.assessment_id AND n.student_id = t.student_id
+                  AND n.finished_at IS NULL AND ${refusalOf('n.attempt_id')} IS NULL) AS in_progress
   FROM attempt t
+  JOIN app_user u ON u.user_id = t.student_id
   JOIN assessment a ON a.assessment_id = t.assessment_id
   JOIN deck d ON d.deck_id = a.deck_id
   JOIN subject s ON s.subject_id = d.subject_id
@@ -100,7 +133,7 @@ SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, 
 // An answer the server rejected is wrong, as it is for the server.
 const QUESTIONS = `
 SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AND NOT ${isRejected('answer', "r.attempt_id || ':' || r.question_id")} AS is_right, r.attempt_id IS NOT NULL AS is_answered,
-       r.attempt_id IS NOT NULL AND r.selected_option_id IS NULL AS is_timed_out, COALESCE(c.is_active, 0) AS is_active
+       r.selected_option_id IS NOT NULL AS has_option, COALESCE(r.response_time_ms, 0) AS ms, COALESCE(c.is_active, 0) AS is_active
   FROM attempt t
   JOIN question q ON q.assessment_id = t.assessment_id
   LEFT JOIN card c ON c.card_id = q.card_id
@@ -115,6 +148,33 @@ function countCards(questions: QuestionRow[], ownMastery: number, masteryPct: nu
   const count = (right: number) => ({ right, failed: questions.length - right });
   if (ownMastery === masteryPct) return count(questions.filter((q) => q.is_right).length);
   return questions.every((q) => q.points === questions[0].points) ? count(Math.round((masteryPct * questions.length) / 100)) : null;
+}
+
+// The question and its options are the ones the person saw: a card edited later leaves a copy for its question.
+const FAILED = `
+SELECT q.question_id AS questionId, q.position, COALESCE(q.prompt_override, c.front) AS prompt, chosen.text AS chosen,
+       (SELECT o.text FROM card_option o WHERE o.card_id = q.card_id AND o.is_correct ORDER BY o.option_id LIMIT 1) AS right
+  FROM failed_question f
+  JOIN question q ON q.question_id = f.question_id
+  JOIN card c ON c.card_id = q.card_id
+  LEFT JOIN card_option chosen ON chosen.option_id = f.selected_option_id
+ WHERE f.attempt_id = ? ORDER BY q.position`;
+
+/**
+ * What the end of the time did, from the time of each answer: the phone writes the whole limit when it was the clock
+ * that ended the question.
+ */
+function timeOutOf(row: AttemptRow, questions: QuestionRow[]): TimeOut | null {
+  if (row.started_here !== 1) return null;
+  const { totalMs, questionMs } = timeLimits(row, questions.length);
+  const answered = questions.filter((q) => q.is_answered);
+  const unanswered = questions.length - answered.length;
+  // Without a mark, the question on screen is left without an answer when the total runs out.
+  const lastMarked = totalMs !== null && answered.reduce((sum, q) => sum + q.ms, 0) >= totalMs && answered[answered.length - 1]?.has_option === 1;
+  const total = unanswered > 0 || lastMarked;
+  const failed = answered.filter((q) => !q.has_option).length;
+  const marked = answered.filter((q) => q.has_option && questionMs !== null && q.ms >= questionMs).length;
+  return total || failed || marked ? { total, unanswered, failed, marked, lastMarked } : null;
 }
 
 type PlanCard = { card_id: number; day: number; is_done: number; is_active: number };
@@ -167,7 +227,10 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
   const plan = await readPlan(db, row, questions, reached, now);
   // An inactive card may be the copy of one its author corrected: the phone does not know which one is reviewed instead.
   const isUnsure = isEstimate && row.creates_plan === 1 && questions.some((q) => !q.is_right && !q.is_active);
+  const cards = countCards(questions, own.masteryPct, masteryPct);
   const canRetake = !row.suspended && row.attempt_number === 1 && row.allows_retake && !reached && !row.has_second && phaseWithoutAttempt(null, closesAt, now) === 'open';
+  const retake = !canRetake ? null : plan?.pending.length ? 'after_plan' : isUnsure ? 'after_sync' : 'ready';
+  const failed = retake || row.in_progress ? [] : await db.getAllAsync<FailedQuestion>(FAILED, [row.attempt_id]);
   return {
     attemptId: row.attempt_id,
     assessmentId: row.assessment_id,
@@ -180,12 +243,13 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
     reached,
     grade: row.show_grade && !(isEstimate && row.end_rejected) ? (isEstimate ? own.grade : row.grade) : null,
     isEstimate,
-    ranOutOfTime: row.started_here === 1 && questions.some((q) => !q.is_answered),
-    timedOut: row.started_here === 1 ? questions.filter((q) => q.is_timed_out).length : 0,
-    cards: countCards(questions, own.masteryPct, masteryPct),
+    timeOut: timeOutOf(row, questions),
+    cards,
+    failed,
+    failedWait: failed.length || !cards?.failed ? null : retake || row.in_progress ? 'attempts' : isEstimate && !row.end_rejected ? 'sync' : null,
     updatesCards: row.updates_cards === 1,
     plan,
-    retake: !canRetake ? null : plan?.pending.length ? 'after_plan' : isUnsure ? 'after_sync' : 'ready',
+    retake,
     isSuspended: row.suspended === 1,
     counts: false,
   };

@@ -42,6 +42,7 @@ export function ReopenSheet({ visible, problem, busy, onClose, onConfirm }: Prop
     <Sheet visible={visible} title="Reabrir la evaluación" onClose={onClose} closeLabel="Cancelar">
       <Text style={typography.body}>
         Se abre de inmediato, aunque la hayas cerrado antes de su hora de apertura. Tus estudiantes podrán presentarla hasta la nueva fecha de cierre.
+        Quienes ya la presentaron pueden haber visto las respuestas correctas de lo que fallaron.
       </Text>
       <DateTimeField label="Nuevo cierre" value={newClose} onChange={setNewClose} empty="Elegir" start={nextWeek()} disabled={busy} />
       {problem}

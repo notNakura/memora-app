@@ -6,11 +6,17 @@ import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { discardAttempt, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
 import { loadResults } from './attemptResults';
-import { type AttemptClock, momentAt, usedMs } from './attemptClock';
+import { type AttemptClock, momentAt, timeLeft, usedMs } from './attemptClock';
 import { timeLimits } from './timeLimits';
 
 /** What the person sees. It never says which option is right. */
-export type AttemptQuestion = { questionId: number; prompt: string; options: { id: number; text: string }[] };
+export type AttemptQuestion = {
+  questionId: number;
+  prompt: string;
+  options: { id: number; text: string }[];
+  /** The option marked and not sent yet: it is the answer if the time runs out. */
+  marked: number | null;
+};
 export type AttemptView = {
   attemptId: string;
   title: string;
@@ -26,6 +32,8 @@ export type AttemptView = {
   clock: AttemptClock;
   /** Questions already answered or whose time ran out. */
   answered: number;
+  /** The last of them has an option: with the time over, the one that was marked. */
+  lastHadOption: boolean;
   total: number;
   /** Null when it cannot go on. */
   question: AttemptQuestion | null;
@@ -59,6 +67,7 @@ type AttemptRow = {
   total: number;
   answered: number;
   answered_ms: number;
+  last_option: number | null;
   refusal: string | null;
   started_here: number;
   suspended: number;
@@ -76,6 +85,8 @@ export async function loadAttempt(db: SyncDatabase, studentId: number, attemptId
             (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS total,
             (SELECT COUNT(*) FROM answer r WHERE r.attempt_id = t.attempt_id) AS answered,
             (SELECT COALESCE(SUM(r.response_time_ms), 0) FROM answer r WHERE r.attempt_id = t.attempt_id) AS answered_ms,
+            (SELECT r.selected_option_id FROM answer r JOIN question q ON q.question_id = r.question_id
+              WHERE r.attempt_id = t.attempt_id ORDER BY q.position DESC LIMIT 1) AS last_option,
             ${refusalOf('t.attempt_id')} AS refusal, t.started_here, ${isSuspendedDeck('a.deck_id')} AS suspended
        FROM attempt t
        JOIN assessment a ON a.assessment_id = t.assessment_id
@@ -105,6 +116,7 @@ export async function loadAttempt(db: SyncDatabase, studentId: number, attemptId
       limits: timeLimits(row, row.total),
     },
     answered: row.answered,
+    lastHadOption: row.last_option !== null,
     total: row.total,
     question: canGoOn ? await nextQuestion(db, attemptId) : null,
   };
@@ -116,8 +128,9 @@ export const orderKey = (attemptId: string, optionId: number) =>
 
 /** The card of the question may be inactive: it is the copy of how it was when it was asked. */
 async function nextQuestion(db: SyncDatabase, attemptId: string): Promise<AttemptQuestion | null> {
-  const row = await db.getFirstAsync<{ question_id: number; card_id: number; prompt: string }>(
-    `SELECT q.question_id, q.card_id, COALESCE(q.prompt_override, c.front) AS prompt
+  const row = await db.getFirstAsync<{ question_id: number; card_id: number; prompt: string; marked: number | null }>(
+    `SELECT q.question_id, q.card_id, COALESCE(q.prompt_override, c.front) AS prompt,
+            (SELECT o.option_id FROM card_option o WHERE o.option_id = t.marked_option_id AND o.card_id = q.card_id) AS marked
        FROM attempt t JOIN question q ON q.assessment_id = t.assessment_id JOIN card c ON c.card_id = q.card_id
       WHERE t.attempt_id = ? AND q.question_id NOT IN (SELECT question_id FROM answer WHERE attempt_id = t.attempt_id)
       ORDER BY q.position LIMIT 1`,
@@ -126,7 +139,7 @@ async function nextQuestion(db: SyncDatabase, attemptId: string): Promise<Attemp
   if (!row) return null;
   const options = await db.getAllAsync<{ id: number; text: string }>('SELECT option_id AS id, text FROM card_option WHERE card_id = ?', [row.card_id]);
   options.sort((a, b) => orderKey(attemptId, a.id) - orderKey(attemptId, b.id));
-  return { questionId: row.question_id, prompt: row.prompt, options };
+  return { questionId: row.question_id, prompt: row.prompt, options, marked: row.marked };
 }
 
 export async function saveAnswer(db: SyncDatabase, attemptId: string, questionId: number, optionId: number | null, timeMs: number) {
@@ -148,8 +161,9 @@ const finish = (db: SyncDatabase, attemptId: string, at: Date) =>
   recordChange(db, 'attempt', attemptId, 'update', { attempt_id: attemptId, finished_at: at.toISOString() });
 
 /**
- * Applies the time that went by, maybe with the application closed: each question whose time ran out counts as not
- * answered, and the attempt ends at the exact moment its total time did, or when there are no more questions.
+ * Applies the time that went by, maybe with the application closed: when the time of a question or the total runs out, the
+ * option that was marked is its answer, and without one it counts as not answered. The attempt ends at the exact moment
+ * its total time did, or when there are no more questions.
  */
 async function settle(db: SyncDatabase, studentId: number, attemptId: string, now: Date): Promise<AttemptView | null> {
   for (;;) {
@@ -159,10 +173,12 @@ async function settle(db: SyncDatabase, studentId: number, attemptId: string, no
     const { totalMs, questionMs } = clock.limits;
     const questionEnd = clock.answeredMs + (questionMs ?? Infinity);
     const totalEnd = totalMs ?? Infinity;
+    const end = Math.min(questionEnd, totalEnd);
     if (!question) await finish(db, attemptId, momentAt(clock, Math.min(clock.answeredMs, totalEnd)));
-    else if (usedMs(clock, now) < Math.min(questionEnd, totalEnd)) return attempt;
-    else if (totalEnd <= questionEnd) await finish(db, attemptId, momentAt(clock, totalEnd));
-    else await saveAnswer(db, attemptId, question.questionId, null, questionMs!);
+    else if (usedMs(clock, now) < end) return attempt;
+    // With the total over, the next turn finds the following question without a mark, and ends the attempt.
+    else if (question.marked === null && totalEnd <= questionEnd) await finish(db, attemptId, momentAt(clock, totalEnd));
+    else await saveAnswer(db, attemptId, question.questionId, question.marked, Math.max(0, end - clock.answeredMs));
   }
 }
 
@@ -171,6 +187,19 @@ type Step = { studentId: number; attemptId: string; now: Date };
 /** The attempt as it is now; null when it is no longer on the phone. */
 export const openAttempt = (db: SyncDatabase, { studentId, attemptId, now }: Step): Promise<AttemptView | null> =>
   atomically(db, () => settle(db, studentId, attemptId, now));
+
+/**
+ * Keeps the option marked in the question on screen, so it counts if the time runs out, even with the application closed.
+ * Only this phone knows it. Once the time is over, or the question is another one, nothing changes.
+ */
+export const markOption = (db: SyncDatabase, { studentId, attemptId, now }: Step, questionId: number, optionId: number): Promise<void> =>
+  atomically(db, async () => {
+    const attempt = await loadAttempt(db, studentId, attemptId);
+    if (!attempt?.canGoOn || attempt.clock.pausedAt || attempt.question?.questionId !== questionId) return;
+    const left = timeLeft(attempt.clock, now);
+    if (left.totalMs === 0 || left.questionMs === 0) return;
+    await db.runAsync('UPDATE attempt SET marked_option_id = ? WHERE attempt_id = ?', [optionId, attemptId]);
+  });
 
 /** Answers the question on screen. If it is no longer the current one (a double tap, its time ran out), nothing is saved. */
 export const answerQuestion = (db: SyncDatabase, { studentId, attemptId, now }: Step, questionId: number, optionId: number | null) =>

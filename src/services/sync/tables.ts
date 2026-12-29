@@ -41,6 +41,7 @@ export const PRIMARY_KEYS: Record<string, string[]> = {
   assessment_exception: ['assessment_id', 'student_id'],
   attempt: ['attempt_id'],
   answer: ['attempt_id', 'question_id'],
+  failed_question: ['attempt_id', 'question_id'],
   reinforcement_plan: ['plan_id'],
   plan_card: ['plan_id', 'card_id'],
   review_log: ['review_id'],
@@ -81,7 +82,7 @@ export const OWNER_PARENTS: Record<string, { table: string; key: string }> = {
 export const SNAPSHOT_TABLES = new Set([
   'app_user', 'institution', 'membership', 'area', 'academic_term', 'subject', 'unit', 'section', 'enrollment',
   'unit_unlock', 'deck', 'card', 'card_option', 'deck_endorsement', 'deck_assignment', 'deck_subscription', 'assessment', 'question',
-  'assessment_exception', 'reinforcement_plan', 'plan_card', 'badge', 'user_badge',
+  'assessment_exception', 'failed_question', 'reinforcement_plan', 'plan_card', 'badge', 'user_badge',
 ]);
 
 /** Local columns a pulled row never overwrites (the phone owns them). */

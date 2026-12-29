@@ -23,7 +23,8 @@ const tableNames = (raw: DatabaseSync) =>
     .all() as { name: string }[]).map((r) => r.name);
 
 /** Undoes the upgrades, to test them on a phone that still has the old columns. */
-const TO_VERSION_7 = 'ALTER TABLE question DROP COLUMN review_card_id; PRAGMA user_version = 7;';
+const TO_VERSION_9 = 'DROP TABLE failed_question; ALTER TABLE attempt DROP COLUMN marked_option_id; PRAGMA user_version = 9;';
+const TO_VERSION_7 = `${TO_VERSION_9} ALTER TABLE question DROP COLUMN review_card_id; PRAGMA user_version = 7;`;
 const TO_VERSION_6 = `${TO_VERSION_7} ALTER TABLE card DROP COLUMN image_id; ALTER TABLE card DROP COLUMN image_zones;
 ALTER TABLE card ADD COLUMN image_url VARCHAR(255); PRAGMA user_version = 6;`;
 const TO_VERSION_5 = `${TO_VERSION_6} ALTER TABLE attempt DROP COLUMN paused_at; ALTER TABLE attempt DROP COLUMN started_here;
@@ -42,10 +43,10 @@ describe('migrateDbIfNeeded', () => {
     await migrateDbIfNeeded(db);
 
     const tables = tableNames(raw);
-    expect(tables).toHaveLength(34);
+    expect(tables).toHaveLength(35);
     expect(tables).toEqual(expect.arrayContaining(['app_user', 'membership', 'card_state', 'pending_change', 'sync_log']));
     expect(tables).not.toContain('role');
-    expect(DATABASE_VERSION).toBe(8);
+    expect(DATABASE_VERSION).toBe(10);
     expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
   });
 
@@ -170,6 +171,20 @@ describe('migrateDbIfNeeded', () => {
     expect({ ...raw.prepare('SELECT question_id, card_id, review_card_id FROM question').get() }).toEqual({ question_id: 7, card_id: 10, review_card_id: null });
   });
 
+  it('upgrades a version-9 phone in the middle of an attempt, which goes on without a mark', async () => {
+    const { raw, db } = openTestDb();
+    await migrateDbIfNeeded(db);
+    raw.exec(`${TO_VERSION_9} PRAGMA foreign_keys = OFF;
+      INSERT INTO attempt (attempt_id, assessment_id, student_id, started_at, started_here) VALUES ('a', 1, 3, '2026-12-20T15:00:00.000Z', 1);
+      INSERT INTO answer (attempt_id, question_id, selected_option_id, is_correct) VALUES ('a', 101, 102, 0);
+      INSERT INTO pending_change (table_name, record_id, operation, payload_json, user_id) VALUES ('answer', 'a:101', 'insert', '{}', 3);`);
+    await migrateDbIfNeeded(db);
+    expect(raw.prepare('SELECT started_here, marked_option_id FROM attempt').all()).toEqual([{ started_here: 1, marked_option_id: null }]);
+    expect(raw.prepare('SELECT COUNT(*) AS n FROM answer JOIN pending_change').get()).toEqual({ n: 1 });
+    expect(raw.prepare('SELECT * FROM failed_question').all()).toEqual([]);
+    expect(raw.prepare('PRAGMA user_version').get()).toEqual({ user_version: DATABASE_VERSION });
+  });
+
   it('gives a change that does not say whose it is to the only account that used the phone', async () => {
     const { raw, db } = openTestDb();
     await migrateDbIfNeeded(db);
@@ -237,7 +252,7 @@ describe('migrateDbIfNeeded', () => {
     await migrateDbIfNeeded(db);
 
     const tables = tableNames(raw);
-    expect(tables).toHaveLength(34);
+    expect(tables).toHaveLength(35);
     expect(tables).not.toContain('role');
     expect(raw.prepare('SELECT COUNT(*) AS n FROM app_user').get()).toEqual({ n: 0 });
     raw.exec(insertUser); // new shape: no role_id, personal data optional

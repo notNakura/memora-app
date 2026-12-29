@@ -58,7 +58,7 @@ it('works out the result without a connection, with the cards that can still be 
   expect(await read()).toEqual([
     expect.objectContaining({
       ...{ attemptId: 'mine', number: 1, minMastery: 80, masteryPct: 33.33, reached: false, grade: null, isEstimate: true },
-      ...{ ranOutOfTime: true, cards: { right: 1, failed: 2 }, counts: false },
+      ...{ timeOut: { total: true, unanswered: 1, failed: 1, marked: 0, lastMarked: false }, cards: { right: 1, failed: 2 }, counts: false },
       plan: { days: 1, day: 1, total: 1, done: 0, pending: [{ cardId: 12, day: 1 }] },
       retake: 'after_plan',
     }),
@@ -90,7 +90,7 @@ it('says what the server says once it grades the attempt, also for one of anothe
   addAttempt('other', 1, [], { number: 2, here: 0, mastery: 100, grade: 20, finishedAt: '2026-12-21T15:10:00' });
   const [second, first] = await read();
   expect(first).toMatchObject({ grade: 13.33, plan: { days: 1, total: 1 }, retake: null, counts: false });
-  expect(second).toMatchObject({ attemptId: 'other', reached: true, cards: { right: 3, failed: 0 }, ranOutOfTime: false, counts: true });
+  expect(second).toMatchObject({ attemptId: 'other', reached: true, cards: { right: 3, failed: 0 }, timeOut: null, counts: true });
   // Without the grade there is nothing to count for.
   node.raw.exec('UPDATE assessment SET show_grade = 0');
   expect((await read()).map((r) => r.counts)).toEqual([false, false]);

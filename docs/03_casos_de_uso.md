@@ -247,7 +247,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 - 1a. Si vuelve atrás desde las reglas, no se crea ningún intento.
 - 3a. Pausar o pedir más tiempo (extend). Se registra el tiempo extra.
 - 3c. Si el estudiante sale, la evaluación queda en pausa y la continúa después en el mismo teléfono, desde la misma pregunta.
-- 3d. Si se acaba el tiempo de una pregunta o el total, la aplicación lo dice; lo que quedó sin responder cuenta como fallado.
+- 3d. Si se acaba el tiempo de una pregunta o el total, la aplicación lo dice: la opción que estaba marcada cuenta como respuesta y lo que quedó sin responder, como fallado.
 - 6a. Segunda oportunidad (extend). Al completar el plan de refuerzo se habilita el intento 2.
 - 3b. Si se pierde la conexión, las respuestas se guardan en el teléfono y se envían al reconectar.
 

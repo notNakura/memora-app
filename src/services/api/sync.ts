@@ -22,10 +22,9 @@ export type PushResponse = { results: ChangeResult[]; conflicts: number };
 export type PullResponse = { cursor: string; tables: Record<string, SyncRow[]> };
 
 export const syncApi = {
+  /** Always asks for what was failed (failed_question); a server that does not know it sends the rest. */
   pull: (accessToken: string, since: string | null) =>
-    request<PullResponse>(since ? `/sync/pull?since=${encodeURIComponent(since)}` : '/sync/pull', {
-      token: accessToken,
-    }),
+    request<PullResponse>(`/sync/pull?${since ? `since=${encodeURIComponent(since)}&` : ''}failedQuestions=true`, { token: accessToken }),
   push: (accessToken: string, body: PushRequest) =>
     request<PushResponse>('/sync/push', { method: 'POST', body, token: accessToken }),
 };
