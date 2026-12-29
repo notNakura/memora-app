@@ -5,17 +5,19 @@ import { colors, fonts, sizes } from '../theme';
 type Props = {
   label: string;
   onPress: () => void;
+  /** When the label alone does not say what it is about; it starts with the label. */
+  accessibilityLabel?: string;
   /** secondary: muted link (design "¿Olvidaste tu contraseña?"). primary: white, for the main way out. */
   tone?: 'primary' | 'secondary';
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function TextLink({ label, onPress, tone = 'secondary', accessibilityHint, style }: Props) {
+export function TextLink({ label, onPress, tone = 'secondary', accessibilityLabel = label, accessibilityHint, style }: Props) {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
       hitSlop={8}

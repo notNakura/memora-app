@@ -7,9 +7,10 @@ import type { SyncDatabase } from '../../services/sync/database';
 import { type DiagnosticOffer, readDeckOffer } from './diagnostic';
 import { OfferCard } from './OfferCard';
 
-export function DeckDiagnostic({ userId, deckId, onStart }: { userId: number; deckId: number; onStart: () => void }) {
+/** The pending diagnostic of a deck; null without one, undefined until it is known. */
+export function useDeckOffer(userId: number, deckId: number): DiagnosticOffer | null | undefined {
   const db: SyncDatabase = useSQLiteContext();
-  const [offer, setOffer] = useState<DiagnosticOffer | null>(null);
+  const [offer, setOffer] = useState<DiagnosticOffer | null>();
   useFocusEffect(
     useCallback(() => {
       // Without it, the deck is studied as always.
@@ -18,5 +19,9 @@ export function DeckDiagnostic({ userId, deckId, onStart }: { userId: number; de
       return onSyncFinished(read);
     }, [db, userId, deckId]),
   );
+  return offer;
+}
+
+export function DeckDiagnostic({ offer, onStart }: { offer: DiagnosticOffer | null | undefined; onStart: () => void }) {
   return offer ? <OfferCard title="Antes de empezar, ¿qué ya sabes?" questions={offer.questions} onStart={onStart} /> : null;
 }

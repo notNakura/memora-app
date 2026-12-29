@@ -38,7 +38,7 @@ const PUBLISH_WAIT_MS = 60_000;
 export const SPENT_ID =
   'Este mazo ya se había publicado y después se eliminó. Si lo quieres de nuevo, publícalo otra vez.';
 
-/** A deck holds up to 500 cards: Míos says the first problems, the form marks all of them. */
+/** A deck holds up to 500 cards: Mis mazos says the first problems, the form marks all of them. */
 const MAX_PROBLEMS = 2;
 /** What the server said of each field ("Tarjeta 3: falta el reverso."), instead of its general message. */
 function reasonOf(reason: string, fields: Record<string, string>) {
@@ -133,6 +133,8 @@ export type DraftSummary = {
   name: string;
   subjectName: string | null;
   cardCount: number;
+  /** Only for the person: it is saved, not published. */
+  isPrivate: boolean;
   /** `queued` is published by the next sync with a connection; `sent` was sent and waits for the answer. */
   status: 'draft' | 'queued' | 'sent' | 'rejected';
   reason: string | null;
@@ -140,17 +142,22 @@ export type DraftSummary = {
 
 /** Drafts of the person in one institution, the latest first. */
 export async function listDrafts(db: SyncDatabase, { userId, institutionId }: DraftOwner): Promise<DraftSummary[]> {
-  const rows = await db.getAllAsync<DraftSummary & { fields: string | null }>(
+  const rows = await db.getAllAsync<Omit<DraftSummary, 'isPrivate'> & { isPrivate: number; fields: string | null }>(
     `SELECT p.record_id AS draftId, json_extract(p.payload_json, '$.deck.name') AS name, s.name AS subjectName,
             json_array_length(p.payload_json, '$.deck.cards') AS cardCount, p.rejected_reason AS reason,
             json_extract(p.payload_json, '$.fields') AS fields,
+            json_extract(p.payload_json, '$.deck.visibility') = 'private' AS isPrivate,
             CASE WHEN p.rejected_reason IS NOT NULL THEN 'rejected' WHEN json_extract(p.payload_json, '$.sent') THEN 'sent'
                  WHEN json_extract(p.payload_json, '$.publish') THEN 'queued' ELSE 'draft' END AS status
        FROM pending_change p LEFT JOIN subject s ON s.subject_id = json_extract(p.payload_json, '$.deck.subjectId')
       WHERE ${IS_DRAFT} AND json_extract(p.payload_json, '$.institution_id') = ? ORDER BY p.change_id DESC`,
     [userId, institutionId],
   );
-  return rows.map(({ fields, ...draft }) => ({ ...draft, reason: draft.reason && reasonOf(draft.reason, JSON.parse(fields ?? '{}')) }));
+  return rows.map(({ fields, isPrivate, ...draft }) => ({
+    ...draft,
+    isPrivate: Boolean(isPrivate),
+    reason: draft.reason && reasonOf(draft.reason, JSON.parse(fields ?? '{}')),
+  }));
 }
 
 /** Drafts the person asked to publish and the server has not confirmed; the rejected ones wait for the person. */
@@ -256,7 +263,8 @@ export async function publishDrafts({ db, call, userId }: SyncDeps, outcome: Syn
       }
       outcome.rejected += 1;
       if (holds.get(draftId) !== 'publishing') {
-        notices.add(`No se publicó el mazo «${payload.deck.name}». Ábrelo en Mazos, en Míos, para ver el motivo y corregirlo.`);
+        const { name, visibility } = payload.deck;
+        notices.add(`No se ${visibility === 'private' ? 'guardó' : 'publicó'} el mazo «${name}». Ábrelo en Mazos, en Mis mazos, para ver el motivo y corregirlo.`);
       }
     }
   }

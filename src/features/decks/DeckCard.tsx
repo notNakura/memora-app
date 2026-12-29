@@ -3,9 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Card3D } from '../../components/Card3D';
 import { ShieldCheckIcon } from '../../components/icons';
 import { colors, fonts, radius } from '../../theme';
-import { percentLabel, percentText, plural } from '../teacher/texts';
+import { plural } from '../teacher/texts';
 import type { DeckSummary } from './deckList';
 import type { LockedUnit } from './lockedUnits';
+import { masteryText } from './masteryText';
 
 function examText(days: number) {
   if (days === 0) return 'Examen hoy';
@@ -38,15 +39,12 @@ export function DeckCard({ deck, highlighted, showMastery, onPress }: Props) {
     ...(deck.isEndorsed ? ['Avalado por el profesor'] : []),
     ...(author ? [author] : []),
     ...(locked ? [locked] : []),
-    ...(showMastery ? [`Dominio: ${percentLabel(deck.mastery)}`] : []),
+    ...(showMastery ? [masteryText(deck)] : []),
   ].join('. ');
   const tone = highlighted ? onLight : onDark;
   return (
     <Card3D tone={highlighted ? 'white' : 'dark'} contentStyle={styles.card} onPress={onPress} accessibilityLabel={label}>
-      <View style={styles.row}>
-        <Text style={[styles.name, { color: tone.name }]}>{deck.name}</Text>
-        {showMastery ? <Text style={[styles.percent, { color: tone.percent }]}>{percentText(deck.mastery)}</Text> : null}
-      </View>
+      <Text style={[styles.name, { color: tone.name }]}>{deck.name}</Text>
       <Text style={[styles.details, { color: tone.details }]}>{details.join(' · ')}</Text>
       {deck.isEndorsed ? (
         <View style={styles.endorsement}>
@@ -60,9 +58,12 @@ export function DeckCard({ deck, highlighted, showMastery, onPress }: Props) {
       ) : null}
       {locked ? <Text style={[styles.details, { color: tone.details }]}>{locked}</Text> : null}
       {showMastery ? (
-        <View style={[styles.track, { backgroundColor: tone.track }]}>
-          <View testID="mastery-fill" style={[styles.fill, { width: `${deck.mastery ?? 0}%` }]} />
-        </View>
+        <>
+          <View style={[styles.track, { backgroundColor: tone.track }]}>
+            <View testID="mastery-fill" style={[styles.fill, { width: `${deck.mastery ?? 0}%` }]} />
+          </View>
+          <Text style={[styles.mastery, { color: tone.mastery }]}>{masteryText(deck)}</Text>
+        </>
       ) : null}
     </Card3D>
   );
@@ -71,26 +72,25 @@ export function DeckCard({ deck, highlighted, showMastery, onPress }: Props) {
 const onLight = {
   name: colors.textOnLight,
   details: colors.textSecondaryOnLight,
-  percent: colors.tealText,
+  mastery: colors.tealText,
   endorsed: colors.tealText,
   track: '#E3E6F0',
 };
 const onDark = {
   name: colors.textOnDark,
   details: colors.textSecondaryOnDark,
-  percent: colors.textSecondaryOnDark,
+  mastery: colors.textSecondaryOnDark,
   endorsed: colors.mint,
   track: colors.surfaceEdge,
 };
 
 const styles = StyleSheet.create({
   card: { paddingVertical: 18, gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  name: { flex: 1, fontFamily: fonts.display, fontSize: 20 },
-  percent: { fontFamily: fonts.bodySemi, fontSize: 13 },
+  name: { fontFamily: fonts.display, fontSize: 20 },
   details: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19 },
   endorsement: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   endorsementText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   track: { height: 8, borderRadius: radius.pill, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.teal },
+  mastery: { fontFamily: fonts.bodySemi, fontSize: 13, lineHeight: 18 },
 });

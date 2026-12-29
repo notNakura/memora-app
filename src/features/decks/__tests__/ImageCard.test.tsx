@@ -132,12 +132,12 @@ it('creates a card with a photo and its zones without dragging anything, and pub
   await press('Quitar la zona 2');
   await press('Guardar tarjeta');
 
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(upload).toHaveBeenCalledTimes(1);
   expect(create.mock.calls[0][2].cards).toEqual([
     { type: 'image_occlusion', unitId: null, front: 'Partes de la célula', imageId: 'new', zones: [{ ...zone('Núcleo', 0.37), height: 0.1 }, zone('Membrana', 0.35, 0.4)] },
   ]);
-  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=published/));
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=private/));
 });
 
 it('a zone is dragged, and its corner changes its size, always inside the photo', async () => {
@@ -187,7 +187,7 @@ it('without a connection the draft keeps the photo and the zones, also if the ph
   await load();
   expect(screen.getByLabelText('Qué hay en la zona 1').props.value).toBe('Núcleo');
   await press('Guardar tarjeta');
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/saved=queued/));
   await second.unmount();
   online = true;
@@ -222,7 +222,7 @@ it('a photo that is no longer on the phone is said in its card, with the zones k
   await write('Qué hay en la zona 1', 'Núcleo');
   await press('Guardar tarjeta');
   emptyPhone();
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(create).not.toHaveBeenCalled();
   await press('Corregir la tarjeta 1');
   expect(screen.getAllByText(PHOTO_GONE).length).toBeGreaterThan(0);
@@ -230,7 +230,7 @@ it('a photo that is no longer on the phone is said in its card, with the zones k
   await load();
   expect(screen.getByText(IMAGE_FIELD_TEXTS.zonesKept)).toBeTruthy();
   await press('Guardar tarjeta');
-  await press('Publicar mazo');
+  await press('Guardar mazo');
   expect(create.mock.calls[0][2].cards).toMatchObject([{ imageId: 'new', zones: [zone('Núcleo')] }]);
 });
 

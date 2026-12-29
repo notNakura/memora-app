@@ -10,7 +10,7 @@ import type { SectionSummary } from '../../services/api/teacher';
 import { colors, fonts } from '../../theme';
 import { Bar, EmptyState, LoadGate, OutdatedNotice, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { percentLabel, percentText, plural } from './texts';
+import { MASTERY_NOTE, percentLabel, percentText, plural } from './texts';
 
 type Props = {
   client: TeacherClient;
@@ -99,6 +99,7 @@ function SectionCard({ section, onOpen }: { section: SectionSummary; onOpen: () 
           {section.pendingCount > 0 ? ` · ${section.pendingCount} por confirmar` : ''}
         </Text>
         <SectionTitleOnLight>Dominio promedio por unidad</SectionTitleOnLight>
+        <Text style={t.onLightSecondary}>{MASTERY_NOTE}</Text>
         {section.units.length === 0 ? (
           <Text style={t.onLightSecondary}>Esta materia aún no tiene unidades.</Text>
         ) : (

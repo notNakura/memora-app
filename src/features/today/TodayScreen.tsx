@@ -19,10 +19,10 @@ import { CurrentCard, PlanCard } from '../assessments/AssessScreen';
 import type { Pending } from '../assessments/pendingWork';
 import type { ChallengeOffer } from '../challenge/challenge';
 import { OfferCard } from '../challenge/OfferCard';
+import { masteryText } from '../decks/masteryText';
 import { plural } from '../review/reviewTexts';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { LoadGate, type Loaded, SectionTitle } from '../teacher/parts';
-import { percentLabel, percentText } from '../teacher/texts';
 import type { TodayData, TodayDeck } from './todayData';
 import { compositionText, DONE_TITLE, doneText, examText, greeting, NO_DECKS, NO_DECKS_IN_SECTION, NO_MORE_REVIEWS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
@@ -200,12 +200,13 @@ function Decks({ decks, onOpen, onOpenAll }: { decks: TodayDeck[]; onOpen: (deck
   );
 }
 
-function DeckTile({ deck: { name, daysToExam, mastery }, width, onPress }: { deck: TodayDeck; width: number; onPress: () => void }) {
+function DeckTile({ deck, width, onPress }: { deck: TodayDeck; width: number; onPress: () => void }) {
+  const { name, daysToExam, mastery } = deck;
   const exam = daysToExam === null ? null : examText(daysToExam);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[name, ...(exam ? [exam] : []), `Dominio: ${percentLabel(mastery)}`].join('. ')}
+      accessibilityLabel={[name, ...(exam ? [exam] : []), masteryText(deck)].join('. ')}
       onPressIn={tapFeedback}
       onPress={onPress}
       style={{ width }}
@@ -218,7 +219,7 @@ function DeckTile({ deck: { name, daysToExam, mastery }, width, onPress }: { dec
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${mastery ?? 0}%` }]} />
             </View>
-            <Text style={styles.percent}>{percentText(mastery)}</Text>
+            <Text style={styles.percent}>{masteryText(deck)}</Text>
           </View>
         </Surface3D>
       )}
@@ -256,8 +257,8 @@ const styles = StyleSheet.create({
   tileFace: { gap: 8, paddingVertical: 16, paddingHorizontal: 18 },
   tileExam: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.amber },
   tileName: { fontFamily: fonts.displaySemi, fontSize: 18, color: colors.textOnDark },
-  tileProgress: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' },
-  track: { flex: 1, height: 6, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: colors.surfaceEdge },
+  tileProgress: { gap: 8, marginTop: 'auto' },
+  track: { height: 6, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: colors.surfaceEdge },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.teal },
   percent: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.textSecondaryOnDark },
 });

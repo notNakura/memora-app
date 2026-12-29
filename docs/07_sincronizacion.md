@@ -102,7 +102,7 @@
   sincronización; sin conexión, en cambio, se sigue intentando cada 5 minutos.
 - Un borrador abierto en el formulario no se publica hasta que se cierre o se pida publicar.
 - **La aplicación pasa a segundo plano con el formulario abierto:** lo escrito, también la tarjeta a medias, se guarda en el
-  teléfono, porque puede cerrarla. Un mazo nuevo queda como borrador en Míos. Los cambios a un mazo publicado quedan en una
+  teléfono, porque puede cerrarla. Un mazo nuevo queda como borrador en Mis mazos. Los cambios a un mazo publicado quedan en una
   fila de `pending_change` (tabla `deck`, registro `edit:<mazo>`) que nunca se envía: Editar mazo los recupera sobre lo que
   tenga el servidor. Al descartar lo escrito, también una tarjeta a medias, el teléfono queda como estaba
   antes de esa copia: un borrador en cola vuelve a la cola.

@@ -89,7 +89,7 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
 
 it('lists the decks of the active institution and opens one or all of them', async () => {
   await open();
-  await fireEvent.press(await screen.findByRole('button', { name: 'Modelo ER. Dominio: sin datos todavía' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Modelo ER. Aún sin repasar' }));
   expect(mockRouter.push.mock.calls).toEqual([['/deck/1']]);
   expect(screen.queryByText('Verbos')).toBeNull();
   await act(async () => mockFocus());

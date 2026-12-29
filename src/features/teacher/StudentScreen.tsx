@@ -15,7 +15,7 @@ import type { StudentPerformance } from '../../services/api/teacher';
 import { colors, fonts, radius } from '../../theme';
 import { Bar, LoadGate, SectionTitle, TeacherFrame, teacherStyles as t, useLoad } from './parts';
 import type { TeacherClient } from './teacherClient';
-import { daysAgoText, decimalText, errorMessage, formatNationalId, percentLabel, percentText, plural } from './texts';
+import { daysAgoText, decimalText, errorMessage, formatNationalId, MASTERY_NOTE, percentLabel, percentText, plural } from './texts';
 
 type Props = {
   client: TeacherClient;
@@ -115,7 +115,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                     <Text style={[t.onLightStrong, t.grow]}>Dominio general</Text>
                     {p.overall === null ? null : <Text style={styles.overall}>{percentText(p.overall)}</Text>}
                   </View>
-                  {p.overall === null ? <Text style={t.onLightSecondary}>Aún no ha repasado</Text> : null}
+                  <Text style={t.onLightSecondary}>{p.overall === null ? 'Aún no ha repasado' : MASTERY_NOTE}</Text>
                   {p.units.map((u) => {
                     const name = `Unidad ${u.number} · ${u.name}`;
                     return (

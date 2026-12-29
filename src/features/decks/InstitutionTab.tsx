@@ -15,6 +15,8 @@ const toCard = ({ subject, ...deck }: CatalogDeck) => ({
   subjectName: subject.name,
   daysToExam: null,
   mastery: null,
+  inReview: 0,
+  learning: 0,
   lockedUnits: [],
 });
 

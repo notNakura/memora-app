@@ -33,7 +33,7 @@ import { saveExamDate } from '../deckDetail';
 import { DeckDetailScreen } from '../DeckDetailScreen';
 import { localDay, readDeckLists } from '../deckList';
 import { examNote } from '../ExamDateCard';
-import { DETAIL_TEXTS, useDeckDetail, type DeckClient } from '../useDeckDetail';
+import { copyName, DETAIL_TEXTS, useDeckDetail, type DeckClient } from '../useDeckDetail';
 
 const STUDENT = 3;
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -57,7 +57,7 @@ const detail = (deckId: number, over: Partial<DeckDetail> = {}): DeckDetail => (
 });
 
 let fixture: Awaited<ReturnType<typeof openNodeDb>>;
-let client: { detail: jest.Mock; copy: jest.Mock; delete: jest.Mock };
+let client: { detail: jest.Mock; copy: jest.Mock; rename: jest.Mock; delete: jest.Mock };
 let online: boolean;
 let sent: OutgoingChange[];
 let subscribed: Record<string, unknown>[];
@@ -96,9 +96,10 @@ const settle = (work: () => unknown = () => undefined) =>
     for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
   });
 
+let diagnosticPending: boolean;
 function Probe({ deckId, onOpenDeck }: { deckId: number; onOpenDeck: () => void }) {
   const deck = useDeckDetail(fixture.db, { userId: STUDENT, institutionId: 1, role: 'student', deckId }, client as DeckClient);
-  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} onPractice={onPractice} report={(card) => <Text>{`Reportar ${card.cardId}`}</Text>} />;
+  return <DeckDetailScreen role="student" deck={deck} onBack={jest.fn()} onOpenDeck={onOpenDeck} onEdit={jest.fn()} onDeleted={onDeleted} onPractice={onPractice} diagnosticPending={diagnosticPending} report={(card) => <Text>{`Reportar ${card.cardId}`}</Text>} />;
 }
 const onOpenDeck = jest.fn();
 const onDeleted = jest.fn();
@@ -126,9 +127,10 @@ beforeEach(async () => {
     INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (6, 3, 1, 'Mis apuntes');
     PRAGMA foreign_keys = ON;`);
   online = true;
+  diagnosticPending = false;
   sent = [];
   subscribed = [];
-  client = { detail: jest.fn(async (id: number) => detail(id)), copy: jest.fn(async () => 40), delete: jest.fn(async () => undefined) };
+  client = { detail: jest.fn(async (id: number) => detail(id)), copy: jest.fn(async () => 40), rename: jest.fn(async () => undefined), delete: jest.fn(async () => undefined) };
   const deps = { db: fixture.db, api: syncApi, call: <T,>(fn: (t: string) => Promise<T>) => fn('tok'), userId: STUDENT, device: 'Web' };
   unregister = registerSyncRunner(() => syncAfterChange(deps));
   onOpenDeck.mockClear();
@@ -143,6 +145,9 @@ it('someone else’s deck: author, endorsement, units and preview; adding it dow
   expect(screen.getByText('Avalado por Prof. María Hernández')).toBeTruthy();
   expect(screen.getByText('1 · Dependencias')).toBeTruthy();
   expect(screen.getByText('Sin unidad')).toBeTruthy();
+  // Only the question, until it is touched.
+  expect(screen.queryByText('Sin dependencias transitivas.')).toBeNull();
+  await press('¿Qué exige 3FN?');
   expect(screen.getByText('Sin dependencias transitivas.')).toBeTruthy();
   // The exam date belongs to the decks the person studies.
   expect(screen.queryByText('Mi fecha de examen')).toBeNull();
@@ -167,6 +172,7 @@ it('the preview shows the image of a card and its zones: of the catalog when the
   const card = { cardId: 90, type: 'image_occlusion', front: 'La célula', back: 'Núcleo · Membrana', imageId: 'img', zones };
   client.detail.mockResolvedValue(detail(5, { preview: [card] }));
   const view = await show(5);
+  await press('La célula');
   expect(screen.getByRole('image', { name: 'Imagen con 2 zonas destapadas' })).toBeTruthy();
   expect(screen.getByLabelText('Zona 2: Membrana')).toBeTruthy();
   await view.unmount();
@@ -175,6 +181,7 @@ it('the preview shows the image of a card and its zones: of the catalog when the
   fixture.raw.prepare("UPDATE card SET type = 'image_occlusion', image_id = 'img', image_zones = ? WHERE card_id = 10").run(JSON.stringify(zones.slice(0, 1)));
   client.detail.mockRejectedValue(offline());
   await show(1);
+  await press('a');
   expect(screen.getByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeTruthy();
   expect(mockCall).not.toHaveBeenCalled();
 });
@@ -226,6 +233,7 @@ it('Copiar: a retry after a lost answer, even after closing the app, repeats the
   client.copy.mockRejectedValueOnce(offline());
   const view = await show(5);
   await press('Copiar');
+  await press('Crear copia');
   expect(screen.getByText(DETAIL_TEXTS.copyOffline)).toBeTruthy();
   await view.unmount();
   // It is in the database, not in memory, and it is not another change to send.
@@ -233,16 +241,52 @@ it('Copiar: a retry after a lost answer, even after closing the app, repeats the
     { table_name: 'deck', record_id: client.copy.mock.calls[0][1] },
   ]);
 
+  // The copy was made, but its name did not arrive: it is not done yet.
+  client.rename.mockRejectedValueOnce(offline());
   await show(5);
   await press('Copiar');
+  await press('Crear copia');
+  expect(screen.getByText(DETAIL_TEXTS.copyOffline)).toBeTruthy();
+  await press('Crear copia');
+  expect(client.rename.mock.calls).toEqual([[40, 'Copia de Normalización'], [40, 'Copia de Normalización']]);
   expect(sent).toEqual([]);
   expect(fixture.all('SELECT * FROM pending_change')).toEqual([]);
-  const [first, second] = client.copy.mock.calls.map(([, clientId]) => clientId);
-  expect(first).toMatch(/^[0-9a-f-]{36}$/);
-  expect(second).toBe(first);
+  const clientIds = client.copy.mock.calls.map(([, clientId]) => clientId);
+  expect(clientIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(clientIds).toEqual([clientIds[0], clientIds[0], clientIds[0]]);
+  expect(screen.getByText('Creamos «Copia de Normalización». Es privada: solo tú la ves.')).toBeTruthy();
   expect(button('Copiar')).toBeNull();
   await press('Abrir mi copia');
   expect(onOpenDeck).toHaveBeenCalledWith(40);
+});
+
+it('Copiar explains what it is for before doing it, and can be cancelled', async () => {
+  await show(5);
+  await press('Copiar');
+  expect(screen.getByText(/^Sirve para cambiar sus tarjetas a tu manera sin tocar el original\. Se llamará «Copia de Normalización»/)).toBeTruthy();
+  expect(screen.getByText(/^Las tarjetas de la copia se repasan aparte/)).toBeTruthy();
+  await press('Cancelar');
+  expect(client.copy).not.toHaveBeenCalled();
+  expect(copyName('x'.repeat(99))).toHaveLength(100);
+  expect(copyName(`${'x'.repeat(90)}🧬`)).toBe(`Copia de ${'x'.repeat(90)}`);
+});
+
+it('the answers wait for the diagnostic of a deck that is studied, and for its cards', async () => {
+  diagnosticPending = true;
+  const view = await show(1);
+  expect(screen.getByText('Podrás ver las respuestas cuando respondas la diagnóstica.')).toBeTruthy();
+  expect(screen.getByText('¿Qué exige 3FN?')).toBeTruthy();
+  expect(button('¿Qué exige 3FN?')).toBeNull();
+  expect(screen.queryByText(/Reportar/)).toBeNull();
+  await view.unmount();
+
+  // Being added, nobody knows yet whether it has one.
+  diagnosticPending = false;
+  await show(5);
+  online = false;
+  await press('Agregar a mis mazos');
+  expect(screen.getByText('Podrás ver las respuestas cuando se descargue el mazo.')).toBeTruthy();
+  expect(button('¿Qué exige 3FN?')).toBeNull();
 });
 
 it('the personal exam date is saved, changed and removed without connection, and sent later', async () => {
@@ -267,7 +311,7 @@ it('the personal exam date is saved, changed and removed without connection, and
     ['insert', undefined],
     ['update', inDays(5)],
     ['update', inDays(9)],
-    // Nothing is left: if the teacher unassigns the deck, it does not stay in Míos.
+    // Nothing is left: if the teacher unassigns the deck, it does not stay in Mis mazos.
     ['delete', undefined],
   ]);
   expect(fixture.all('SELECT * FROM deck_subscription')).toEqual([]);
@@ -362,13 +406,21 @@ it.each([
   expect(examNote(exam)).toBe(text);
 });
 
-it('offers to report each card of someone else’s deck; the author corrects their own', async () => {
+it('offers to report the open card of someone else’s deck; the author corrects their own', async () => {
+  const other = { cardId: 91, type: 'basic', front: '¿Y 2FN?', back: 'Sin dependencias parciales.' };
+  client.detail.mockResolvedValue(detail(5, { preview: [...detail(5).preview, other] }));
   const view = await show(5);
+  expect(screen.queryByText(/Reportar/)).toBeNull();
+  await press('¿Y 2FN?');
+  expect(screen.getByText('Reportar 91')).toBeTruthy();
+  await press('¿Qué exige 3FN?');
+  expect(screen.queryByText('Reportar 91')).toBeNull();
   expect(screen.getByText('Reportar 90')).toBeTruthy();
   await view.unmount();
   client.detail.mockImplementation(async (id: number) => detail(id, { isOwn: true }));
   await show(6);
-  expect(screen.getByText('¿Qué exige 3FN?')).toBeTruthy();
+  await press('¿Qué exige 3FN?');
+  expect(screen.getByText('Sin dependencias transitivas.')).toBeTruthy();
   expect(screen.queryByText('Reportar 90')).toBeNull();
 });
 
