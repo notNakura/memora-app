@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSession } from '../auth/session';
 import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
+import { useCheckRequests } from '../onboarding/useCheckRequests';
 import { ProfilePlaceholder } from './ProfilePlaceholder';
 import { ShellPlaceholder } from './ShellPlaceholder';
 import { SHELL_TABS, type ShellName } from './shells';
@@ -48,6 +49,7 @@ export function SettingsRoute() {
 export function InstitutionsRoute() {
   const { user, signupChoice, activeInstitutionId, activeRole, setActiveInstitution, previewInstitution, joinInstitution, signOut } =
     useSession();
+  const checkRequests = useCheckRequests();
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code?: string }>();
   if (!user) return null;
@@ -66,6 +68,7 @@ export function InstitutionsRoute() {
       initialCode={typeof code === 'string' ? code : undefined}
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
+      onCheckRequests={checkRequests}
       onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={() => router.back()}
     />

@@ -43,7 +43,9 @@ Dos columnas sin encabezado (anverso, reverso), compatible con exportaciones de 
 # 2. Lista de inscritos (CSV)
 
 Plantilla: `docs/plantilla_inscritos.csv`. La carga el administrador (para la institución o un área) o el
-profesor (para su sección) desde Usuarios o desde Invitar a la sección.
+profesor (para su sección) desde Usuarios o desde Invitar a la sección. Las dos pantallas explican las
+columnas y ofrecen «Descargar plantilla»: sus filas de ejemplo llevan una cédula que el servidor no acepta, para que
+cargarla sin cambios no cree cuentas.
 
 | Columna | Obligatoria | Contenido | Destino |
 |---|---|---|---|
@@ -72,4 +74,5 @@ Reglas:
   teléfono o se pega su contenido.
 - Vista previa con las filas válidas y las que tienen error antes de confirmar; la carga queda en la bitácora.
 - Las membresías `invited` se activan solo cuando la persona **verifica ese mismo correo** al registrarse
-  (`docs/01_producto.md`, Registro).
+  (`docs/01_producto.md`, Registro). Memora no les escribe: al terminar la carga, la aplicación le dice al responsable que
+  les pida crear su cuenta con ese correo.

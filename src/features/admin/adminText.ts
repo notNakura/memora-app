@@ -394,14 +394,13 @@ export function auditDescription(entry: AuditEntry): string {
   }
 }
 
-/** Actions done for one student, always with a reason. */
+/** Actions done for one student, always with a reason. It may be about their health: the log only says that there is one. */
 const WITH_REASON = ['exception_granted', 'unit_unlocked'];
 
-/** Second line of a log entry: the file of an import or the reason of the extra time, or nothing extra, then the time. */
+/** Second line of a log entry: the file of an import, that there is a reason, or nothing extra, then the time. */
 export function auditDetail(entry: AuditEntry, now?: Date): string {
   const file = entry.action === 'roster_imported' ? field(entry.newValue, 'fileName') : '';
-  const reason = WITH_REASON.includes(entry.action) ? field(entry.newValue, 'reason') : '';
-  const extra = file || (reason && `Motivo: ${reason}`);
+  const extra = file || (WITH_REASON.includes(entry.action) ? 'Motivo registrado' : '');
   const when = whenText(entry.occurredAt, now);
   return extra ? `${extra} · ${when}` : capitalize(when);
 }

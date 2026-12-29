@@ -5,6 +5,8 @@ import { createElement, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, radius } from '../../theme';
 import { CalendarIcon } from '../icons';
+import { TextLink } from '../TextLink';
+import { FieldError } from './FieldError';
 import { fieldStyles } from './fieldStyles';
 
 type Props = {
@@ -14,6 +16,11 @@ type Props = {
   onChange: (isoDate: string) => void;
   minimumDate?: Date;
   maximumDate?: Date;
+  /** Makes the date optional: with one, it can be taken off. */
+  onClear?: () => void;
+  /** What it means without a date ("No vence"). */
+  empty?: string;
+  error?: string;
 };
 
 export const toIsoDate = (d: Date) =>
@@ -29,8 +36,16 @@ const fromIsoDate = (iso: string) => {
   return new Date(y, m - 1, d);
 };
 
-export function DateField({ label, value, onChange, minimumDate, maximumDate }: Props) {
+export function DateField({ label, value, onChange, minimumDate, maximumDate, onClear, empty = 'DD/MM/AAAA', error }: Props) {
   const [open, setOpen] = useState(false);
+  const below = (
+    <>
+      <FieldError message={error} />
+      {value && onClear ? (
+        <TextLink label="Quitar la fecha" accessibilityLabel={`Quitar la fecha: ${label}`} onPress={onClear} style={styles.clear} />
+      ) : null}
+    </>
+  );
 
   if (Platform.OS === 'web') {
     return (
@@ -39,12 +54,15 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate }: 
         {createElement('input', {
           type: 'date',
           'aria-label': label,
+          'aria-invalid': !!error,
           value: value ?? '',
           min: minimumDate ? toIsoDate(minimumDate) : undefined,
           max: maximumDate ? toIsoDate(maximumDate) : undefined,
-          onChange: (e: { target: { value: string } }) => e.target.value && onChange(e.target.value),
-          style: webInputStyle,
+          onChange: (e: { target: { value: string } }) => (e.target.value ? onChange(e.target.value) : onClear?.()),
+          style: { ...webInputStyle, borderColor: error ? colors.amber : colors.inputBorder },
         })}
+        {!value && onClear ? <Text style={styles.empty}>{empty}</Text> : null}
+        {below}
       </View>
     );
   }
@@ -60,13 +78,13 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate }: 
       <Text style={fieldStyles.label}>{label}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ? formatDisplayDate(value) : 'sin indicar'}`}
-        accessibilityHint="Abre el calendario"
+        accessibilityLabel={`${label}: ${value ? formatDisplayDate(value) : (onClear ? empty.toLowerCase() : 'sin indicar')}`}
+        accessibilityHint={error ?? 'Abre el calendario'}
         onPress={() => setOpen(true)}
-        style={[fieldStyles.box, fieldStyles.row, styles.compact]}
+        style={[fieldStyles.box, fieldStyles.row, styles.compact, error ? fieldStyles.focused : null]}
       >
         <Text style={[fieldStyles.text, styles.flex, !value && fieldStyles.placeholder]}>
-          {value ? formatDisplayDate(value) : 'DD/MM/AAAA'}
+          {value ? formatDisplayDate(value) : empty}
         </Text>
         <CalendarIcon color={colors.textOnDark} />
       </Pressable>
@@ -82,6 +100,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate }: 
           locale="es-VE"
         />
       )}
+      {below}
     </View>
   );
 }
@@ -89,6 +108,8 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate }: 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   compact: { paddingHorizontal: 12 },
+  clear: { alignSelf: 'flex-start' },
+  empty: { fontFamily: fonts.body, fontSize: 13, color: colors.textSecondaryOnDark },
 });
 
 const webInputStyle = {
@@ -97,7 +118,8 @@ const webInputStyle = {
   minWidth: 0,
   width: '100%',
   borderRadius: radius.field,
-  border: `2px solid ${colors.inputBorder}`,
+  borderWidth: 2,
+  borderStyle: 'solid',
   background: colors.surface,
   padding: '0 12px',
   fontFamily: fonts.body,

@@ -9,7 +9,7 @@ Imagen: `docs/diagramas_navegacion/navegacion.png` (también en SVG). Los númer
 | Sin sesión | Ingreso (1) |
 | Sesión con correo sin verificar | Verifica tu correo (2) |
 | Correo verificado sin datos personales | Completa tus datos (3) |
-| Sin ninguna membresía activa | Unirse a una sección (5) o Mis instituciones (22), según la elección guardada en el teléfono (por defecto 5, con enlace a 22) |
+| Sin ninguna membresía activa | Unirse a una sección (5) o Mis instituciones (22), según la elección guardada en el teléfono (por defecto 5, con enlace a 22). Un profesor por confirmar que no espera ninguna sección abre siempre 22 |
 | Institución activa con rol de estudiante | Inicio del estudiante (6) |
 | Institución activa con rol de profesor | Panel docente (24) |
 | Institución activa con rol de administrador de la institución | Áreas y administradores (34) |
@@ -43,6 +43,11 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 - **Evaluación diagnóstica (8):** se ofrece al tocar Empezar en Hoy (6), antes de la Sesión de repaso (9), si ese repaso empieza un
   mazo que la tiene, y en Detalle del mazo (18) mientras no se haya empezado. Al terminar o salir vuelve a donde se abrió. Salir
   a la mitad pide confirmar, porque se presenta una sola vez.
+- **Rendimiento por tema (CU-17):** Mi sección (25) → Ver rendimiento por tema abre el dominio promedio de cada unidad de esa
+  sección. No tiene maqueta propia y requiere conexión.
+- **Lapso cerrado:** el Panel docente (24) dice qué lapso cerró y lleva a Secciones archivadas, la misma pantalla de la pestaña
+  Evaluaciones.
+- **Profesor en espera:** en 5 y 22, Actualizar vuelve a preguntar si la institución ya aprobó la solicitud; si lo hizo, abre 24.
 - **Avalar un mazo (CU-07):** Panel docente (24) → Revisar abre los mazos de esa sección que esperan aval → cada uno
   abre todas sus tarjetas con Avalar, que pide confirmar, y Rechazar, que pide un comentario. Estas dos pantallas no tienen maqueta y requieren conexión.
 - **Leer un mazo reportado (CU-29):** Moderación (37) → Abrir el mazo muestra todas sus tarjetas, en solo lectura, con lo que se

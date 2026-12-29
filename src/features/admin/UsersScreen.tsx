@@ -18,6 +18,7 @@ import type { JoinRequest, Member, MemberFilters, RosterResult } from '../../ser
 import { colors, fonts } from '../../theme';
 import { consequence, type Decision, RequestReview } from '../requests/RequestReview';
 import { MAX_ERRORS, moreErrors, RosterFile } from '../roster/RosterFile';
+import { AFTER_IMPORT, RosterGuide } from '../roster/RosterGuide';
 import { LoadGate, OutdatedNotice, useLoad } from '../teacher/parts';
 import { AdminFrame, AdminRow, adminStyles, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
@@ -309,10 +310,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
 
                 {importing ? (
                   <View style={adminStyles.panel}>
-                    <Text style={adminStyles.muted}>
-                      Columnas: cedula, nombres, apellidos, correo y, si quieres, rol (estudiante o profesor) y seccion.
-                      Hasta 2000 filas.
-                    </Text>
+                    <RosterGuide kind="institution" />
                     <RosterFile
                       file={file}
                       disabled={busy}
@@ -385,12 +383,12 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
                               setFile(null);
                               show(
                                 'imported',
-                                importSummary({
+                                `${importSummary({
                                   fileName: sent.roster.fileName,
                                   created: sent.roster.created,
                                   loaded: sent.roster.loaded,
                                   errors: sent.roster.errorCount,
-                                }),
+                                })} ${AFTER_IMPORT}`,
                               );
                             }}
                           />
@@ -463,7 +461,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
             ) : (
               requests.map((r) => (
                 <View key={r.membershipId} style={styles.list}>
-                  <AdminRow title={r.name} line={`${requestLine(r.role)} · ${rosterTag(r)}`}>
+                  <AdminRow title={r.name} line={`${requestLine(r.role)} · ${rosterTag(r)}`} detail={r.email}>
                     <PillButton
                       label="Confirmar"
                       tone="amber"

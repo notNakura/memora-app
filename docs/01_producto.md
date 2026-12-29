@@ -17,7 +17,7 @@ institución y profesora o administradora en otra.
 
 | Rol | Qué hace |
 |---|---|
-| Administrador de la institución | Registra la institución (queda como primer administrador), crea áreas, nombra administradores de área, define el modo de ingreso, carga la lista de inscritos (CSV), atiende solicitudes, consulta cuántos estudiantes hay por sexo y edad (sin los grupos de menos de 5 personas), modera mazos públicos y consulta la bitácora. Una institución nunca se queda sin administrador |
+| Administrador de la institución | Registra la institución (queda como primer administrador), sigue sus primeros pasos (área, lapso, materia, sección, profesor y código), crea áreas, nombra administradores de área, define el modo de ingreso, carga la lista de inscritos (CSV), atiende solicitudes, consulta cuántos estudiantes hay por sexo y edad (sin los grupos de menos de 5 personas), modera mazos públicos y consulta la bitácora. Una institución nunca se queda sin administrador |
 | Administrador de área | Solo las materias, unidades y secciones de su área (facultad, escuela o programa), incluido asignar el profesor de cada sección. No gestiona lapsos, usuarios, solicitudes de ingreso a la institución ni moderación. Arranca en Gestión académica (35) |
 | Profesor | Trabaja en las secciones que tiene asignadas: invita con código, enlace o QR, elige el modo de ingreso, aprueba solicitudes, crea y asigna mazos, avala mazos de estudiantes, crea evaluaciones, ve notas y el desempeño de cada estudiante, atiende reportes, concede tiempo extra o desbloquea unidades |
 | Estudiante | Se une a secciones (código, enlace o QR), repasa, presenta diagnóstico, Reto de dominio y evaluaciones, crea y comparte mazos, consulta su progreso |

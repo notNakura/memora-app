@@ -1,7 +1,9 @@
 // Admin screens (34, 36, 37) connected to the session: the active institution where the person is an
 // active admin, and the admin API bound to it with the session's withAccess.
+import { useRouter, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import type { User } from '../../services/api/client';
+import { academicHref } from '../academic/AcademicRoute';
 import { useSession } from '../auth/session';
 import { NoticesButton } from '../notifications/NoticesButton';
 import { ShellPlaceholder } from '../shell/ShellPlaceholder';
@@ -51,11 +53,23 @@ const NotAdmin = ({ title, screen }: { title: string; screen: number }) => (
   <ShellPlaceholder title={title} screens={[screen]} />
 );
 
+const USERS = '/admin/users' as Href;
+
 /** Áreas y administradores (34). */
 export function AreasRoute() {
+  const router = useRouter();
   const { context, service, visits } = useAdmin();
   if (!context || !service || !context.institutionAdmin) return <NotAdmin title="Áreas y administradores" screen={34} />;
-  return <AreasScreen key={context.institutionId} institutionName={context.institutionName} service={service} visits={visits} action={<NoticesButton />} />;
+  return (
+    <AreasScreen
+      key={context.institutionId}
+      institutionName={context.institutionName}
+      service={service}
+      visits={visits}
+      action={<NoticesButton />}
+      onOpenStep={(target) => router.navigate(target === 'users' ? USERS : academicHref(target))}
+    />
+  );
 }
 
 /** Usuarios (36); an area admin only sees the requests of its areas. */

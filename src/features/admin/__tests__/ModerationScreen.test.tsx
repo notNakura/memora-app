@@ -397,9 +397,10 @@ describe('admin texts', () => {
     expect(auditDescription(entry({ action: 'nueva', tableName: 'unit_unlock' }))).toBe('hizo un cambio');
   });
 
-  it('shows the reason of the extra time', () => {
+  it('says that the extra time and the unlocked unit have a reason, not which one', () => {
     const extra = entry({ action: 'exception_granted', newValue: { extraTimeSec: 600, newClosesAt: null, reason: 'Reposo médico' } });
     expect(auditDescription(extra)).toBe('dio tiempo extra a un estudiante');
-    expect(auditDetail(extra, NOW)).toBe('Motivo: Reposo médico · hoy, 10:12\u00a0a.\u00a0m.');
+    expect(auditDetail(extra, NOW)).toBe('Motivo registrado · hoy, 10:12\u00a0a.\u00a0m.');
+    expect(auditDetail(entry({ action: 'unit_unlocked', newValue: { unitId: 1 } }), NOW)).toContain('Motivo registrado');
   });
 });

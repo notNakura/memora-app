@@ -1,7 +1,16 @@
 // A ScrollView whose content can ask to be seen: a question or a result that appears above or below what the person is
 // looking at would otherwise go unnoticed.
-import { createContext, useCallback, useContext, useRef } from 'react';
-import { ScrollView, type LayoutChangeEvent, type ScrollViewInstance, type ScrollViewProps, type ViewInstance } from 'react-native';
+import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
+import {
+  ScrollView,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ScrollViewProps,
+  type StyleProp,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 const MARGIN = 16;
@@ -57,4 +66,13 @@ export function useRevealed() {
     reveal?.(node.current);
   };
   return { ref: node, onLayout };
+}
+
+/** A form that opens on a long screen: brought into view when it appears. */
+export function Revealed({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View {...useRevealed()} style={style}>
+      {children}
+    </View>
+  );
 }

@@ -58,7 +58,8 @@ export type RequestsSummary = { pending: number; onRoster: number; notOnRoster: 
 export type StudentPerformance = {
   student: { studentId: number; name: string; nationalId: string | null; extendedTime: boolean };
   overall: number | null;
-  units: (UnitMastery & { unlocked: boolean })[];
+  /** `locked`: the student's own phone keeps its new cards back. Missing when the server does not say. */
+  units: (UnitMastery & { unlocked: boolean; locked?: boolean })[];
   lastReviewAt: string | null;
   daysSinceReview: number | null;
   /** Reviews per day, last 7 days, oldest first. */
