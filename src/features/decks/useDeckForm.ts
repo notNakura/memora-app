@@ -7,6 +7,7 @@ import { checkDeck, countThatFit, type DeckErrors, type DeckForm, type FormCard,
 
 export const RECOVERED = 'Recuperamos los cambios que no llegaste a guardar.';
 export const UNITS_REMOVED = 'Las unidades eran de la otra materia: tus tarjetas quedaron sin unidad.';
+export const UNITS_LEFT_OUT = 'Un mazo propio no tiene unidades: tus tarjetas quedaron sin unidad.';
 
 type Message = { tone: 'info' | 'error'; text: string };
 
@@ -68,13 +69,15 @@ export function useDeckForm(opened: DeckForm, subjects: FormSubject[], save: Sav
     if (field) setErrors((e) => ({ ...e, [field]: undefined }));
   }, []);
 
-  const setSubject = (subjectId: number) => {
+  /** Null makes it a personal deck: without a subject, without units and only for the person. */
+  const setSubject = (subjectId: number | null) => {
     if (saving.current) return;
     const units = new Set(subjects.find((s) => s.subjectId === subjectId)?.units.map((u) => u.unitId));
     const foreign = form.cards.some((c) => c.unitId !== null && !units.has(c.unitId));
     const cards = foreign ? form.cards.map((c) => (c.unitId === null || units.has(c.unitId) ? c : { ...c, unitId: null })) : form.cards;
-    change({ subjectId, cards }, 'subjectId');
-    if (foreign) setMessage({ tone: 'info', text: UNITS_REMOVED });
+    const isPersonal = subjectId === null;
+    change({ subjectId, isPersonal, cards, ...(isPersonal && { visibility: 'private' }) }, 'subjectId');
+    if (foreign) setMessage({ tone: 'info', text: subjectId === null ? UNITS_LEFT_OUT : UNITS_REMOVED });
   };
 
   const forgetError = (key: string) => setCardErrors(({ [key]: _, ...rest }) => rest);

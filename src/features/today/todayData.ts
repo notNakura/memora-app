@@ -24,7 +24,7 @@ export type TodayData = {
   };
   /** What was done today and what comes tomorrow; only when there is nothing to review now. */
   summary: DaySummary | null;
-  /** Nearest exam among the decks of every institution. */
+  /** Nearest exam among the decks of every institution and the personal ones, which say their name. */
   exam: { subjectName: string; days: number } | null;
   /** Decks of the active institution, the ones Mazos (17) lists. */
   decks: TodayDeck[];
@@ -45,7 +45,8 @@ function estimatedMinutes(cards: QueueCard[], averageMs: number | null): number 
 const IN_SECTION = `SELECT 1 FROM enrollment e JOIN section s ON s.section_id = e.section_id
   WHERE e.student_id = ? AND e.status = 'active' AND NOT s.is_archived LIMIT 1`;
 
-type Input = { userId: number; institutionIds: number[]; activeInstitutionId: number; now: Date };
+/** `activeInstitutionId` is null for who is in none. */
+type Input = { userId: number; institutionIds: number[]; activeInstitutionId: number | null; now: Date };
 
 export async function loadToday(db: SyncDatabase, { userId, institutionIds, activeInstitutionId, now }: Input): Promise<TodayData> {
   // First of all: it waits for a pull that is being written, so the rest is read after it.
@@ -53,8 +54,8 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
   const average = await db.getFirstAsync<{ ms: number | null }>('SELECT AVG(avg_response_ms) AS ms FROM card_state WHERE student_id = ?', [userId]);
   const streak = await getStreak(db, userId, now);
 
-  const byInstitution = new Map<number, TodayDeck[]>();
-  for (const institutionId of institutionIds) {
+  const byInstitution = new Map<number | null, TodayDeck[]>();
+  for (const institutionId of new Set([activeInstitutionId, ...institutionIds])) {
     const { assigned, mine } = await readDeckLists(db, { userId, institutionId, role: 'student', today: now, withLockedUnits: false });
     byInstitution.set(institutionId, [...new Map([...assigned, ...mine].map((deck) => [deck.deckId, deck])).values()]);
   }
@@ -72,7 +73,7 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
       minutes: estimatedMinutes(cards, average?.ms ?? null),
     },
     summary: cards.length ? null : await loadDaySummary(db, userId, now),
-    exam: all[0] && all[0].daysToExam !== null ? { subjectName: all[0].subjectName, days: all[0].daysToExam } : null,
+    exam: all[0] && all[0].daysToExam !== null ? { subjectName: all[0].subjectName ?? all[0].name, days: all[0].daysToExam } : null,
     decks: (byInstitution.get(activeInstitutionId) ?? []).sort(nearestExamFirst).slice(0, DECKS_SHOWN),
     hasNoDecks: all.length === 0 && !(await studiesSomeDeck(db, userId)),
     inSection: (await db.getFirstAsync(IN_SECTION, [userId])) !== null,

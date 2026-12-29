@@ -12,8 +12,8 @@ import { colors, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { saveCsv } from '../teacher-grades/saveCsv';
 import { plural } from '../teacher/texts';
-import { type CardFile, MAX_ROWS, readCardFile } from './cardCsv';
-import { type FormCard, type FormSubject, GAP, MAX_CARDS } from './deckForm';
+import { type CardFile, type CsvUnits, MAX_ROWS, readCardFile } from './cardCsv';
+import { type FormCard, GAP, MAX_CARDS } from './deckForm';
 import { EXAMPLE_CSV, EXAMPLE_NAME } from './exampleFile';
 
 const COLUMNS = [
@@ -32,7 +32,7 @@ const STEPS = [
 
 type Props = {
   /** Of the subject of the deck; null when it is not chosen yet. */
-  units: FormSubject['units'] | null;
+  units: CsvUnits;
   countThatFit: (cards: FormCard[]) => { count: number; limit: 'cards' | 'size' | null };
   /** Before the phone shows its files: it may close the app meanwhile. */
   onPickFile: () => Promise<void>;

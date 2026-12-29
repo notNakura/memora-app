@@ -12,7 +12,7 @@ import { plural } from '../review/reviewTexts';
 import { LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
 import { CARD_STATES, StateDot, StateDots } from './StateDots';
 import type { Badges, Goal, ProgressData } from './progressData';
-import { cardsText, emptyTexts, goalTexts, masteredUnitsText } from './progressTexts';
+import { cardsText, emptyTexts, goalTexts, masteredUnitsText, scopeText } from './progressTexts';
 
 type Props = {
   state: Loaded<ProgressData>;
@@ -23,9 +23,8 @@ type Props = {
 };
 
 export function ProgressScreen({ state, onRetry, onBack, onReview, onOpenDecks }: Props) {
-  const institution = state.status === 'ready' ? state.data.institution : null;
   return (
-    <TeacherFrame title="Tu progreso" subtitle={institution ? `Tus tarjetas en ${institution.name}` : undefined} onBack={onBack}>
+    <TeacherFrame title="Tu progreso" subtitle={state.status === 'ready' ? scopeText(state.data) : undefined} onBack={onBack}>
       <LoadGate state={state} onRetry={onRetry}>
         {(data) => {
           const empty = emptyTexts(data);
@@ -126,7 +125,7 @@ function Account({ data: { streak, bestStreak, badges } }: { data: ProgressData 
         <Text accessibilityRole="header" style={styles.sectionTitle}>
           Racha e insignias
         </Text>
-        <Text style={typography.secondary}>Son de toda tu cuenta: cuentan los repasos de todas tus instituciones.</Text>
+        <Text style={typography.secondary}>Son de toda tu cuenta: cuentan todos tus repasos, los de tus instituciones y los de tus mazos propios.</Text>
       </View>
       <Card3D tone="dark" contentStyle={styles.streak}>
         <TodayIcon color={colors.amber} size={28} />

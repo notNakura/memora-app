@@ -55,11 +55,10 @@ const EMPTY: Record<LocalTab, Record<DeckRole, { title: string; message: string 
   },
 };
 
-/** Mis mazos of a student without a section: the + button would lead nowhere. */
+/** Mis mazos of a student without a section: what they make is only for them. */
 const NO_SECTION = {
   title: 'Aún no tienes mazos',
-  message:
-    'Para crear uno necesitas una sección, porque cada mazo es de una de sus materias. Únete a la tuya con el código que te dieron. Si ya lo enviaste, espera a que te aprueben.',
+  message: 'Haz el primero con tus propias tarjetas y repásalas en Hoy. No necesitas una sección: será un mazo propio, solo para ti.',
 };
 
 type Props = {
@@ -111,10 +110,10 @@ export function DecksScreen(props: Props) {
             <LoadGate state={state} onRetry={onRetry}>
               {(lists) =>
                 lists[tab].length === 0 && !(tab === 'mine' && lists.drafts.length > 0) ? (
-                  tab === 'mine' && onJoinSection && lists.canCreate === false ? (
+                  tab === 'mine' && lists.inSection === false ? (
                     <View style={styles.list}>
                       <EmptyState {...NO_SECTION} />
-                      <Button3D label="Unirme a una sección" onPress={onJoinSection} />
+                      <Button3D label="Hacer mi primer mazo" onPress={onNewDeck} />
                     </View>
                   ) : (
                     <EmptyState {...EMPTY[tab][role]} />
@@ -133,7 +132,7 @@ export function DecksScreen(props: Props) {
                         onPress={() => onOpenDeck(deck.deckId)}
                       />
                     ))}
-                    {tab === 'mine' && lists.mine.some((d) => d.isOwn) ? (
+                    {tab === 'mine' && lists.mine.some((d) => d.isOwn && d.subjectName !== null) ? (
                       <Button3D label="Reportes de mis tarjetas" size="secondary" tone="dark" onPress={onReports} />
                     ) : null}
                   </View>
@@ -141,7 +140,7 @@ export function DecksScreen(props: Props) {
               }
             </LoadGate>
           )}
-          {tab === 'assigned' && onJoinSection ? <JoinSectionRow onPress={onJoinSection} /> : null}
+          {onJoinSection && (tab === 'assigned' || (tab === 'mine' && state.status === 'ready' && state.data.inSection === false)) ? <JoinSectionRow onPress={onJoinSection} /> : null}
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -190,3 +190,12 @@ it('builds the queue of 5,000 cards in less than one second (RNF-06)', async () 
   expect(result).toMatchObject({ reviewCount: 4000, newCount: 200 });
   expect(elapsed).toBeLessThan(1000);
 });
+
+it('personal decks come with the ones of the institutions, each as a subject of its own', async () => {
+  const { raw, add, queue } = await openStudy();
+  raw.exec("INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (8, 3, NULL, 'Inglés'), (9, 3, NULL, 'Guitarra'), (10, 2, NULL, 'De otra persona')");
+  for (const deck of [1, 8, 9, 10]) for (let i = 0; i < 2; i++) add(deck * 100 + i, deck);
+  expect((await queue()).ids).toEqual([100, 800, 900, 101, 801, 901]);
+  raw.exec("UPDATE institution SET status = 'suspended'");
+  expect((await queue()).ids).toEqual([800, 900, 801, 901]);
+});

@@ -47,7 +47,8 @@ export type CardInput = {
   imageId?: string;
   zones?: Zone[];
 };
-export type DeckInput = { subjectId: number; name: string; visibility: CatalogDeck['visibility']; cards: CardInput[] };
+/** Without a subject it is a personal deck: always `private`, and its cards have no unit. */
+export type DeckInput = { subjectId: number | null; name: string; visibility: CatalogDeck['visibility']; cards: CardInput[] };
 
 /** Only what is sent changes. A card with cardId replaces that card whole, without it is added. */
 export type DeckPatch = Partial<Pick<DeckInput, 'name' | 'visibility'>> & {
@@ -55,6 +56,10 @@ export type DeckPatch = Partial<Pick<DeckInput, 'name' | 'visibility'>> & {
   deletedCardIds?: number[];
 };
 
+/** Where the decks of an institution are, or the personal ones of the account (null), which no institution can reach. */
+export const homeOf = (institutionId: number | null) => (institutionId === null ? '/me' : `/institutions/${institutionId}`);
+
+/** The personal decks have no list, detail nor copy: all of them are on the phone. */
 export const decksApi = {
   list(accessToken: string, institutionId: number, { q, before }: CatalogQuery) {
     const params = [...(q ? [`q=${encodeURIComponent(q)}`] : []), ...(before === null ? [] : [`before=${before}`])];
@@ -64,12 +69,12 @@ export const decksApi = {
   detail: (accessToken: string, institutionId: number, deckId: number) =>
     request<{ deck: DeckDetail }>(`/institutions/${institutionId}/decks/${deckId}`, { token: accessToken }),
   /** `clientId` is generated once per deck: repeating it returns the deck already created. The author's cards start as new. */
-  create: (accessToken: string, institutionId: number, input: DeckInput & { clientId: string }) =>
-    request<{ deck: { deckId: number } }>(`/institutions/${institutionId}/decks`, { method: 'POST', body: input, token: accessToken }),
-  update: (accessToken: string, institutionId: number, deckId: number, patch: DeckPatch) =>
-    request<{ deck: { deckId: number } }>(`/institutions/${institutionId}/decks/${deckId}`, { method: 'PATCH', body: patch, token: accessToken }),
-  delete: (accessToken: string, institutionId: number, deckId: number) =>
-    request<void>(`/institutions/${institutionId}/decks/${deckId}`, { method: 'DELETE', token: accessToken }),
+  create: (accessToken: string, institutionId: number | null, input: DeckInput & { clientId: string }) =>
+    request<{ deck: { deckId: number } }>(`${homeOf(institutionId)}/decks`, { method: 'POST', body: input, token: accessToken }),
+  update: (accessToken: string, institutionId: number | null, deckId: number, patch: DeckPatch) =>
+    request<{ deck: { deckId: number } }>(`${homeOf(institutionId)}/decks/${deckId}`, { method: 'PATCH', body: patch, token: accessToken }),
+  delete: (accessToken: string, institutionId: number | null, deckId: number) =>
+    request<void>(`${homeOf(institutionId)}/decks/${deckId}`, { method: 'DELETE', token: accessToken }),
   /** `clientId` is generated once per copy: repeating it returns the copy already made. */
   copy: (accessToken: string, institutionId: number, deckId: number, clientId: string) =>
     request<{ deck: { deckId: number } }>(`/institutions/${institutionId}/decks/${deckId}/copy`, {

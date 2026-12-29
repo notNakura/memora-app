@@ -20,6 +20,7 @@ import { CardEditor } from './CardEditor';
 import { type DeckForm, type FormCard, type FormSubject, MAX_CARDS } from './deckForm';
 import type { DeckRole } from './deckList';
 import { ImportCards } from './ImportCards';
+import { PERSONAL_TEXTS, personalVisibility } from './personalDeck';
 import type { useDeckForm } from './useDeckForm';
 
 const TYPE_NAMES: Record<CardType, string> = {
@@ -34,6 +35,9 @@ const VISIBILITIES: { value: DeckForm['visibility']; title: string }[] = [
   { value: 'section', title: 'Mi sección' },
   { value: 'institution', title: 'Toda la institución' },
 ];
+
+/** Value of a personal deck in Materia. */
+const NO_SUBJECT = 'none';
 
 function consequence(value: DeckForm['visibility'], role: DeckRole, subject: FormSubject | undefined) {
   if (value === 'private') return 'Privado';
@@ -114,17 +118,27 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
               editable={!busy}
               error={errors.name}
             />
-            {mode === 'new' ? (
+            {mode === 'new' && (subjects.length > 0 || !form.isPersonal) ? (
               <SelectField
                 label="Materia"
-                value={form.subjectId === null ? null : String(form.subjectId)}
-                options={subjects.map((s) => ({ value: String(s.subjectId), label: s.name }))}
-                onChange={(value) => deck.setSubject(Number(value))}
+                value={form.isPersonal ? NO_SUBJECT : form.subjectId === null ? null : String(form.subjectId)}
+                options={[
+                  ...subjects.map((s) => ({ value: String(s.subjectId), label: s.name })),
+                  // A teacher makes decks for a section; they only have the personal ones they made as a student.
+                  ...(role === 'student' || form.isPersonal ? [{ value: NO_SUBJECT, label: PERSONAL_TEXTS.option }] : []),
+                ]}
+                onChange={(value) => deck.setSubject(value === NO_SUBJECT ? null : Number(value))}
                 error={errors.subjectId}
                 disabled={busy}
               />
             ) : (
-              <Text style={typography.secondary}>{`${subject?.name}. Quienes estudian este mazo conservan su progreso.`}</Text>
+              <Text style={typography.secondary}>
+                {!form.isPersonal
+                  ? `${subject?.name}. Quienes estudian este mazo conservan su progreso.`
+                  : mode === 'new'
+                    ? PERSONAL_TEXTS.withoutSection
+                    : PERSONAL_TEXTS.editing}
+              </Text>
             )}
             {full ? (
               <Notice message={`Un mazo puede tener hasta ${MAX_CARDS} tarjetas.`} />
@@ -141,21 +155,30 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
               </View>
             )}
             <FieldError message={errors.cards} />
-            <View accessibilityRole="radiogroup" accessibilityLabel="¿Quién puede verlo?" style={styles.options}>
-              <Text accessibilityRole="header" style={styles.heading}>
-                ¿Quién puede verlo?
-              </Text>
-              {VISIBILITIES.map(({ value, title }) => (
-                <OptionRow
-                  key={value}
-                  title={title}
-                  description={consequence(value, role, subject)}
-                  selected={form.visibility === value}
-                  disabled={busy}
-                  onPress={() => deck.change({ visibility: value })}
-                />
-              ))}
-            </View>
+            {form.isPersonal ? (
+              <View style={styles.options}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  ¿Quién puede verlo?
+                </Text>
+                <Notice message={personalVisibility(role)} />
+              </View>
+            ) : (
+              <View accessibilityRole="radiogroup" accessibilityLabel="¿Quién puede verlo?" style={styles.options}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  ¿Quién puede verlo?
+                </Text>
+                {VISIBILITIES.map(({ value, title }) => (
+                  <OptionRow
+                    key={value}
+                    title={title}
+                    description={consequence(value, role, subject)}
+                    selected={form.visibility === value}
+                    disabled={busy}
+                    onPress={() => deck.change({ visibility: value })}
+                  />
+                ))}
+              </View>
+            )}
             {form.cards.length > 0 ? (
               <Text accessibilityRole="header" style={styles.heading}>
                 {plural(form.cards.length, 'tarjeta', 'tarjetas')}
@@ -186,7 +209,7 @@ export function DeckFormScreen({ role, mode, subjects, deck, openCard, onBack, o
       ) : null}
       {importing ? (
         <ImportCards
-          units={subject?.units ?? null}
+          units={form.isPersonal ? 'none' : (subject?.units ?? null)}
           countThatFit={deck.countThatFit}
           onPickFile={onPickFile}
           onAdd={deck.addCards}

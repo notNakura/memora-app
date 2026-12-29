@@ -20,15 +20,23 @@ export function goalTexts(goal: Goal): { title: string; count: string; detail: s
     : { title: 'Repasar siete días seguidos', count: `${goal.current} / ${goal.target}`, detail: `${left} ${plural(missing, 'día', 'días')}.` };
 }
 
+/** Whose cards are being told; undefined while there are none to tell. */
+export function scopeText({ institution, hasPersonal }: Pick<ProgressData, 'institution' | 'hasPersonal'>): string | undefined {
+  // The cards of a suspended institution do not count.
+  if (institution && !(institution.isSuspended && hasPersonal)) return `Tus tarjetas en ${institution.name}${hasPersonal ? ' y en tus mazos propios' : ''}`;
+  return hasPersonal ? 'Las tarjetas de tus mazos propios' : undefined;
+}
+
 /** What to do when there is nothing to measure yet; null when there is. */
 export function emptyTexts({ institution, total, mastery }: ProgressData): { title: string; text: string; action: 'decks' | 'review' | null } | null {
-  if (!institution) {
+  // The personal decks are still studied without the institution.
+  if (!institution && total === 0) {
     return { title: 'Ya no estás en esta institución', text: 'Sus tarjetas ya no cuentan aquí. Tu racha y tus insignias se conservan.', action: null };
   }
-  if (institution.isSuspended) {
+  if (institution?.isSuspended && total === 0) {
     return { title: 'Institución suspendida', text: `Las tarjetas de ${institution.name} no se pueden repasar por ahora, así que no cuentan aquí.`, action: null };
   }
-  if (total === 0) {
+  if (institution && total === 0) {
     return {
       title: 'Todavía no tienes tarjetas',
       text: `Aquí verás cuánto dominas de ${institution.name}. Agrega un mazo desde Mazos, o espera a que tu profesor asigne uno a tu sección.`,

@@ -7,6 +7,7 @@ import { plural } from '../teacher/texts';
 import type { DeckSummary } from './deckList';
 import type { LockedUnit } from './lockedUnits';
 import { masteryText } from './masteryText';
+import { PERSONAL_TEXTS } from './personalDeck';
 
 function examText(days: number) {
   if (days === 0) return 'Examen hoy';
@@ -26,7 +27,7 @@ type Props = { deck: Omit<DeckSummary, 'deckId'>; highlighted: boolean; showMast
 /** Opens the detail; read as a single sentence by screen readers. The first of the list is the white, highlighted one. */
 export function DeckCard({ deck, highlighted, showMastery, onPress }: Props) {
   const details = [
-    deck.subjectName,
+    deck.subjectName ?? PERSONAL_TEXTS.name,
     plural(deck.cardCount, 'tarjeta', 'tarjetas'),
     ...(deck.daysToExam === null ? [] : [examText(deck.daysToExam)]),
   ];

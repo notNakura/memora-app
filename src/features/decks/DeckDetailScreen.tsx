@@ -13,10 +13,11 @@ import { Sheet } from '../academic/parts';
 import { EmptyState } from '../teacher/parts';
 import { plural } from '../teacher/texts';
 import { lockedText } from './DeckCard';
-import type { DeckContent, DeckStudy } from './deckDetail';
+import { type DeckContent, type DeckStudy, isPersonal } from './deckDetail';
 import type { DeckRole } from './deckList';
 import { DeckPreview } from './DeckPreview';
 import { ExamDateCard } from './ExamDateCard';
+import { PERSONAL_TEXTS, personalVisibility } from './personalDeck';
 import { PracticeButton, type PracticeUnit } from './PracticeButton';
 import { copyName, type DeckView, type useDeckDetail } from './useDeckDetail';
 
@@ -81,11 +82,12 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
           ) : null}
           {view.status === 'ready' ? (
             <>
-              <Header content={view.content} />
+              <Header content={view.content} role={role} />
               {view.warning ? <Notice message={view.warning} /> : null}
               <StudyAction deck={deck} content={view.content} study={view.study} download={view.download} onPractice={onPractice} />
               {view.download === 'done' && isStudied(view.content, view.study) ? diagnostic : null}
-              <Units units={view.content.units} study={view.study} />
+              {/* It has no units: the header says how many cards there are. */}
+              {isPersonal(view.content) && view.content.cardCount > 0 ? null : <Units units={view.content.units} study={view.study} />}
               <DeckPreview
                 cards={view.content.preview}
                 locked={lockedAnswers(view)}
@@ -95,8 +97,8 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
                 <ExamDateCard exam={view.study.exam} onSave={deck.setExamDate} />
               ) : null}
               {assignments}
-              {view.content.isOwn ? <AuthorActions deck={deck} offline={view.warning !== null} onEdit={onEdit} onDeleted={onDeleted} /> : null}
-              <Actions deck={deck} content={view.content} study={view.study} onOpenDeck={onOpenDeck} />
+              {view.content.isOwn ? <AuthorActions deck={deck} content={view.content} offline={view.warning !== null} onEdit={onEdit} onDeleted={onDeleted} /> : null}
+              {isPersonal(view.content) ? null : <Actions deck={deck} content={view.content} study={view.study} onOpenDeck={onOpenDeck} />}
             </>
           ) : null}
         </View>
@@ -107,16 +109,16 @@ export function DeckDetailScreen({ role, deck, onBack, onOpenDeck, onEdit, onDel
 
 const isStudied = ({ isOwn }: DeckContent, { isAdded, isAssigned }: DeckStudy) => isOwn || isAdded || isAssigned;
 
-function Header({ content }: { content: DeckContent }) {
+function Header({ content, role }: { content: DeckContent; role: DeckRole }) {
   const author = content.isOwn ? 'Hecho por ti' : content.authorName ? `Por ${content.authorName}` : null;
-  const details = [...(author ? [author] : []), content.subjectName, plural(content.cardCount, 'tarjeta', 'tarjetas')];
+  const details = [...(author ? [author] : []), content.subjectName ?? PERSONAL_TEXTS.name, plural(content.cardCount, 'tarjeta', 'tarjetas')];
   return (
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>
         {content.name}
       </Text>
       <Text style={styles.details}>{details.join(' · ')}</Text>
-      {content.isOwn ? <Text style={styles.details}>{VISIBILITY[content.visibility]}</Text> : null}
+      {content.isOwn ? <Text style={styles.details}>{isPersonal(content) ? personalVisibility(role) : VISIBILITY[content.visibility]}</Text> : null}
       {content.isEndorsed ? (
         <View style={styles.endorsement}>
           <ShieldCheckIcon color={colors.mint} size={16} />
@@ -152,9 +154,9 @@ function Units({ units, study }: { units: DeckContent['units']; study: DeckStudy
   );
 }
 
-type AuthorProps = Pick<Props, 'deck' | 'onEdit' | 'onDeleted'> & { offline: boolean };
+type AuthorProps = Pick<Props, 'deck' | 'onEdit' | 'onDeleted'> & { content: DeckContent; offline: boolean };
 
-function AuthorActions({ deck, offline, onEdit, onDeleted }: AuthorProps) {
+function AuthorActions({ deck, content, offline, onEdit, onDeleted }: AuthorProps) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ask = (open: boolean) => {
@@ -177,7 +179,9 @@ function AuthorActions({ deck, offline, onEdit, onDeleted }: AuthorProps) {
       </View>
       {offline ? <Text style={typography.secondary}>Para editarlo o eliminarlo necesitas conexión a internet.</Text> : null}
       <Sheet visible={asking} title="¿Eliminar este mazo?" onClose={() => ask(false)}>
-        <Text style={typography.body}>Dejará de aparecer en tus mazos y en los de quienes lo estudian. No se puede deshacer.</Text>
+        <Text style={typography.body}>
+          {`Dejará de aparecer en tus mazos${isPersonal(content) ? '' : ' y en los de quienes lo estudian'}. No se puede deshacer.`}
+        </Text>
         {problem ? <Notice tone="error" message={problem} /> : null}
         <Button3D label="Conservar mazo" disabled={deck.busy} onPress={() => ask(false)} />
         <Button3D label={deck.busy ? 'Eliminando…' : 'Eliminar mazo'} size="secondary" tone="dark" disabled={deck.busy} onPress={() => void confirm()} />

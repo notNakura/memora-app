@@ -8,6 +8,7 @@ import { interleave, lockedUnits } from './queueOrder';
 export type QueueCard = {
   cardId: number;
   deckId: number;
+  /** For the interleaving: a personal deck has no subject and is one of its own, with a negative number. */
   subjectId: number;
   unitId: number | null;
   memory: CardMemory;
@@ -30,14 +31,17 @@ type StudyRow = Omit<CardStateRow, 'status'> & {
   status: CardStateRow['status'] | null;
   card_id: number;
   deck_id: number;
-  subject_id: number;
+  subject_id: number | null;
   unit_id: number | null;
   unit_number: number | null;
 };
 
-/** Decks `d` the student studies: own, added, or assigned to one of their sections, archived or not. Takes the id three times. */
+/**
+ * Decks `d` the student studies: own, added, or assigned to one of their sections, archived or not. A personal deck is only
+ * for its author. Takes the id three times.
+ */
 const STUDIED = `d.is_deleted = 0
-     AND (d.author_id = ? OR (d.is_hidden = 0 AND d.deck_id IN (
+     AND (d.author_id = ? OR (d.is_hidden = 0 AND d.subject_id IS NOT NULL AND d.deck_id IN (
        SELECT deck_id FROM deck_subscription WHERE student_id = ?
        UNION
        SELECT da.deck_id FROM deck_assignment da
@@ -45,17 +49,17 @@ const STUDIED = `d.is_deleted = 0
 
 /**
  * Active cards `c` of the decks the student studies in all their institutions (RF-59), with their state `cs`. Suspended
- * institutions are read-only, so their cards cannot be reviewed. Takes the id four times. Progreso counts these same cards.
+ * institutions are read-only, so their cards cannot be reviewed; the personal decks have none. Takes the id four times. Progreso counts these same cards.
  */
 export const STUDY_CARDS_FROM = `
     FROM card c
     JOIN deck d ON d.deck_id = c.deck_id
-    JOIN subject s ON s.subject_id = d.subject_id
-    JOIN area a ON a.area_id = s.area_id
-    JOIN institution i ON i.institution_id = a.institution_id AND i.status = 'active'
+    LEFT JOIN subject s ON s.subject_id = d.subject_id
+    LEFT JOIN area a ON a.area_id = s.area_id
+    LEFT JOIN institution i ON i.institution_id = a.institution_id
     LEFT JOIN unit u ON u.unit_id = c.unit_id
     LEFT JOIN card_state cs ON cs.card_id = c.card_id AND cs.student_id = ?
-   WHERE c.is_active = 1 AND ${STUDIED}`;
+   WHERE c.is_active = 1 AND (d.subject_id IS NULL OR i.status = 'active') AND ${STUDIED}`;
 
 const STUDY_CARDS = `
   SELECT c.card_id, c.deck_id, d.subject_id, c.unit_id, u.number AS unit_number, cs.status, cs.stability, cs.difficulty,
@@ -104,8 +108,9 @@ async function buildQueue(db: SyncDatabase, { studentId, now }: QueueInput): Pro
   );
   const newSeenToday = seen?.n ?? 0;
 
+  const subjectOf = (row: StudyRow) => row.subject_id ?? -row.deck_id;
   const locked = lockedUnits(
-    rows.map((r) => ({ subjectId: r.subject_id, unitId: r.unit_id, unitNumber: r.unit_number, mastered: r.status === 'mastered' })),
+    rows.map((r) => ({ subjectId: subjectOf(r), unitId: r.unit_id, unitNumber: r.unit_number, mastered: r.status === 'mastered' })),
     new Set(unlocks.map((u) => u.unit_id)),
   );
   const today = localDay(now);
@@ -116,7 +121,7 @@ async function buildQueue(db: SyncDatabase, { studentId, now }: QueueInput): Pro
     // A locked unit only holds back its new cards: the ones already started keep coming when they are due.
     if (memory.status === 'new' && row.unit_id !== null && locked.has(row.unit_id)) continue;
     const retention = targetRetention(desired, examDates.get(row.deck_id) ?? null, today);
-    const card = { cardId: row.card_id, deckId: row.deck_id, subjectId: row.subject_id, unitId: row.unit_id, memory, targetRetention: retention };
+    const card = { cardId: row.card_id, deckId: row.deck_id, subjectId: subjectOf(row), unitId: row.unit_id, memory, targetRetention: retention };
     if (memory.status === 'new') fresh.push({ ...card, retrievability: null });
     else if (needsReview(memory, retention, now)) due.push({ ...card, retrievability: retrievabilityAt(memory, now) ?? 0 });
   }

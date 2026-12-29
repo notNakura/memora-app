@@ -118,3 +118,13 @@ it('writes the greeting, the composition and what to do next', () => {
     'No tienes tarjetas por repasar. Mañana no tienes tarjetas pendientes. Las próximas aparecerán aquí.',
   );
 });
+
+it('without any institution, the personal decks are there with their exam', async () => {
+  const { raw, db } = await openStudy();
+  raw.exec(`INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (9, 3, NULL, 'Inglés');
+    INSERT INTO card (card_id, deck_id, front, back) VALUES (901, 9, 'house', 'casa');
+    INSERT INTO deck_subscription (student_id, deck_id, exam_date) VALUES (3, 9, '2026-12-21');`);
+  const today = await loadToday(db, { ...input, institutionIds: [], activeInstitutionId: null });
+  expect(today).toMatchObject({ exam: { subjectName: 'Inglés', days: 1 }, decks: [{ name: 'Inglés' }], hasNoDecks: false });
+  expect((await loadToday(db, input)).decks.map((d) => d.name)).toEqual(['Inglés', 'Modelo ER']);
+});

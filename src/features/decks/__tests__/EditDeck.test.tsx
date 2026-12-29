@@ -278,3 +278,16 @@ it('imports cards up to the 500 a deck can have, and sends only the new ones', a
     ],
   });
 });
+
+it('a personal deck is corrected as such, with its changes kept and sent out of any institution', async () => {
+  sql(`UPDATE deck SET subject_id = NULL WHERE deck_id = 6; DELETE FROM deck_assignment WHERE deck_id = 6`);
+  await show();
+  expect(screen.getByText('Es un mazo propio. Al corregirlo conservas tu progreso.')).toBeTruthy();
+  expect(screen.queryByRole('radio')).toBeNull();
+  await write('Nombre del mazo', 'Inglés');
+  await background();
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: null }, 6)).toMatchObject({ form: { name: 'Inglés', isPersonal: true } });
+  await press('Guardar cambios');
+  expect(update.mock.calls).toEqual([['tok', null, 6, { name: 'Inglés' }]]);
+  expect(await readEdit(mockFixture.db, { userId: 3, institutionId: null }, 6)).toBeNull();
+});

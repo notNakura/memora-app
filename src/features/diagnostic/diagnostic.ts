@@ -23,12 +23,13 @@ const readOfferRows = (db: SyncDatabase, studentId: number, deckId: number | nul
        FROM assessment a JOIN deck d ON d.deck_id = a.deck_id AND d.is_deleted = 0
        JOIN question q ON q.assessment_id = a.assessment_id JOIN card c ON c.card_id = q.card_id
       WHERE a.type = 'diagnostic' AND a.status = 'published' AND d.deck_id = COALESCE(?, d.deck_id) AND NOT ${isSuspendedDeck('a.deck_id')}
+        AND (d.subject_id IS NOT NULL OR d.author_id = ?)
         AND NOT EXISTS (SELECT 1 FROM attempt t JOIN assessment o ON o.assessment_id = t.assessment_id AND o.type = 'diagnostic'
                          WHERE t.student_id = ? AND o.deck_id = d.deck_id)
         AND NOT EXISTS (SELECT 1 FROM card_state x JOIN card k ON k.card_id = x.card_id
                          WHERE x.student_id = ? AND k.deck_id = d.deck_id AND x.status <> 'new')
       GROUP BY a.assessment_id ORDER BY a.assessment_id`,
-    [deckId, studentId, studentId],
+    [deckId, studentId, studentId, studentId],
   );
 
 /** The diagnostic of one deck, while it can be presented. */

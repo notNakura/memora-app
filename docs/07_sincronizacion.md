@@ -52,6 +52,10 @@
 - **Reportar un error:** el reporte se guarda en el teléfono y se envía con lo demás. Si el servidor lo rechaza (la tarjeta
   ya no está o dejó de ser visible), se descarta y se avisa a la persona con el motivo. El aviso cita la tarjeta solo si
   sigue en el teléfono después de la descarga: antes puede estar el texto que bajó otra cuenta.
+- **Mazos propios** (sin materia ni institución, solo de su autor): llegan en las mismas tablas, con `deck.subject_id` nulo,
+  solo si el teléfono los pide con `personalDecks=true`. Lo pide cuando su tabla `deck` los admite (versión 9 de la base local):
+  con una tabla anterior, uno solo haría fallar toda la descarga. No dependen de ninguna institución, así que unirse a una,
+  que la suspendan o que retiren a la persona no los toca, ni lo que falte por enviar de ellos.
 - **Autor de un mazo:** cada `deck` llega con `author_name`, vacío si la persona oculta su nombre; las filas de
   `app_user` de otras personas no se descargan.
 - **Notificaciones:** los avisos de membresía (`membership_update`, `join_request`) también fuerzan una
@@ -89,7 +93,8 @@
 
 ## Borradores de mazos
 
-- Un mazo nuevo se guarda completo en una fila de `pending_change` (tabla `deck`) con su autor, su institución y el
+- Un mazo nuevo se guarda completo en una fila de `pending_change` (tabla `deck`) con su autor, su institución (nula en un mazo
+  propio, que se publica en `/me/decks` y sus fotos en `/me/images`) y el
   `clientId` con el que se publica. Cerrar la aplicación o la sesión no lo borra; solo lo ve y lo publica su autor,
   aunque otras cuentas usen el mismo teléfono.
 - Cada sincronización envía los cambios, recibe los del servidor y después publica los borradores que la persona pidió
@@ -107,6 +112,13 @@
   tenga el servidor. Al descartar lo escrito, también una tarjeta a medias, el teléfono queda como estaba
   antes de esa copia: un borrador en cola vuelve a la cola.
 - Editar y eliminar un mazo ya publicado necesitan conexión.
+
+## Cambios de la base del teléfono
+
+`src/db/migrate.ts` lleva cada teléfono a la versión actual al abrir la aplicación, en una sola transacción: si se cierra a la
+mitad, queda como estaba y se repite la próxima vez. La versión 9 rehace la tabla `deck`, porque SQLite no permite quitar un
+`NOT NULL`. Para eso apaga antes las claves foráneas, que no se pueden cambiar dentro de una transacción: encendidas, borrar la
+tabla se llevaría las suscripciones y asignaciones.
 
 ## Identificadores
 

@@ -14,7 +14,7 @@ export const PHOTO_GONE = 'La foto ya no está en este teléfono: elígela de nu
 const NOT_SENT = 'No pudimos enviar la foto de una tarjeta. Corrige la que está marcada.';
 
 type PhotoCard = { photo?: string; imageId?: string };
-type Owner = { userId: number; institutionId: number };
+type Owner = { userId: number; institutionId: number | null };
 
 /** Sent since the application opened: a new try does not send them again. */
 const sent = new Map<string, string>();

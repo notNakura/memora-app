@@ -143,7 +143,7 @@ CREATE TABLE unit_unlock (
 CREATE TABLE deck (
     deck_id INTEGER PRIMARY KEY AUTOINCREMENT,
     author_id       INT           NOT NULL REFERENCES app_user(user_id),
-    subject_id      INT           NOT NULL REFERENCES subject(subject_id),
+    subject_id      INT           REFERENCES subject(subject_id),  -- nulo: mazo propio, sin institución, solo de su autor
     source_deck_id  INT           REFERENCES deck(deck_id) ON DELETE SET NULL,  
     name            VARCHAR(100)  NOT NULL,
     description     VARCHAR(300),
@@ -153,7 +153,8 @@ CREATE TABLE deck (
     is_deleted      INTEGER       NOT NULL DEFAULT 0,   
     author_name     TEXT,   -- nombre del autor, si aceptó mostrarlo; app_user no se descarga
     created_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at      TEXT     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (subject_id IS NOT NULL OR visibility = 'private')
 );
 
 CREATE TABLE deck_endorsement (
