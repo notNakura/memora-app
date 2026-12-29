@@ -11,7 +11,7 @@ import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { Sheet } from '../academic/parts';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { CloseSheet, ReopenSheet } from '../teacher-assessments/LifecycleSheets';
-import { countingOf, decimal, type Mark, marksOf, statusText, studentLabel } from './texts';
+import { countingOf, decimal, gradeText, type Mark, marksOf, statusText, studentLabel } from './texts';
 import { CAN_SHARE } from './saveCsv';
 import { UnfinishedSheet, unfinishedOf } from './UnfinishedSheet';
 import type { GradesActions } from './useGrades';
@@ -102,7 +102,7 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
               <Fact
                 tone="dark"
                 value={summary.averageGrade === null ? '—' : decimal(summary.averageGrade)}
-                label="Promedio"
+                label="Promedio sobre 20"
                 spoken={summary.averageGrade === null ? 'Promedio: sin notas todavía' : `Promedio: ${decimal(summary.averageGrade)} sobre 20`}
               />
             </View>
@@ -122,9 +122,9 @@ export function GradesScreen({ grades, actions, outdated, onRefresh, onBack, onE
               // Each row already says what its numbers are.
               <View style={[styles.row, styles.tableHead]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden>
                 <Text style={[styles.headText, styles.name]}>Estudiante</Text>
-                <Text style={[styles.headText, styles.mastery]}>Dominio</Text>
+                <Text style={[styles.headText, styles.mastery]}>Aciertos</Text>
                 <Text style={[styles.headText, styles.attempt]}>Intento</Text>
-                <Text style={[styles.headText, styles.grade]}>Nota</Text>
+                <Text style={[styles.headText, styles.grade]}>Nota /20</Text>
               </View>
             )}
           </View>
@@ -225,7 +225,7 @@ function StudentRow({ student, isStacked, isFirst, isLast, onPress }: RowProps) 
       </View>
       {isStacked ? (
         <Text style={typography.bodyStrong}>
-          {counting ? `Nota ${grade} · dominio ${mastery} · intento ${attempt}` : 'Aún no la presenta'}
+          {counting ? `Nota ${gradeText(counting.grade)} · ${mastery} de aciertos · intento ${attempt}` : 'Aún no la presenta'}
         </Text>
       ) : (
         <>
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   mastery: { width: 68 },
   attempt: { width: 50 },
-  grade: { width: 44 },
+  grade: { width: 56 },
   footer: { paddingVertical: 12, gap: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   action: { flexGrow: 1, flexBasis: 140 },

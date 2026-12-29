@@ -208,12 +208,12 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 1. El profesor toca Nueva evaluación en el Panel docente.
 2. La aplicación muestra el formulario Crear evaluación.
-3. El profesor elige el mazo, el número de preguntas y el dominio mínimo (por ejemplo, 80 %).
+3. El profesor elige el mazo, el número de preguntas y el mínimo de aciertos (por ejemplo, 80 %).
 4. El profesor configura el tiempo total y el tiempo por pregunta del cronómetro.
 5. El profesor selecciona los efectos de los resultados, que pueden ser actualizar el estado de las tarjetas, generar un plan de refuerzo, habilitar una segunda oportunidad y mostrar la nota.
 6. El profesor fija la fecha de apertura y de cierre y toca Revisar preguntas.
 7. La aplicación toma tarjetas del mazo y crea una pregunta enlazada a cada una; la evaluación queda como borrador.
-8. El profesor revisa las preguntas y puede editar un enunciado, cambiar el orden o quitar una pregunta.
+8. El profesor revisa las preguntas, con las mismas opciones que verán los estudiantes y la correcta marcada, y puede editar un enunciado, cambiar el orden o quitar una pregunta.
 9. El profesor toca Publicar y la aplicación notifica a los estudiantes de la sección.
 
 **Flujos alternos y excepciones**
@@ -287,8 +287,8 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujo principal**
 
 1. El profesor abre la evaluación desde el Panel docente.
-2. La aplicación muestra el resumen: estudiantes que la presentaron, pendientes y porcentaje que alcanzó el dominio mínimo.
-3. La aplicación lista a cada estudiante con su nota, su porcentaje de dominio y el intento que cuenta.
+2. La aplicación muestra el resumen: estudiantes que la presentaron, pendientes y cuántos alcanzaron el mínimo de aciertos.
+3. La aplicación lista a cada estudiante con su nota sobre 20, su porcentaje de aciertos y el intento que cuenta.
 4. El profesor toca Exportar.
 5. La aplicación genera un archivo CSV con la cédula, el nombre, la nota, el dominio y el intento de cada estudiante.
 

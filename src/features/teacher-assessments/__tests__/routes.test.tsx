@@ -139,7 +139,7 @@ describe('Crear evaluación (30)', () => {
     // CU-12 3a: 15 questions of a deck with two cards.
     expect(screen.getByLabelText('Preguntas (de 2)').props.value).toBe('2');
     expect(screen.getByText(/^Este mazo solo tiene 2 tarjetas/)).toBeTruthy();
-    await write('Dominio mínimo (%)', '70');
+    await write('Aciertos mínimos (%)', '70');
     await write('Tiempo total (min)', '20');
     await settle(() => fireEvent.press(screen.getByRole('checkbox', { name: /^Mostrar la nota/ })));
     const save = button('Revisar preguntas');
@@ -231,7 +231,7 @@ describe('Crear evaluación (30)', () => {
     const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: assessment() });
     await show(<EditAssessmentRoute />, { assessmentId: '40' });
     expect(screen.queryByRole('button', { name: /^Mazo/ })).toBeNull();
-    await write('Dominio mínimo (%)', '90');
+    await write('Aciertos mínimos (%)', '90');
     await press('Guardar cambios');
     expect(update.mock.calls).toEqual([['tok', 1, 40, { minMastery: 90 }]]);
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
@@ -253,7 +253,7 @@ describe('Crear evaluación (30)', () => {
     const update = jest.spyOn(api, 'update').mockResolvedValue({ assessment: open });
     await show(<EditAssessmentRoute />, { assessmentId: '40' });
     expect(screen.getByText(LOCKED)).toBeTruthy();
-    expect(screen.queryByLabelText('Dominio mínimo (%)')).toBeNull();
+    expect(screen.queryByLabelText('Aciertos mínimos (%)')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Abre/ })).toBeNull();
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     await settle(() => fireEvent.press(screen.getByRole('link', { name: /^Quitar la fecha/ })));

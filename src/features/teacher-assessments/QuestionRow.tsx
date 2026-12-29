@@ -21,6 +21,22 @@ export const NOT_SAVED =
 
 type Props = { question: Question; index: number; total: number; canEdit: boolean; review: Review; onRemove: () => void };
 
+/** What a student chooses from. The correct one is marked only here. */
+function Options({ options, number }: { options: Question['options']; number: number }) {
+  if (options.length === 0) return null;
+  const spoken = options.map((o) => `${spokenFront(o.text)}${o.isCorrect ? ', la correcta' : ''}`).join('; ');
+  return (
+    <View accessible accessibilityLabel={`Opciones de la pregunta ${number}: ${spoken}`} style={styles.options}>
+      {options.map((o) => (
+        <View key={o.optionId} style={[styles.option, o.isCorrect && styles.correct]}>
+          <Text style={[typography.secondary, styles.optionText]}>{o.text}</Text>
+          {o.isCorrect ? <Text style={styles.correctText}>Correcta</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function QuestionRow({ question, index, total, canEdit, review, onRemove }: Props) {
   const { pending, busy } = review;
   const { questionId, prompt, isUsable } = question;
@@ -70,7 +86,6 @@ export function QuestionRow({ question, index, total, canEdit, review, onRemove 
   }
 
   if (isMine && canEdit) {
-    const correct = question.options.find((o) => o.isCorrect)?.text;
     return (
       <Card3D tone="dark" contentStyle={styles.card}>
         <TextField
@@ -82,7 +97,7 @@ export function QuestionRow({ question, index, total, canEdit, review, onRemove 
           editable={!busy}
         />
         <Text style={typography.secondary}>{`Original de la tarjeta: ${question.cardFront}`}</Text>
-        {correct ? <Text style={typography.secondary}>{`Respuesta correcta: ${correct}`}</Text> : null}
+        <Options options={question.options} number={number} />
         {pending.text !== question.cardFront ? <TextLink label="Usar el original" onPress={() => review.write(question.cardFront)} /> : null}
         <View style={styles.actions}>
           <Button3D label="Guardar enunciado" size="secondary" disabled={busy} onPress={() => void review.flush()} style={styles.action} />
@@ -106,35 +121,41 @@ export function QuestionRow({ question, index, total, canEdit, review, onRemove 
   const spoken = `Pregunta ${number}. ${spokenFront(prompt)}`;
   if (!canEdit) {
     return (
-      <View accessible accessibilityLabel={spoken} style={styles.row}>
-        {text}
+      <View style={styles.block}>
+        <View accessible accessibilityLabel={spoken} style={styles.line}>
+          {text}
+        </View>
+        <Options options={question.options} number={number} />
       </View>
     );
   }
   return (
-    <View style={[styles.row, !isUsable && styles.unusable]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={isUsable ? spoken : `${spoken}. Ya no se puede usar`}
-        accessibilityHint="Abre la pregunta para editar su enunciado o cambiarla de lugar"
-        disabled={busy}
-        onPressIn={tapFeedback}
-        onPress={() => void review.open(questionId)}
-        onLongPress={total > 1 ? () => void review.startMoving(questionId) : undefined}
-        style={styles.text}
-      >
-        {text}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Quitar la pregunta ${number}`}
-        disabled={busy}
-        onPressIn={tapFeedback}
-        onPress={onRemove}
-        style={styles.remove}
-      >
-        <CloseIcon color={colors.textOnDark} />
-      </Pressable>
+    <View style={[styles.block, !isUsable && styles.unusable]}>
+      <View style={styles.line}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isUsable ? spoken : `${spoken}. Ya no se puede usar`}
+          accessibilityHint="Abre la pregunta para editar su enunciado o cambiarla de lugar"
+          disabled={busy}
+          onPressIn={tapFeedback}
+          onPress={() => void review.open(questionId)}
+          onLongPress={total > 1 ? () => void review.startMoving(questionId) : undefined}
+          style={styles.text}
+        >
+          {text}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Quitar la pregunta ${number}`}
+          disabled={busy}
+          onPressIn={tapFeedback}
+          onPress={onRemove}
+          style={styles.remove}
+        >
+          <CloseIcon color={colors.textOnDark} />
+        </Pressable>
+      </View>
+      <Options options={question.options} number={number} />
     </View>
   );
 }
@@ -152,6 +173,23 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
     backgroundColor: colors.surface,
   },
+  block: { gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.field, borderWidth: 2, borderColor: colors.surface, backgroundColor: colors.surface },
+  line: { minHeight: sizes.minTouch, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  options: { gap: 6 },
+  option: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: radius.field,
+    borderWidth: 2,
+    borderColor: colors.surfaceEdge,
+  },
+  correct: { borderColor: colors.mint },
+  optionText: { flexGrow: 1, flexShrink: 1, color: colors.textOnDark },
+  correctText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.mint },
   target: { borderStyle: 'dashed', borderColor: colors.inputBorder },
   unusable: { borderColor: colors.amber },
   text: { flex: 1, minHeight: sizes.minTouch, flexDirection: 'row', alignItems: 'center', gap: 12 },
