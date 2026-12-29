@@ -197,11 +197,85 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     expect(service.decide).toHaveBeenCalledTimes(1);
   });
 
-  it('searches members', async () => {
+  it('searches while the person types, with the results under the field, and deleting the text ends the search', async () => {
     const service = await renderScreen();
-    await fireEvent.changeText(screen.getByLabelText('Buscar usuario'), 'hernández');
-    await fireEvent(screen.getByLabelText('Buscar usuario'), 'submitEditing');
-    await waitFor(() => expect(service.members).toHaveBeenLastCalledWith({ q: 'hernández', role: undefined, status: undefined }));
+    const type = (text: string) => fireEvent.changeText(screen.getByLabelText('Buscar usuario'), text);
+    const before = service.members.mock.calls.length;
+    await type('her');
+    expect(screen.getByRole('header', { name: 'Resultados' })).toBeTruthy();
+    expect(screen.getByText('Buscando…')).toBeTruthy();
+    service.members.mockResolvedValueOnce({ members: [members[0]] });
+    await type('hernández ');
+    expect(await screen.findByText('1 persona con «hernández».')).toBeTruthy();
+    expect(service.members).toHaveBeenCalledTimes(before + 1);
+    expect(service.members).toHaveBeenLastCalledWith({ q: 'hernández', role: undefined, status: undefined });
+    // The results go before the rest of the screen.
+    const order = JSON.stringify(screen.toJSON());
+    expect(order.indexOf('Opciones de María Hernández')).toBeLessThan(order.indexOf('IMPORTAR CSV'));
+
+    service.members.mockResolvedValueOnce({ members: [] });
+    await type('zzz');
+    expect(await screen.findByText('No encontramos a nadie con «zzz».')).toBeTruthy();
+
+    await type('');
+    expect(await screen.findByText('3 personas.')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Todos' })).toBeTruthy();
+    expect(service.members).toHaveBeenLastCalledWith({ q: undefined, role: undefined, status: undefined });
+  });
+
+  it('a slow answer of an earlier text does not replace the last one', async () => {
+    const service = await renderScreen();
+    const type = (text: string) => fireEvent.changeText(screen.getByLabelText('Buscar usuario'), text);
+    let late: () => void = () => undefined;
+    service.members.mockImplementationOnce(() => new Promise((resolve) => (late = () => resolve({ members }))));
+    const before = service.members.mock.calls.length;
+    await type('l');
+    await waitFor(() => expect(service.members).toHaveBeenCalledTimes(before + 1));
+    service.members.mockResolvedValueOnce({ members: [members[1]] });
+    await type('lu');
+    expect(await screen.findByText('1 persona con «lu».')).toBeTruthy();
+    await act(async () => late());
+    expect(screen.getByText('1 persona con «lu».')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Opciones de María Hernández' })).toBeNull();
+  });
+
+  it('without connection does not say that there is nobody, and tries again', async () => {
+    const service = makeService();
+    const offline = new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE);
+    service.requests.mockRejectedValueOnce(offline);
+    service.members.mockRejectedValueOnce(offline);
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <UsersScreen institutionName="UNERG" service={service} canManageMembers now={() => NOW} />
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toBeTruthy();
+    expect(screen.queryByText(/^(No hay|No encontramos|Por confirmar)/)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('José Ramírez')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Opciones de María Hernández' })).toBeTruthy();
+  });
+
+  it('says how each action ended next to its button, also when its row left the list', async () => {
+    const service = await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    service.removeMember.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await press('Opciones de María Hernández');
+    await press('Retirar de la institución');
+    await press('Sí, retirar');
+    // Once: in the question, which stays open.
+    expect(await screen.findAllByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toHaveLength(1);
+    service.members.mockResolvedValueOnce({ members: members.slice(1) });
+    await press('Sí, retirar');
+    expect(await screen.findByLabelText('Retiraste a María Hernández de la institución.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    service.decide.mockRejectedValueOnce(new ApiError(0, 'NETWORK', NETWORK_ERROR_MESSAGE));
+    await press('Confirmar a José Ramírez');
+    expect(await screen.findByRole('alert', { name: NETWORK_ERROR_MESSAGE })).toBeTruthy();
+    expect(screen.queryByLabelText('Retiraste a María Hernández de la institución.')).toBeNull();
+    await press('Confirmar a José Ramírez');
+    expect(await screen.findByLabelText('Aprobaste la solicitud de José Ramírez.')).toBeTruthy();
   });
 
   it('member options: change role, remove, reinstate', async () => {

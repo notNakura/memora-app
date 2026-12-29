@@ -1,5 +1,7 @@
-// Loading and action state shared by the admin screens: one error message, what is wrong in each field and one busy flag.
+// State shared by the actions of the admin screens: the last result with its place on the screen, what is wrong in each
+// field and one busy flag. What the screens load is in useLoad.
 import { useCallback, useState } from 'react';
+import { useResult } from '../../components/Outcome';
 import { ApiError } from '../../services/api/client';
 import { UNEXPECTED_ERROR } from '../onboarding/joinCode';
 
@@ -12,27 +14,30 @@ export const errorMessage = (err: unknown) =>
 
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { result, show, clear } = useResult();
   const [fields, setFields] = useState<Fields>(NO_FIELDS);
 
-  /** Runs the call; on failure keeps the server's Spanish message and returns undefined. */
-  const run = useCallback(async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
-    setBusy(true);
-    setError(null);
-    setFields(NO_FIELDS);
-    try {
-      return await work();
-    } catch (err) {
-      setError(errorMessage(err));
-      if (err instanceof ApiError) setFields(err.fields);
-      return undefined;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  /** Runs the call; on failure shows the server's Spanish message at that place and returns undefined. */
+  const run = useCallback(
+    async <T,>(at: string, work: () => Promise<T>): Promise<T | undefined> => {
+      setBusy(true);
+      clear();
+      setFields(NO_FIELDS);
+      try {
+        return await work();
+      } catch (err) {
+        show(at, errorMessage(err), 'error');
+        if (err instanceof ApiError) setFields(err.fields);
+        return undefined;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [clear, show],
+  );
 
-  /** So a question that opens does not show why something else failed. */
-  const clearError = useCallback(() => setError(null), []);
+  /** Why the action of that place failed, for the questions, which say it by themselves. */
+  const errorAt = (at: string) => (result?.at === at && result.tone === 'error' ? result.message : null);
 
-  return { busy, error, fields, run, clearError };
+  return { busy, result, errorAt, fields, run, show, clear };
 }
