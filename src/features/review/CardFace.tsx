@@ -16,6 +16,8 @@ const KIND: Record<CardType, string> = {
   ordering: 'ORDENA LOS PASOS',
 };
 
+const OUT_OF_PLACE = 'No va en este lugar';
+
 type Props = {
   card: SessionCard;
   answered?: AnsweredCard;
@@ -45,7 +47,6 @@ export function CardFace({ card, answered, onImageReady, onSkip }: Props) {
         )}
       </Text>
       {card.picture ? <CardImage picture={card.picture} revealed={Boolean(answered)} onReady={onImageReady} onSkip={onSkip} /> : null}
-      {!answered && card.steps.length > 0 ? <Steps steps={card.steps} /> : null}
       {answered ? (
         <>
           <View style={styles.line} />
@@ -64,24 +65,41 @@ export function CardFace({ card, answered, onImageReady, onSkip }: Props) {
 
 function Answer({ card }: { card: SessionCard }) {
   if (card.picture) return <ZoneList zones={card.picture.zones} />;
-  return card.type === 'ordering' ? <Steps steps={stepsOf(card.back)} numbered /> : <Text style={styles.back}>{card.back}</Text>;
+  return card.type === 'ordering' ? <Steps steps={stepsOf(card.back)} /> : <Text style={styles.back}>{card.back}</Text>;
 }
 
-function Steps({ steps, numbered = false }: { steps: string[]; numbered?: boolean }) {
+/** `right`: the steps in their right order, to point out which ones of `steps` are out of place. */
+function Steps({ steps, right = steps }: { steps: string[]; right?: string[] }) {
   return (
     <View style={styles.steps}>
-      {steps.map((step, i) => (
-        <View key={i} accessible accessibilityLabel={numbered ? `Paso ${i + 1}: ${step}` : step} style={styles.step}>
-          <Text style={styles.marker}>{numbered ? `${i + 1}.` : '•'}</Text>
-          <Text style={[styles.back, styles.stepText]}>{step}</Text>
-        </View>
-      ))}
+      {steps.map((step, i) => {
+        const wrong = step !== right[i];
+        return (
+          <View key={i} accessible accessibilityLabel={`Paso ${i + 1}: ${step}${wrong ? `. ${OUT_OF_PLACE}` : ''}`} style={styles.step}>
+            <Text style={styles.marker}>{`${i + 1}.`}</Text>
+            <View style={styles.stepText}>
+              <Text style={styles.back}>{step}</Text>
+              {wrong ? <Text style={[styles.ownResult, { color: colors.warningOnLight }]}>{OUT_OF_PLACE}</Text> : null}
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
 
 function OwnAnswer({ card, answer }: { card: SessionCard; answer: string }) {
   const right = isRightAnswer(card, answer);
+  if (card.mode === 'order') {
+    return (
+      <View style={[styles.own, { borderLeftColor: right ? colors.tealText : colors.warningOnLight }]}>
+        <Text style={[styles.ownResult, { color: right ? colors.tealText : colors.warningOnLight }]}>
+          {right ? 'Los ordenaste bien.' : 'Tu orden no es el correcto:'}
+        </Text>
+        {right ? null : <Steps steps={stepsOf(answer)} right={stepsOf(card.back)} />}
+      </View>
+    );
+  }
   const verb = card.mode === 'choice' ? 'Elegiste' : 'Escribiste';
   const wrong = card.mode === 'choice' ? 'No es la correcta.' : 'No es igual a la respuesta: compárala y decide tú.';
   return (
