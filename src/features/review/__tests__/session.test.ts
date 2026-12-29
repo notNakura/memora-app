@@ -1,5 +1,5 @@
 import type { CardExplanation, RatingPreview } from '../../../services/review';
-import { sameAnswer, shuffledSteps, splitGap, spokenFront } from '../cardContent';
+import { orderedSteps, placeStep, sameAnswer, sameOrder, shuffledSteps, splitGap, spokenFront, type StepPlaces } from '../cardContent';
 import { intervalText, secondsText, timeText } from '../reviewTexts';
 import { afterAnswer, EMPTY_QUEUE, nextCard, totalCards } from '../sessionQueue';
 import { lastReviewText, whyText } from '../whyTexts';
@@ -20,11 +20,24 @@ it('brings a failed card back when it is due, or at once when there is nothing e
   expect([nextCard(queue, at(2)), queue.done, totalCards(queue)]).toEqual([null, 3, 3]);
 });
 
-it('compares written answers without case, accents or punctuation, and steps in their order', () => {
-  expect(sameAnswer('cloze', ' Relación ', 'relacion.')).toBe(true);
-  expect(sameAnswer('basic', 'relaciones', 'relación')).toBe(false);
-  expect(sameAnswer('ordering', '1fn\n2FN\n\n3FN', '1FN|2FN|3FN')).toBe(true);
-  expect(sameAnswer('ordering', '2FN\n1FN\n3FN', '1FN|2FN|3FN')).toBe(false);
+it('compares written answers without case, accents or punctuation, and steps letter by letter', () => {
+  expect(sameAnswer(' Relación ', 'relacion.')).toBe(true);
+  expect(sameAnswer('relaciones', 'relación')).toBe(false);
+  expect(sameOrder('1FN|2FN|3FN', '1FN | 2FN | 3FN')).toBe(true);
+  expect(sameOrder('2FN|1FN|3FN', '1FN | 2FN | 3FN')).toBe(false);
+  expect(sameOrder('x - 1|x + 1', 'x + 1 | x - 1')).toBe(false);
+});
+
+it('numbers the steps in the order they are tapped, and swaps two without losing the rest', () => {
+  const steps = ['c', 'a', 'b'];
+  const tap = (places: StepPlaces, ...taps: number[]) => taps.reduce(placeStep, places);
+  const wrong = tap([null, null, null], 1, 0);
+  expect(orderedSteps(steps, wrong)).toBeNull();
+  const full = tap(wrong, 2);
+  expect(orderedSteps(steps, full)).toBe('a|c|b');
+  // Taking out "c" and "b" leaves their places empty, and the next taps fill them from the first one.
+  expect(tap(full, 0, 2)).toEqual([1, null, null]);
+  expect(orderedSteps(steps, tap(full, 0, 2, 2, 0))).toBe('a|b|c');
 });
 
 it('places the gap and never shows the steps in the right order', () => {

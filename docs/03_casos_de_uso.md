@@ -154,7 +154,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 1. El estudiante toca Repaso de hoy en Inicio.
 2. El Planificador arma la cola del día. Ubica primero las tarjetas con menor probabilidad de recordarse y luego las nuevas, hasta el límite diario, intercalando materias.
 3. La aplicación muestra el anverso y empieza a medir el tiempo sin mostrar un cronómetro.
-4. El estudiante voltea la tarjeta y ve la respuesta, su tiempo y su promedio.
+4. El estudiante responde si quiere (elige una opción, escribe la respuesta u ordena los pasos tocándolos), voltea la tarjeta y ve la respuesta, su tiempo y su promedio.
 5. El estudiante elige Otra vez, Difícil, Bien o Fácil; cada botón muestra el próximo intervalo.
 6. Si tardó mucho más que su promedio con esa tarjeta, la aplicación aplica Difícil en lugar de Bien.
 7. El Planificador calcula con FSRS la nueva estabilidad, dificultad y fecha del próximo repaso, y registra el repaso.
@@ -162,6 +162,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujos alternos y excepciones**
 
+- 4b. En una tarjeta de ordenar, cada toque numera un paso y otro toque le quita el número, para corregir. Con todos numerados puede comprobar su orden y ver cuáles no iban en ese lugar; sin terminar, también puede ver la respuesta. Es igual en la práctica libre (CU-20), y la calificación la elige siempre el estudiante.
 - 5a. Si elige Otra vez, la tarjeta vuelve a Aprendiendo y reaparece en la misma sesión; si suma 8 fallos se marca problemática y se avisa al autor (RF-15).
 - 2a. Si existe fecha de examen, la meta de retención sube y los intervalos se acortan (modo examen).
 - *a. Si no hay conexión, los datos se guardan en el teléfono y se sincroniza después (CU-18).
