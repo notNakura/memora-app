@@ -5,6 +5,9 @@ import { datesText, fromServer, momentText, STATUS } from '../teacher-assessment
 /** 16.67 -> '16,67'. */
 export const decimal = (value: number) => String(value).replace('.', ',');
 
+/** 16.67 -> '16,67/20'. */
+export const gradeText = (grade: number) => `${decimal(grade)}/20`;
+
 /** Seconds as the teacher grants them: '10 min', or '90 s' when they are not whole minutes. */
 export const durationText = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`);
 
@@ -33,7 +36,7 @@ export function marksOf(student: StudentGrade): Mark[] {
   if (countingOf(student)?.isLateSync) marks.push({ tone: 'plain', text: 'Sincronizado tras el cierre · válido' });
   for (const { attemptNumber, grade, isLateSync } of student.attempts) {
     if (attemptNumber === student.countingAttempt) continue;
-    marks.push({ tone: 'plain', text: `Intento ${attemptNumber}: nota ${decimal(grade)}${isLateSync ? ' · sincronizado tras el cierre' : ''}` });
+    marks.push({ tone: 'plain', text: `Intento ${attemptNumber}: nota ${gradeText(grade)}${isLateSync ? ' · sincronizado tras el cierre' : ''}` });
   }
   if (!student.isEnrolled) marks.push({ tone: 'plain', text: 'Ya no está en la sección' });
   return marks;
@@ -42,7 +45,7 @@ export function marksOf(student: StudentGrade): Mark[] {
 export function studentLabel(student: StudentGrade): string {
   const counting = countingOf(student);
   const result = counting
-    ? `dominio ${decimal(counting.masteryPct)} %, intento ${counting.attemptNumber}, nota ${decimal(counting.grade)}`
+    ? `nota ${decimal(counting.grade)} sobre 20, ${decimal(counting.masteryPct)} % de aciertos, intento ${counting.attemptNumber}`
     : 'aún no la presenta';
   return [`${student.name}: ${result}`, ...marksOf(student).map((m) => m.text)].join('. ');
 }

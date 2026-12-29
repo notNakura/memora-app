@@ -22,11 +22,13 @@ export function JoinSectionRow({ onPress }: { onPress: () => void }) {
   );
 }
 
+type WithoutSectionProps = { user: Pick<User, 'memberships' | 'enrollments'>; onJoin: () => void; onCheckRequests: () => Promise<boolean> };
+
 /** With the requests nobody has confirmed yet. */
-export function WithoutSection({ user, onJoin }: { user: Pick<User, 'memberships' | 'enrollments'>; onJoin: () => void }) {
+export function WithoutSection({ user, onJoin, onCheckRequests }: WithoutSectionProps) {
   return (
     <View style={styles.group}>
-      <PendingList items={pendingRequests(user)} />
+      <PendingList items={pendingRequests(user)} onRefresh={onCheckRequests} />
       <JoinSectionRow onPress={onJoin} />
     </View>
   );

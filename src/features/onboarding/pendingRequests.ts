@@ -8,7 +8,12 @@ export const ROLE_LABELS: Record<MembershipRole, string> = {
   institution_admin: 'Administrador',
 };
 
-export type PendingRequest = { key: string; label: string };
+export type PendingRequest = {
+  key: string;
+  label: string;
+  /** Only the institution confirms it, not a teacher. */
+  byInstitution: boolean;
+};
 
 /** Asking to join a section also asks to enter its institution as a student: that is one request, the one of the section. */
 export function pendingRequests(user: Pick<User, 'memberships' | 'enrollments'>): PendingRequest[] {
@@ -18,7 +23,7 @@ export function pendingRequests(user: Pick<User, 'memberships' | 'enrollments'>)
   return [
     ...user.memberships
       .filter((m) => m.status === 'pending' && !comesWithSection(m.institutionId, m.role))
-      .map((m) => ({ key: `m-${m.institutionId}-${m.role}`, label: `${m.institutionName} · ${ROLE_LABELS[m.role]}` })),
-    ...sections.map((e) => ({ key: `e-${e.sectionId}`, label: `${e.subjectName} · ${e.sectionName}` })),
+      .map((m) => ({ key: `m-${m.institutionId}-${m.role}`, label: `${m.institutionName} · ${ROLE_LABELS[m.role]}`, byInstitution: true })),
+    ...sections.map((e) => ({ key: `e-${e.sectionId}`, label: `${e.subjectName} · ${e.sectionName}`, byInstitution: false })),
   ];
 }

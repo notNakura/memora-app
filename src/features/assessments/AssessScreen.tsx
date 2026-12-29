@@ -18,6 +18,8 @@ type Props = {
   state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; inSection: boolean; at: Date }>;
   user: Pick<User, 'memberships' | 'enrollments'>;
   onJoinSection: () => void;
+  /** «Actualizar» of the requests waiting. */
+  onCheckRequests: () => Promise<boolean>;
   onRetry: () => void;
   /** Opens its rules, or goes on with the attempt in progress. */
   onOpen: (assessment: AssessmentSummary) => void;
@@ -33,7 +35,7 @@ const NO_SECTION = {
   message: 'Las evaluaciones las publica el profesor de tu sección. Cuando estés en una, aparecerán aquí. Mientras tanto, tus mazos y tu repaso funcionan igual.',
 };
 
-export function AssessScreen({ state, user, onJoinSection, onRetry, onOpen, onOpenResult, onStartPlan, error }: Props) {
+export function AssessScreen({ state, user, onJoinSection, onCheckRequests, onRetry, onOpen, onOpenResult, onStartPlan, error }: Props) {
   return (
     <TeacherFrame title="Evaluar" inTabs>
       {error ? <Notice tone="error" message={error} /> : null}
@@ -48,7 +50,7 @@ export function AssessScreen({ state, user, onJoinSection, onRetry, onOpen, onOp
               {inSection ? null : (
                 <>
                   <EmptyState {...NO_SECTION} />
-                  <WithoutSection user={user} onJoin={onJoinSection} />
+                  <WithoutSection user={user} onJoin={onJoinSection} onCheckRequests={onCheckRequests} />
                 </>
               )}
               {inSection && current.length + plans.length === 0 ? (

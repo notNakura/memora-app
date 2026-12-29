@@ -89,10 +89,10 @@ it('sums up the assessment and shows each student with the marks of the design',
   await show(grades());
   for (const label of ['Presentaron 4 de 5', /^Alcanzaron 80.%: 2$/, 'Promedio: 14,17 sobre 20']) expect(screen.getByLabelText(label)).toBeTruthy();
   for (const label of [
-    'Andrea Díaz: dominio 95 %, intento 1, nota 19',
-    'Luis Pérez: dominio 50 %, intento 1, nota 10. Plan de refuerzo',
-    'Carla Rojas: dominio 53,33 %, intento 1, nota 10,67. +10 min concedidos',
-    'José Silva: dominio 85 %, intento 2, nota 17. Sincronizado tras el cierre · válido. Intento 1: nota 12',
+    'Andrea Díaz: nota 19 sobre 20, 95 % de aciertos, intento 1',
+    'Luis Pérez: nota 10 sobre 20, 50 % de aciertos, intento 1. Plan de refuerzo',
+    'Carla Rojas: nota 10,67 sobre 20, 53,33 % de aciertos, intento 1. +10 min concedidos',
+    'José Silva: nota 17 sobre 20, 85 % de aciertos, intento 2. Sincronizado tras el cierre · válido. Intento 1: nota 12/20',
     'Andrés Medina: aún no la presenta',
   ]) {
     expect(screen.getByLabelText(label)).toBeTruthy();
@@ -107,10 +107,12 @@ it('counts the same when closing it, with those who left the section, and marks 
   ]);
   await show({ ...loaded, summary: { ...loaded.summary, studentCount: 8, submittedCount: 6 } });
   expect(screen.getByLabelText('Presentaron 6 de 8')).toBeTruthy();
-  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 1: nota 12 · sincronizado tras el cierre$/)).toBeTruthy();
-  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 2: nota 8\. Ya no está/)).toBeTruthy();
+  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 1: nota 12\/20 · sincronizado tras el cierre$/)).toBeTruthy();
+  expect(screen.getByLabelText(/Sincronizado tras el cierre · válido\. Intento 2: nota 8\/20\. Ya no está/)).toBeTruthy();
   await press('Cerrar ahora');
   expect(screen.getByText(/6 de 8 estudiantes ya la presentaron/)).toBeTruthy();
+  // Only the buttons that close the assessment say so.
+  expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
 });
 
 it('opens the student with this assessment, but not who left the section', async () => {
@@ -268,7 +270,7 @@ describe('attempts nobody ended', () => {
   it('tells since when each one is in progress and whether its time ran out', async () => {
     await show(loaded());
     expect(screen.getByLabelText(/^Luis Pérez: aún no la presenta\. Intento 1 sin terminar · empezó el 15 ene 2099, .* · se le acabó el tiempo el 15 ene 2099, /)).toBeTruthy();
-    expect(screen.getByLabelText(/^Carla Rojas: .*nota 10\. Intento 2 sin terminar · empezó el .* · sin límite de tiempo$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Carla Rojas: .*nota 10 sobre 20, .*\. Intento 2 sin terminar · empezó el .* · sin límite de tiempo$/)).toBeTruthy();
     await press('Intentos sin terminar (2)');
     expect(screen.getAllByRole('button', { name: /^Anular el intento de/ })).toHaveLength(2);
   });
@@ -309,7 +311,7 @@ describe('attempts nobody ended', () => {
     load.mockResolvedValue(grades({}, [student(2, 'Luis Pérez', [attempt(1, 80, 16)])]));
     await press('Anular intento');
     expect(screen.getByText(told)).toBeTruthy();
-    expect(screen.getByLabelText(/^Luis Pérez: .*nota 16$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Luis Pérez: .*nota 16 sobre 20/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Intentos sin terminar/ })).toBeNull();
   });
 

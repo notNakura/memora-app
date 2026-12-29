@@ -364,12 +364,12 @@ describe('without an active membership there is always a way out', () => {
     expect(tokenValue).toBeNull();
   });
 
-  it('a teacher waiting to be confirmed can study with their own decks, and goes to their panel once confirmed', async () => {
+  it('a teacher waiting to be confirmed can study with their own decks', async () => {
     const router = await start('teacher', [{ ...membership('teacher'), status: 'pending' }]);
     await press(await screen.findByRole('button', { name: 'Estudiar por mi cuenta' }));
     expect(await screen.findByRole('tab', { name: 'Hoy' })).toBeSelected();
     expect(router.getPathname()).toBe('/student');
-    expect(active).toMatchObject({ value: null, role: null });
+    expect(active).toMatchObject({ value: null, role: 'student' });
     await press(screen.getByRole('tab', { name: 'Perfil' }));
     expect(screen.getByText('Estudias por tu cuenta')).toBeTruthy();
   });

@@ -162,8 +162,9 @@ export function JoinInstitution({ label, initialCode, initialRole, onPreview, on
         </View>
         <FieldError message={codeError ?? undefined} />
         <Text style={styles.help}>
-          Pide el código de 8 caracteres a la institución. Si te unes con el código de una sección, quedas en su
-          institución automáticamente.
+          {initialRole === 'teacher'
+            ? 'Pide el código de 8 caracteres a la institución. El código de una sección, de 6, es para sus estudiantes: con él entras como estudiante.'
+            : 'Pide el código de 8 caracteres a la institución. Si te unes con el código de una sección, quedas en su institución automáticamente.'}
         </Text>
       </View>
 

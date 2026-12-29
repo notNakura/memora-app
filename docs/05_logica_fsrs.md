@@ -58,7 +58,8 @@ entonces `applied_rating = 2`. Actualizar `avg_response_ms` (media móvil) en la
 5. Unidades bloqueadas: no entran tarjetas **nuevas** de una unidad si la anterior no está dominada, salvo que exista
    un registro en `unit_unlock`. Las tarjetas que el estudiante ya empezó siguen saliendo cuando les toca, aunque la
    unidad anterior baje después del dominio exigido. Una unidad está dominada cuando al menos el 80 % de sus tarjetas (en los mazos del
-   estudiante) está en `mastered`; las unidades sin tarjetas se saltan.
+   estudiante) está en `mastered`; las unidades sin tarjetas se saltan. El servidor tiene una copia de esta regla
+   (`src/sync/locked-units.ts` de memora-api) para decirle al profesor qué unidades tiene bloqueadas: deben ir iguales.
 6. Entran los mazos propios, agregados o asignados a una sección activa, de todas las instituciones del estudiante,
    salvo las suspendidas (solo lectura).
 7. Si se está aplicando una descarga, la cola espera a que termine para no mezclar datos viejos y nuevos.

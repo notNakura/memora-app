@@ -43,6 +43,8 @@ type Props = {
   onPostponeChallenge: () => void;
   onNewDeck: () => void;
   onJoinSection: () => void;
+  /** «Actualizar» of the requests waiting. */
+  onCheckRequests: () => Promise<boolean>;
   onOpenDeck: (deckId: number) => void;
   onOpenDecks: () => void;
   /** At the right of the streak; also while it loads and when it fails. */
@@ -53,7 +55,7 @@ type Props = {
 
 export function TodayScreen(props: Props) {
   const { user, state, onRetry, onStart, onOpenAssessment, assessmentError, onStartPlan, onOpenProgress, onAcceptChallenge, onPostponeChallenge } = props;
-  const { onNewDeck, onJoinSection, onOpenDeck, onOpenDecks, action, footer } = props;
+  const { onNewDeck, onJoinSection, onCheckRequests, onOpenDeck, onOpenDecks, action, footer } = props;
   const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -103,7 +105,7 @@ export function TodayScreen(props: Props) {
                   ) : null}
                   {challenge ? <OfferCard offer={challenge} onAccept={onAcceptChallenge} onPostpone={onPostponeChallenge} /> : null}
                   {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
-                  {inSection ? null : <WithoutSection user={user} onJoin={onJoinSection} />}
+                  {inSection ? null : <WithoutSection user={user} onJoin={onJoinSection} onCheckRequests={onCheckRequests} />}
                   {hasNoDecks ? null : footer}
                 </>
               );

@@ -5,6 +5,8 @@ import { fromServer } from './texts';
 
 export const MAX_QUESTIONS = 200;
 export const MAX_TITLE = 120;
+/** How many questions are proposed when the deck has them. */
+const USUAL_QUESTIONS = 15;
 
 /** Numbers as they are being written; dates in ISO with zone. */
 export type AssessmentForm = Omit<AssessmentSettings, 'minMastery' | 'totalTimeMin' | 'timePerQuestionSec'> & {
@@ -60,7 +62,7 @@ export function newForm(sections: FormSection[], wanted: number | null): Assessm
     sectionId: section?.sectionId ?? null,
     deckId: deck?.deckId ?? null,
     title: deck ? titleFor(deck.name) : '',
-    questionCount: '15',
+    questionCount: String(deck && deck.cardCount > 0 ? Math.min(USUAL_QUESTIONS, deck.cardCount) : USUAL_QUESTIONS),
     minMastery: '80',
     totalTimeMin: '',
     timePerQuestionSec: '',
@@ -121,7 +123,7 @@ export function checkForm(form: AssessmentForm, sections: FormSection[] | null, 
     if (!isBetween(form.questionCount, 1, MAX_QUESTIONS)) errors.questionCount = `Elige entre 1 y ${MAX_QUESTIONS} preguntas.`;
   }
   if (!form.title.trim()) errors.title = 'Escribe el título de la evaluación.';
-  if (!isBetween(form.minMastery, 50, 100)) errors.minMastery = 'El dominio mínimo debe estar entre 50 y 100.';
+  if (!isBetween(form.minMastery, 50, 100)) errors.minMastery = 'El mínimo de aciertos debe estar entre 50 y 100.';
   if (form.totalTimeMin && !isBetween(form.totalTimeMin, 1, 600)) errors.totalTimeMin = 'El tiempo total debe estar entre 1 y 600 minutos.';
   if (form.timePerQuestionSec && !isBetween(form.timePerQuestionSec, 5, 3600)) {
     errors.timePerQuestionSec = 'El tiempo por pregunta debe estar entre 5 y 3600 segundos.';

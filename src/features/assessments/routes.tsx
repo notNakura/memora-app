@@ -8,6 +8,7 @@ import type { SyncDatabase } from '../../services/sync/database';
 import { readRejections } from '../../services/sync/refusedAttempts';
 import { useOpenedStudentInstitution } from '../auth/keptScope';
 import { useSession } from '../auth/session';
+import { useCheckRequests } from '../onboarding/useCheckRequests';
 import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
 import { isInSection } from '../sections/inSection';
@@ -44,6 +45,7 @@ export function AssessRoute() {
 }
 
 function Assess({ user, institutionId }: { user: User; institutionId: number | null }) {
+  const checkRequests = useCheckRequests();
   const userId = user.id;
   const open = useOpenOnce();
   const { goTo, error } = useOpenAssessment(userId);
@@ -61,6 +63,7 @@ function Assess({ user, institutionId }: { user: User; institutionId: number | n
     <AssessScreen
       user={user}
       onJoinSection={() => open('/join-section' as Href)}
+      onCheckRequests={checkRequests}
       state={state}
       onRetry={retry}
       onOpen={(assessment) => void goTo(assessment)}

@@ -696,6 +696,25 @@ describe('SessionProvider · onboarding and joining', () => {
     expect(ctx.activeRole).toBeNull();
   });
 
+  it('who studied on their own while waiting goes on to the screens of their role once confirmed', async () => {
+    const as = (status: 'pending' | 'active'): User => ({ ...verifiedUser, memberships: [{ institutionId: 5, institutionName: 'UNERG', role: 'teacher', status, areaId: null }] });
+    const active = memoryActive();
+    const api = fakeApi({ refresh: jest.fn(async () => session('refresh-t', as('pending'))) });
+    await render(
+      <SessionProvider api={api} store={memoryStore('refresh-1')} choiceStore={memoryChoice()} onboardingApi={fakeOnboarding()} activeStore={active}>
+        <Probe />
+      </SessionProvider>,
+    );
+    await screen.findByText('in:ana@unerg.edu.ve:v');
+    await act(() => ctx.studyOnTheirOwn());
+    await act(() => ctx.applyUser(as('pending')));
+    expect(active).toMatchObject({ value: null, role: 'student' });
+
+    await act(() => ctx.applyUser(as('active')));
+    expect(active).toMatchObject({ value: null, role: null });
+    expect(ctx.activeRole).toBeNull();
+  });
+
   it('signing out forgets the active institution and role', async () => {
     const active = memoryActive(5, 'teacher');
     await mountWith(fakeOnboarding(), memoryChoice(), active);

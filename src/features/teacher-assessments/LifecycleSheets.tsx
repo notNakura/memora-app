@@ -25,7 +25,7 @@ type CloseProps = Props & { counts: Pick<AssessmentSummary, 'submittedCount' | '
 
 export function CloseSheet({ visible, counts: { submittedCount, studentCount }, problem, busy, onClose, onConfirm }: CloseProps) {
   return (
-    <Sheet visible={visible} title="¿Cerrar la evaluación?" onClose={onClose}>
+    <Sheet visible={visible} title="¿Cerrar la evaluación?" onClose={onClose} closeLabel={null}>
       <Text style={typography.body}>
         {`Nadie más podrá empezarla. ${submittedCount} de ${plural(studentCount, 'estudiante ya la presentó', 'estudiantes ya la presentaron')}. Podrás reabrirla con otra fecha de cierre.`}
       </Text>
@@ -39,7 +39,7 @@ export function CloseSheet({ visible, counts: { submittedCount, studentCount }, 
 export function ReopenSheet({ visible, problem, busy, onClose, onConfirm }: Props & { onConfirm: (closesAt: string) => void }) {
   const [newClose, setNewClose] = useState<string | null>(null);
   return (
-    <Sheet visible={visible} title="Reabrir la evaluación" onClose={onClose}>
+    <Sheet visible={visible} title="Reabrir la evaluación" onClose={onClose} closeLabel="Cancelar">
       <Text style={typography.body}>
         Se abre de inmediato, aunque la hayas cerrado antes de su hora de apertura. Tus estudiantes podrán presentarla hasta la nueva fecha de cierre.
       </Text>

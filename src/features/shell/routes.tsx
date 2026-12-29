@@ -4,6 +4,7 @@ import { useSession } from '../auth/session';
 import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
 import { useStudyAlone } from '../institutions/useStudyAlone';
+import { useCheckRequests } from '../onboarding/useCheckRequests';
 import { ProfilePlaceholder } from './ProfilePlaceholder';
 import { ShellPlaceholder } from './ShellPlaceholder';
 import { SHELL_TABS, type ShellName } from './shells';
@@ -49,6 +50,7 @@ export function SettingsRoute() {
 export function InstitutionsRoute() {
   const { user, signupChoice, activeInstitutionId, activeRole, setActiveInstitution, previewInstitution, joinInstitution, signOut } =
     useSession();
+  const checkRequests = useCheckRequests();
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code?: string }>();
   const goBack = () => {
@@ -72,6 +74,7 @@ export function InstitutionsRoute() {
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
       studyAlone={studyAlone}
+      onCheckRequests={checkRequests}
       onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={() => router.back()}
     />

@@ -23,8 +23,8 @@ it('reads only the current sections of the teacher in the institution, with the 
 });
 
 it('starts with the section of the Panel and its only deck, or asks for them', () => {
-  expect(newForm(sections, 1)).toMatchObject({ sectionId: 1, deckId: 1, title: 'Evaluación Modelo ER' });
-  expect(newForm(sections, null)).toMatchObject({ sectionId: null, deckId: null, title: '' });
+  expect(newForm(sections, 1)).toMatchObject({ sectionId: 1, deckId: 1, title: 'Evaluación Modelo ER', questionCount: '2' });
+  expect(newForm(sections, null)).toMatchObject({ sectionId: null, deckId: null, title: '', questionCount: '15' });
 });
 
 it('never asks for more questions than cards', () => {

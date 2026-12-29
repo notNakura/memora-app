@@ -209,12 +209,12 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 1. El profesor toca Nueva evaluación en el Panel docente.
 2. La aplicación muestra el formulario Crear evaluación.
-3. El profesor elige el mazo, el número de preguntas y el dominio mínimo (por ejemplo, 80 %).
+3. El profesor elige el mazo, el número de preguntas y el mínimo de aciertos (por ejemplo, 80 %).
 4. El profesor configura el tiempo total y el tiempo por pregunta del cronómetro.
 5. El profesor selecciona los efectos de los resultados, que pueden ser actualizar el estado de las tarjetas, generar un plan de refuerzo, habilitar una segunda oportunidad y mostrar la nota.
 6. El profesor fija la fecha de apertura y de cierre y toca Revisar preguntas.
 7. La aplicación toma tarjetas del mazo y crea una pregunta enlazada a cada una; la evaluación queda como borrador.
-8. El profesor revisa las preguntas y puede editar un enunciado, cambiar el orden o quitar una pregunta.
+8. El profesor revisa las preguntas, con las mismas opciones que verán los estudiantes y la correcta marcada, y puede editar un enunciado, cambiar el orden o quitar una pregunta.
 9. El profesor toca Publicar y la aplicación notifica a los estudiantes de la sección.
 
 **Flujos alternos y excepciones**
@@ -267,13 +267,14 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 1. El profesor abre Mi sección desde el Panel docente.
 2. La aplicación muestra la lista de inscritos con su dominio general y marca a quienes necesitan atención: dominio por debajo del mínimo, varios días sin repasar o un plan de refuerzo sin completar.
 3. El profesor toca el nombre del estudiante.
-4. La aplicación muestra su dominio por unidad, sus evaluaciones con la nota y el número de intento, las tarjetas que más falla, el avance de su plan de refuerzo y su constancia (racha y último día de repaso).
+4. La aplicación muestra su dominio por unidad, sus evaluaciones con la nota sobre 20, el porcentaje de aciertos y el número de intento, las tarjetas que más falla, el avance de su plan de refuerzo y su constancia (racha, último día de repaso y cuántos repasos hizo cada uno de los últimos 7 días).
 5. El profesor puede conceder tiempo extra en una evaluación o desbloquear una unidad desde esta pantalla.
 
 **Flujos alternos y excepciones**
 
 - 2a. Si el estudiante no ha repasado nunca, la aplicación lo indica y no muestra porcentajes.
 - 5a. Toda concesión pide una justificación y queda registrada en la bitácora.
+- 5b. Desbloquear una unidad explica qué cambia, ofrece solo las que el estudiante tiene bloqueadas en su teléfono y pide confirmar. Si no tiene ninguna, lo dice. Lo decide el servidor, también con los mazos que el estudiante hizo o agregó, sin decirle al profesor cuáles son. Si el servidor no lo informa, ofrece todas y no afirma nada.
 
 - **Postcondiciones:** El profesor conoce la situación del estudiante; si concedió una excepción, esta queda guardada y notificada.
 - **Requerimientos:** RF-38
@@ -288,8 +289,8 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujo principal**
 
 1. El profesor abre la evaluación desde el Panel docente.
-2. La aplicación muestra el resumen: estudiantes que la presentaron, pendientes y porcentaje que alcanzó el dominio mínimo.
-3. La aplicación lista a cada estudiante con su nota, su porcentaje de dominio y el intento que cuenta.
+2. La aplicación muestra el resumen: estudiantes que la presentaron, pendientes y cuántos alcanzaron el mínimo de aciertos.
+3. La aplicación lista a cada estudiante con su nota sobre 20, su porcentaje de aciertos y el intento que cuenta.
 4. El profesor toca Exportar.
 5. La aplicación genera un archivo CSV con la cédula, el nombre, la nota, el dominio y el intento de cada estudiante.
 

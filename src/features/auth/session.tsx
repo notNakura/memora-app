@@ -146,12 +146,24 @@ export function SessionProvider({
   /** Whose the access token is. Changes at once, unlike the state: calls in progress check it. */
   const signedInId = useRef<number | null>(null);
 
+  const forgetActiveInstitution = useCallback(async () => {
+    await quietly(() => activeStore.clear(), undefined);
+    setActiveInstitutionId(null);
+    setActiveRole(null);
+  }, [activeStore]);
+
   /** Keeps the newest user; the signup choice is no longer needed once a membership is active. */
   const applyUser = useCallback(
     async (user: User) => {
       if (hasActiveMembership(user)) {
         await choiceStore.clear().catch(() => undefined);
         setSignupChoice(null);
+        // Who studied on their own while waiting goes on to the screens of their role once they are let in.
+        const before = shownUser.current;
+        if (before?.id === user.id && !hasActiveMembership(before)) {
+          const [id, role] = await quietly(() => Promise.all([activeStore.get(), activeStore.getRole()]), [null, null] as const);
+          if (isOnTheirOwn(id, role)) await forgetActiveInstitution();
+        }
       }
       // An answer that arrives after signing out must not open the session again.
       if (signedInId.current !== user.id) return;
@@ -159,7 +171,7 @@ export function SessionProvider({
       setState({ status: 'signedIn', user });
       await quietly(() => userStore.set(user), undefined);
     },
-    [choiceStore, userStore],
+    [choiceStore, userStore, activeStore, forgetActiveInstitution],
   );
 
   const chooseSignup = useCallback(
@@ -206,12 +218,6 @@ export function SessionProvider({
     },
     [activeStore],
   );
-
-  const forgetActiveInstitution = useCallback(async () => {
-    await quietly(() => activeStore.clear(), undefined);
-    setActiveInstitutionId(null);
-    setActiveRole(null);
-  }, [activeStore]);
 
   /** After writing an email and a password: who studied on their own here may have been someone else, whose session expired. */
   const enter = useCallback(
@@ -386,8 +392,7 @@ export function SessionProvider({
       activeInstitutionId,
       activeRole,
       setActiveInstitution: chooseActiveInstitution,
-      // Who is waiting to be let in goes on to the screens of their role once they are.
-      studyOnTheirOwn: () => (state.user && hasActiveMembership(state.user) ? chooseActiveInstitution(null, 'student') : chooseSignup('student')),
+      studyOnTheirOwn: () => chooseActiveInstitution(null, 'student'),
       completeOnboarding: async () => {
         const { user } = await withAccess((token) => onboardingApi.completeOnboarding(token));
         await applyUser(user);

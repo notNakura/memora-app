@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { API_URL, ApiError, type User } from '../../../services/api/client';
 import type { JoinOutcome, SectionPreview } from '../../../services/api/onboarding';
-import { INSTITUTION_CODE_HINT, JoinSectionScreen, TYPING_PAUSE_MS } from '../JoinSectionScreen';
+import { AS_STUDENT, INSTITUTION_CODE_HINT, JoinSectionScreen, TYPING_PAUSE_MS } from '../JoinSectionScreen';
 import { QR_TEXTS } from '../QrScanner';
 
 jest.mock('expo-haptics', () => ({
@@ -68,6 +68,8 @@ async function renderScreen(props: Partial<Props> = {}) {
     onJoin: jest.fn(async (): Promise<JoinOutcome> => 'active'),
     onOpenInstitutions: jest.fn(),
     onInstitutionCode: jest.fn(),
+    onCheckRequests: jest.fn(async () => true),
+    isTeacher: false,
     ...props,
   };
   await render(
@@ -81,6 +83,15 @@ async function renderScreen(props: Partial<Props> = {}) {
 const typeCode = (code: string) => fireEvent.changeText(screen.getByLabelText('Código de tu sección o institución'), code);
 
 describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
+  it('tells a teacher, and nobody else, that a section code makes them a student', async () => {
+    await renderScreen({ isTeacher: true, initialCode: preview.code });
+    expect(await screen.findByText(AS_STUDENT)).toBeTruthy();
+    await screen.unmount();
+    await renderScreen({ initialCode: preview.code });
+    expect(await screen.findByText(preview.subjectName)).toBeTruthy();
+    expect(screen.queryByText(AS_STUDENT)).toBeNull();
+  });
+
   it('shows the texts of the design, the link to Mis instituciones and no Volver when it is the start screen', async () => {
     const { onOpenInstitutions } = await renderScreen();
     expect(screen.getByRole('header', { name: 'Unirme a una sección' })).toBeTruthy();
@@ -315,5 +326,10 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     expect(screen.getByText(/podrás entrar con solo abrir Memora: no hace falta enviar el código otra vez/)).toBeTruthy();
     expect(screen.queryByText('¿No tienes un código?')).toBeNull();
     expect(screen.queryByText(/Física I/)).toBeNull();
+    expect(screen.getByText('Si tienes el código de otra sección, puedes enviarlo también.')).toBeTruthy();
+    // Without a section asked for, there is no «otra».
+    await screen.unmount();
+    await renderScreen({ user: { ...user, memberships: [asks(2, 'IUTAG', 'teacher')] } });
+    expect(screen.getByText('Si tienes el código de una sección, puedes enviarlo también.')).toBeTruthy();
   });
 });

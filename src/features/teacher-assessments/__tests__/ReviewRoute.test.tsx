@@ -164,6 +164,7 @@ it('when it opens while a question is being written, tells why it is not saved a
   // It does not stop closing the assessment, which would send it again.
   await press('Cerrar evaluación');
   expect(screen.getByRole('header', { name: '¿Cerrar la evaluación?' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
   await press('Dejarla como está');
   expect(rewrite).toHaveBeenCalledTimes(1);
   expect(close).not.toHaveBeenCalled();
@@ -330,6 +331,19 @@ it('keeps the draft with what was being written', async () => {
   await press('Guardar borrador');
   expect(rewrite).toHaveBeenCalledWith('tok', 1, 40, 1, 'Primera');
   expect(mockRouter.dismissTo).toHaveBeenCalledWith(expect.stringMatching(/^\/teacher\/evaluations\?saved=draft/));
+});
+
+it('shows every option of each question, also the wrong ones, before publishing', async () => {
+  const options = [
+    { optionId: 1, text: 'Un tipo de dato', isCorrect: false },
+    { optionId: 2, text: 'Un objeto del que se guarda información', isCorrect: true },
+  ];
+  await show(assessment({ questions: [question(1, 'Uno', { options })] }));
+  expect(screen.getByLabelText('Opciones de la pregunta 1: Un tipo de dato; Un objeto del que se guarda información, la correcta')).toBeTruthy();
+  expect(screen.getByText('Un tipo de dato')).toBeTruthy();
+  expect(screen.getAllByText('Correcta')).toHaveLength(1);
+  await press('Pregunta 1. Uno');
+  expect(screen.getByText('Un tipo de dato')).toBeTruthy();
 });
 
 it('an open one only changes its settings and closes; a closed one is reopened with a new date', async () => {

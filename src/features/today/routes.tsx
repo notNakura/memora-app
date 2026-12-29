@@ -8,6 +8,7 @@ import { ProgressIcon } from '../../components/icons';
 import { colors } from '../../theme';
 import { useOpenAssessment } from '../assessments/routes';
 import { useSession } from '../auth/session';
+import { useCheckRequests } from '../onboarding/useCheckRequests';
 import { institutionForRole } from '../auth/startRoute';
 import { postpone } from '../challenge/challenge';
 import { NoticesButton } from '../notifications/NoticesButton';
@@ -34,6 +35,7 @@ export function TodayRoute() {
 }
 
 function Today({ user, institutionId }: { user: User; institutionId: number | null }) {
+  const checkRequests = useCheckRequests();
   const router = useRouter();
   const db = useSQLiteContext();
   const institutionIds = user.memberships.filter((m) => m.role === 'student' && m.status === 'active').map((m) => m.institutionId);
@@ -69,6 +71,7 @@ function Today({ user, institutionId }: { user: User; institutionId: number | nu
       onPostponeChallenge={() => void postpone(db, { studentId: user.id, now: new Date() }).then(reload, () => undefined)}
       onNewDeck={() => open(NEW_DECK)}
       onJoinSection={() => open(JOIN_SECTION)}
+      onCheckRequests={checkRequests}
       onOpenDeck={(deckId) => open(`/deck/${deckId}` as Href)}
       onOpenDecks={() => router.navigate(DECKS)}
       action={

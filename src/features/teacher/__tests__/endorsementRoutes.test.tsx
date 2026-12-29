@@ -53,6 +53,7 @@ it('a decided deck leaves the list and the counter of the Panel', async () => {
   expect(endorsements).toHaveBeenCalledWith('tok', 7, 2);
   await press(/^Normalización/);
   await press('Avalar');
+  await press('Sí, avalar mazo');
   await press('Volver a la lista');
   expect(await screen.findByRole('button', { name: /^Claves/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Normalización/ })).toBeNull();
@@ -84,6 +85,7 @@ it('says that the list and the Panel may be old when the connection drops right 
   expect(screen.queryByText(warning)).toBeNull();
   await press(/^Normalización/);
   await press('Avalar');
+  await press('Sí, avalar mazo');
   await press('Volver a la lista');
   expect(await screen.findByText(inList)).toBeTruthy();
   expect(screen.getByRole('button', { name: /^Normalización/ })).toBeTruthy();

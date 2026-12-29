@@ -18,6 +18,9 @@ export const percentText = (value: number | null) => (value === null ? '—' : `
 export const MASTERY_NOTE = 'El dominio cuenta las tarjetas que el estudiante recordará más de 21 días y responde más rápido que su promedio.';
 export const percentLabel = (value: number | null) => (value === null ? 'sin datos todavía' : `${decimalText(value)} %`);
 
+/** "Sección 1": its number does not go alone to the next line. */
+export const keepNumber = (name: string) => name.replace(/ (\S{1,2})$/, '\u00a0$1');
+
 /** Mockup 26 wording of the three join modes (RF-63). */
 export const JOIN_MODES: { key: JoinMode; title: string; description: string; label: string }[] = [
   { key: 'open', title: 'Abierto', description: 'Cualquiera con el código', label: 'Abierto' },
