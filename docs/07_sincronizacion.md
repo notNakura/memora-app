@@ -29,7 +29,10 @@
 - **Suspensión o retiro:** si en la descarga una institución viene `suspended` o una membresía `removed`, el
   teléfono deja esa institución en solo lectura (suspendida) o borra sus datos locales (retirada) y descarta
   los cambios pendientes de esa cuenta que le pertenezcan, avisando al usuario.
-  El aviso se quita solo en la descarga que trae la institución reactivada o la membresía activa otra vez.
+  Hay un aviso por institución, y cada uno se quita solo en la descarga que trae esa institución reactivada o la membresía
+  activa otra vez. El de una suspensión sale de lo que guarda el teléfono (`institution.status`): mientras siga vigente vuelve
+  a verse al abrir la aplicación, también sin conexión, pero ya sin contar los cambios descartados. El de un retiro se ve
+  hasta cerrar la aplicación, porque el teléfono ya no guarda nada de esa institución.
   Un intento de evaluación cuyo inicio se descarta así también se borra: el servidor nunca lo conoció, y la persona
   puede empezar de nuevo si la evaluación sigue abierta. Si el servidor ya tiene el intento, las respuestas y el cierre
   guardados mientras llegaba la suspensión no se descartan: esperan en el teléfono y se envían cuando la institución se

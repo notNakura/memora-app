@@ -4,6 +4,7 @@
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../../api/client';
 import type { PullResponse, PushRequest, PushResponse, SyncApi } from '../../api/sync';
 import { openNodeDb, seedTwoInstitutions } from '../__fixtures__/nodeDb';
+import { suspendedNotices } from '../applyPull';
 import { isInstitutionReadOnly, recordChange } from '../recordChange';
 import { lastSyncOutcome, onSyncFinished, syncAfterChange, syncNow } from '../syncNow';
 
@@ -202,8 +203,10 @@ describe('syncNow', () => {
     });
     const lost = await syncNow(deps(db, api));
     expect(lost.accessNotices).toEqual([{ message: lost.notices[0], kind, institutionId: 1 }]);
-    expect(lost.access?.[kind === 'removed' ? 'joined' : 'active']).toEqual([]);
-    expect(await syncNow(deps(db, api))).toMatchObject({ notices: [], accessNotices: [], access: { active: [1], joined: [1] } });
+    expect(lost.access?.joined).toEqual(kind === 'removed' ? [] : [1]);
+    expect(await suspendedNotices(db, 3)).toEqual(kind === 'removed' ? [] : lost.accessNotices);
+    expect(await syncNow(deps(db, api))).toMatchObject({ notices: [], accessNotices: [], access: { joined: [1] } });
+    expect(await suspendedNotices(db, 3)).toEqual([]);
   });
 
   it('when a membership comes back removed, deletes that institution data, discards its pending changes and tells the user', async () => {
