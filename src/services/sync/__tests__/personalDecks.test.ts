@@ -4,6 +4,7 @@
 // Personal decks (deck.subject_id null) belong to no institution: only to their author, and whatever happens to the
 // institutions of the person or to the other accounts of the phone does not touch them.
 import { TO_VERSION_8 } from '../../../db/__fixtures__/oldPhones';
+import { readDeckOffer } from '../../../features/diagnostic/diagnostic';
 import { readPracticeCards } from '../../../features/practice/practiceCards';
 import { loadSessionCard } from '../../../features/review/sessionData';
 import { imagesApi } from '../../api/images';
@@ -129,6 +130,11 @@ it('another account neither sees nor reviews them, and does not take what their 
   expect(await queue(ANA)).toEqual([]);
   expect(await readPracticeCards(fixture.db, { studentId: ANA, deckId: 90, unit: 'all' })).toEqual([]);
   expect(await loadSessionCard(fixture.db, ANA, 900)).toBeNull();
+  fixture.raw.exec(`PRAGMA foreign_keys = OFF; DELETE FROM card_state;
+    INSERT INTO assessment (assessment_id, deck_id, type, status, title) VALUES (5, 90, 'diagnostic', 'published', 'Diagnóstica');
+    INSERT INTO question (question_id, assessment_id, card_id, position) VALUES (50, 5, 900, 1); PRAGMA foreign_keys = ON;`);
+  expect(await readDeckOffer(fixture.db, LUIS, 90)).toMatchObject({ deckName: 'Inglés', questions: 1 });
+  expect(await readDeckOffer(fixture.db, ANA, 90)).toBeNull();
   expect(await listDrafts(fixture.db, { userId: ANA, institutionId: null })).toEqual([]);
   expect(await readDraft(fixture.db, { userId: ANA, institutionId: null }, 'draft')).toBeNull();
 
