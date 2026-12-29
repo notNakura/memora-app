@@ -278,6 +278,26 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     expect(await screen.findByLabelText('Aprobaste la solicitud de José Ramírez.')).toBeTruthy();
   });
 
+  it('says why a decision did not work when someone else took it first and its row left the list', async () => {
+    const service = await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    const reason = 'Alguna de esas solicitudes ya no está por confirmar.';
+    const gone = new ApiError(404, 'REQUEST_NOT_FOUND', reason);
+
+    service.decide.mockRejectedValueOnce(gone);
+    service.requests.mockResolvedValueOnce({ requests: requests.slice(1) });
+    await press('Rechazar a José Ramírez');
+    await press('Sí, rechazar');
+    expect(await screen.findAllByRole('alert', { name: reason })).toHaveLength(1);
+    expect(screen.queryByText('José Ramírez')).toBeNull();
+
+    service.decide.mockRejectedValueOnce(gone);
+    service.requests.mockResolvedValueOnce({ requests: [] });
+    await press('Confirmar a Carla Rojas');
+    await waitFor(() => expect(screen.queryByText('Carla Rojas')).toBeNull());
+    expect(screen.getAllByRole('alert', { name: reason })).toHaveLength(1);
+  });
+
   it('member options: change role, remove, reinstate', async () => {
     const service = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));

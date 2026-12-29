@@ -300,6 +300,7 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
                   onChangeText={setQuery}
                   returnKeyType="search"
                   placeholder="Nombre, correo o cédula"
+                  maxLength={120}
                   autoCapitalize="none"
                 />
                 {q ? membersSection : null}
@@ -440,6 +441,10 @@ export function UsersScreen({ institutionName, service, canManageMembers, visits
               }}
             />
             <Outcome result={result} at="requests" />
+            {/* Someone else decided it and its row left the list: the reason is read here. */}
+            {result?.at.startsWith('request:') && !requests.some((r) => result.at === `request:${r.membershipId}`) ? (
+              <Outcome result={result} at={result.at} />
+            ) : null}
             {requests.length === 0 ? <Text style={adminStyles.muted}>No hay solicitudes por confirmar.</Text> : null}
             {bulk && requests.length > 0 ? (
               <RequestReview
