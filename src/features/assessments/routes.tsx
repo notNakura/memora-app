@@ -1,4 +1,4 @@
-// Evaluar (12), Presentar evaluación (13), Resultados (14) and its reinforcement plan connected to the session, the local database and Expo Router.
+// Evaluar (12), Antes de empezar (12b), Presentar evaluación (13), Resultados (14) and its reinforcement plan connected to the session, the local database and Expo Router.
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,14 +11,16 @@ import { institutionForRole } from '../auth/startRoute';
 import { useOpenOnce } from '../decks/routes';
 import { ReviewScreen } from '../review/ReviewScreen';
 import { useReviewSession } from '../review/useReviewSession';
-import { type InProgress, useInProgress } from '../shell/inProgress';
+import { useInProgress } from '../shell/inProgress';
 import { useInstitutionData } from '../shell/useInstitutionData';
-import { nextChange, readAssessments, withRetakes } from './assessmentList';
+import type { AssessmentSummary } from './assessmentList';
 import { AssessScreen } from './AssessScreen';
-import { settleAttempts, startAttempt } from './attempts';
+import { resumeAttempt, startAttempt } from './attempts';
 import { readResults } from './attemptResults';
 import { AttemptScreen } from './AttemptScreen';
+import { readAssessData, useReadOnChange } from './pendingWork';
 import { ResultsScreen } from './ResultsScreen';
+import { StartScreen } from './StartScreen';
 import { sessionDay } from './assessmentTexts';
 import { PlanEnd } from './PlanEnd';
 import { useAttempt } from './useAttempt';
@@ -40,50 +42,91 @@ export function AssessRoute() {
 }
 
 function Assess({ userId, institutionId }: { userId: number; institutionId: number }) {
-  const db: SyncDatabase = useSQLiteContext();
   const open = useOpenOnce();
-  const [error, setError] = useState<string | null>(null);
+  const { goTo, error } = useOpenAssessment(userId);
   const read = useCallback(
-    async (database: SyncDatabase, now: Date) => {
-      if (await settleAttempts(database, userId, now)) void requestSync();
-      const assessments = await readAssessments(database, { userId, institutionId, now });
-      const results = await readResults(database, { userId, institutionId, now });
-      return { assessments: withRetakes(assessments, results), results, rejections: await readRejections(database, userId) };
-    },
+    async (database: SyncDatabase, now: Date) => ({
+      ...(await readAssessData(database, { userId, institutionId, now })),
+      rejections: await readRejections(database, userId),
+    }),
     [userId, institutionId],
   );
   const { state, retry, reload } = useInstitutionData({ userId, institutionId, read, notRead: 'No pudimos leer tus evaluaciones. Intenta de nuevo.' });
-  useEffect(() => {
-    if (state.status !== 'ready') return;
-    const { assessments, at } = state.data;
-    const timer = setTimeout(() => void reload(), Math.max(0, nextChange(assessments, at).getTime() - Date.now()));
-    return () => clearTimeout(timer);
-  }, [state, reload]);
+  useReadOnChange(state, reload);
+  return (
+    <AssessScreen
+      state={state}
+      onRetry={retry}
+      onOpen={(assessment) => void goTo(assessment)}
+      onOpenResult={(attemptId) => open(`/attempt/${attemptId}` as Href)}
+      onStartPlan={(attemptId) => open(`/reinforcement/${attemptId}` as Href)}
+      error={error}
+    />
+  );
+}
 
-  const start = async (assessmentId: number) => {
+/** Opens the rules of an assessment or, with one touch, the question where it was left: its clock goes on. */
+export function useOpenAssessment(userId: number) {
+  const db: SyncDatabase = useSQLiteContext();
+  const open = useOpenOnce();
+  const [error, setError] = useState<string | null>(null);
+  const goTo = async ({ phase, assessmentId, attemptId }: AssessmentSummary) => {
+    if (phase === 'open' || attemptId === null) return open(`/assessment/${assessmentId}` as Href);
+    try {
+      await resumeAttempt(db, { studentId: userId, attemptId, now: new Date() });
+      setError(null);
+      open(`/attempt/${attemptId}` as Href);
+    } catch (err) {
+      setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_OPENED);
+    }
+  };
+  return { goTo, error };
+}
+
+/** Antes de empezar (12b). */
+export function StartRoute() {
+  const { user } = useSession();
+  const { assessmentId } = useLocalSearchParams<{ assessmentId: string }>();
+  const institutionId = useOpenedStudentInstitution();
+  if (!user || !assessmentId || institutionId === null) return null;
+  return <Start key={assessmentId} userId={user.id} institutionId={institutionId} assessmentId={Number(assessmentId)} />;
+}
+
+function Start({ userId, institutionId, assessmentId }: { userId: number; institutionId: number; assessmentId: number }) {
+  const db: SyncDatabase = useSQLiteContext();
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(
+    async (database: SyncDatabase, now: Date) => {
+      const { assessments } = await readAssessData(database, { userId, institutionId, now });
+      return { assessments, assessment: assessments.find((a) => a.assessmentId === assessmentId) ?? null };
+    },
+    [userId, institutionId, assessmentId],
+  );
+  const { state, retry, reload } = useInstitutionData({ userId, institutionId, read, notRead: NOT_OPENED });
+  useReadOnChange(state, reload);
+  // The second tap of a double tap on "Empezar" lands here: it must not start the clock.
+  const shownAt = useRef(Date.now());
+  const starting = useRef(false);
+  const start = async () => {
+    if (starting.current || Date.now() - shownAt.current < IGNORE_TAPS_MS) return;
+    starting.current = true;
     try {
       const result = await startAttempt(db, { studentId: userId, assessmentId, now: new Date() });
       if ('attemptId' in result) {
-        setError(null);
         void requestSync();
-        return open(`/attempt/${result.attemptId}` as Href);
+        // It takes the place of this screen: leaving the assessment goes back to where it was opened from.
+        return router.replace(`/attempt/${result.attemptId}` as Href);
       }
       setError(REFUSED[result.refused]);
       await reload();
     } catch (err) {
       setError(err instanceof ReadOnlyInstitutionError ? err.message : NOT_OPENED);
     }
+    starting.current = false;
   };
-  return (
-    <AssessScreen
-      state={state}
-      onRetry={retry}
-      onOpen={(id) => void start(id)}
-      onOpenResult={(attemptId) => open(`/attempt/${attemptId}` as Href)}
-      onStartPlan={(attemptId) => open(`/reinforcement/${attemptId}` as Href)}
-      error={error}
-    />
-  );
+  const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
+  return <StartScreen state={state} onRetry={retry} onStart={() => void start()} onExit={exit} error={error} />;
 }
 
 /** One attempt: its questions until it ends, and then its results. */
@@ -95,12 +138,11 @@ export function AttemptRoute() {
   return <Attempt key={attemptId} userId={user.id} institutionId={institutionId} attemptId={attemptId} />;
 }
 
-const inProgressOf = (clockRuns: boolean): InProgress => ({
+const IN_PROGRESS = {
   title: 'Tienes una evaluación en curso',
-  text: `Lo que ya respondiste está guardado y puedes seguir después desde Evaluar.${clockRuns ? ' El tiempo no se detiene mientras tanto.' : ''}`,
+  text: 'Queda en pausa y lo que ya respondiste está guardado. Puedes seguir después desde Evaluar.',
   stay: 'Seguir en la evaluación',
-});
-const IN_PROGRESS = { clockRuns: inProgressOf(true), clockStopped: inProgressOf(false) };
+};
 
 type AttemptProps = { userId: number; institutionId: number; attemptId: string };
 
@@ -110,8 +152,10 @@ function Attempt({ userId, institutionId, attemptId }: AttemptProps) {
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
   const { state } = session;
   const attempt = state.phase === 'ready' && state.attempt.canGoOn ? state.attempt : null;
-  const clockRuns = attempt !== null && !attempt.clock.pausedAt && (attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null);
-  useInProgress(attempt && (clockRuns ? IN_PROGRESS.clockRuns : IN_PROGRESS.clockStopped));
+  const { pause } = session;
+  // Its time must not run while the person is asked whether to leave.
+  const inProgress = useMemo(() => ({ ...IN_PROGRESS, onAsk: () => void pause() }), [pause]);
+  useInProgress(attempt && inProgress);
   if (state.phase === 'ready' && state.attempt.isFinished && state.attempt.refusal === null) {
     return <Results userId={userId} institutionId={institutionId} attemptId={attemptId} onExit={exit} />;
   }
@@ -152,7 +196,9 @@ function Reinforcement({ userId, institutionId, attemptId }: AttemptProps) {
     const read = async (now: Date) => (await readResults(db, { userId, institutionId, now })).find((r) => r.attemptId === attemptId) ?? null;
     /** Decided once: finishing today's cards does not go on with the ones of tomorrow. */
     let lastDay: number | null = null;
-    const load = async (now: Date) => {
+    const load = async (now: Date, done: number) => {
+      // The cards of a session are the ones it started with, so its count does not grow: PlanEnd offers any other.
+      if (done > 0) return [];
       const current = (await read(now))?.plan;
       if (!current) return [];
       lastDay ??= sessionDay(current);
@@ -169,7 +215,7 @@ function Reinforcement({ userId, institutionId, attemptId }: AttemptProps) {
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/student/assess' as Href));
   const goOn = () => {
     plan.startToday();
-    void session.retry();
+    void session.startOver();
   };
   return <ReviewScreen session={session} onExit={exit} end={<PlanEnd read={plan.read} onContinue={goOn} onExit={exit} />} />;
 }

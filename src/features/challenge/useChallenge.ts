@@ -5,11 +5,13 @@ import { AccessibilityInfo, AppState, PixelRatio, Platform } from 'react-native'
 import { lastQuestionFeedback, mistakeFeedback, successFeedback } from '../../components/feedback';
 import { ReadOnlyInstitutionError, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
-import { addTime, answerChallenge, type ChallengeView, openChallenge, pauseChallenge } from './challenge';
+import { addTime, answerChallenge, type ChallengeOffer, type ChallengeView, openChallenge, pauseChallenge, readOffer } from './challenge';
 import { type ChallengeResult, readResult } from './challengeResult';
 
 export type ChallengeState =
   | { phase: 'loading' | 'error' | 'none' }
+  /** A new one, which does not start until the person says so. */
+  | { phase: 'ready'; offer: Extract<ChallengeOffer, { kind: 'new' }> }
   | { phase: 'question'; view: ChallengeView; paused: boolean; /** Option being saved. */ chosen: number | null }
   | { phase: 'done'; result: ChallengeResult };
 
@@ -106,6 +108,20 @@ export function useChallenge(db: SyncDatabase, studentId: number) {
     [db, studentId, run, show, showView],
   );
 
+  /** What is on screen first: a new one waits for "Empezar ahora" and one left halfway, for "Continuar". */
+  const prepare = useCallback(async () => {
+    const offer = await readOffer(db, { studentId, now: new Date(), timeScale: await readTimeScale() }).catch(() => undefined);
+    if (offer?.kind === 'new') {
+      clock.current.shownAt = performance.now();
+      show({ phase: 'ready', offer });
+    } else if (offer === undefined) show({ phase: 'error' });
+    else await open();
+  }, [db, studentId, open, show]);
+  /** The second tap of a double tap on the card in Hoy must not start it. */
+  const start = useCallback(async () => {
+    if (performance.now() - clock.current.shownAt >= IGNORE_TAPS_MS) await open();
+  }, [open]);
+
   const answer = useCallback(
     (optionId: number | null) =>
       run(async () => {
@@ -177,7 +193,7 @@ export function useChallenge(db: SyncDatabase, studentId: number) {
 
   useEffect(() => {
     away.current = false;
-    void open();
+    void prepare();
     const subscription = AppState.addEventListener('change', (s) => {
       away.current = s !== 'active';
       if (away.current) void pause();
@@ -189,7 +205,7 @@ export function useChallenge(db: SyncDatabase, studentId: number) {
       // that is over was already sent.
       void pause().then(() => (latest.current.phase === 'question' ? requestSync() : undefined));
     };
-  }, [open, pause]);
+  }, [prepare, pause]);
 
   const running = state.phase === 'question' && !state.paused && state.chosen === null ? state.view.question : null;
   useEffect(() => {
@@ -202,7 +218,7 @@ export function useChallenge(db: SyncDatabase, studentId: number) {
     return () => clearInterval(timer);
   }, [running, read, answer]);
 
-  return { state, usedMs, notice, error, open, answer, pause, resume };
+  return { state, usedMs, notice, error, prepare, start, answer, pause, resume };
 }
 
 export type ChallengeSession = ReturnType<typeof useChallenge>;

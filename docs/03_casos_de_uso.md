@@ -180,7 +180,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujo principal**
 
 1. La aplicación muestra la tarjeta del Reto de dominio en Inicio.
-2. El estudiante toca Empezar reto.
+2. El estudiante toca la tarjeta; la aplicación dice cuántas preguntas son y cuánto tiempo hay para cada una, y el estudiante toca Empezar ahora.
 3. La aplicación muestra el anillo de cuenta regresiva (unos 2 minutos) y una pregunta con 4 opciones.
 4. El estudiante toca una opción antes de que se acabe el tiempo de la pregunta.
 5. La aplicación registra la opción y el tiempo.
@@ -233,8 +233,8 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujo principal**
 
-1. El estudiante abre la evaluación en Evaluar.
-2. La aplicación muestra el tiempo disponible (ajustado a su factor de tiempo) y la primera pregunta.
+1. El estudiante toca Empezar en la evaluación. La aplicación muestra sus reglas: el tiempo disponible (ajustado a su factor de tiempo), que no se vuelve atrás, qué pasa si sale y si hay segundo intento.
+2. El estudiante toca Empezar ahora; el reloj empieza a correr y la aplicación muestra la primera pregunta.
 3. El estudiante responde cada pregunta dentro del tiempo.
 4. Al terminar, la aplicación calcula el porcentaje de dominio.
 5. Por cada pregunta, la tarjeta enlazada se refuerza si acertó o vuelve a Aprendiendo si falló.
@@ -243,7 +243,10 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 **Flujos alternos y excepciones**
 
+- 1a. Si vuelve atrás desde las reglas, no se crea ningún intento.
 - 3a. Pausar o pedir más tiempo (extend). Se registra el tiempo extra.
+- 3c. Si el estudiante sale, la evaluación queda en pausa y la continúa después en el mismo teléfono, desde la misma pregunta.
+- 3d. Si se acaba el tiempo de una pregunta o el total, la aplicación lo dice; lo que quedó sin responder cuenta como fallado.
 - 6a. Segunda oportunidad (extend). Al completar el plan de refuerzo se habilita el intento 2.
 - 3b. Si se pierde la conexión, las respuestas se guardan en el teléfono y se envían al reconectar.
 

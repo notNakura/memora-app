@@ -16,16 +16,19 @@ import { Surface3D } from '../../components/Surface3D';
 import { colors, depth, fonts, radius, sizes, spacing } from '../../theme';
 import { spokenFront } from '../review/cardContent';
 import { plural } from '../review/reviewTexts';
-import type { ChallengeQuestion, ChallengeView } from './challenge';
+import type { ChallengeOffer, ChallengeQuestion, ChallengeView } from './challenge';
 import { ChallengeResultView } from './ChallengeResultView';
 import { type ChallengeSession, isLargeLetter } from './useChallenge';
 
 const PAUSE = 'Pausar o pedir más tiempo';
 
+const readyText = ({ cards, secondsPerQuestion }: Extract<ChallengeOffer, { kind: 'new' }>) =>
+  `Son ${cards} preguntas y tienes ${secondsPerQuestion} segundos para cada una. El reloj corre desde la primera. Puedes pausarlo o pedir más tiempo; si sales, queda en pausa y lo sigues desde Hoy durante un día. Las que falles vuelven a repaso.`;
+
 type Props = { session: ChallengeSession; onExit: () => void };
 
 export function ChallengeScreen({ session, onExit }: Props) {
-  const { state, usedMs, notice, error, open, answer, pause, resume } = session;
+  const { state, usedMs, notice, error, prepare, start, answer, pause, resume } = session;
   const view = state.phase === 'question' ? state.view : null;
   const question = view && state.phase === 'question' && !state.paused ? view.question : null;
   const isLast = view !== null && view.answered === view.total - 1;
@@ -63,7 +66,13 @@ export function ChallengeScreen({ session, onExit }: Props) {
           {state.phase === 'loading' ? <ActivityIndicator accessibilityLabel="Abriendo el reto" color={colors.textOnLight} size="large" /> : null}
           {state.phase === 'error' ? (
             <Message title="No pudimos abrir el reto" text="Lo que ya respondiste está guardado.">
-              <Button3D label="Intentar de nuevo" tone="ink" onPress={() => void open()} />
+              <Button3D label="Intentar de nuevo" tone="ink" onPress={() => void prepare()} />
+            </Message>
+          ) : null}
+          {state.phase === 'ready' ? (
+            <Message title="Antes de empezar" text={readyText(state.offer)}>
+              <Button3D label="Empezar ahora" tone="ink" onPress={() => void start()} />
+              <Text style={styles.help}>Si vuelves atrás ahora, el reto te espera en Hoy.</Text>
             </Message>
           ) : null}
           {state.phase === 'none' ? (

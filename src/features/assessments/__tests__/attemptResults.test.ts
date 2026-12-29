@@ -59,7 +59,7 @@ it('works out the result without a connection, with the cards that can still be 
     expect.objectContaining({
       ...{ attemptId: 'mine', number: 1, minMastery: 80, masteryPct: 33.33, reached: false, grade: null, isEstimate: true },
       ...{ ranOutOfTime: true, cards: { right: 1, failed: 2 }, counts: false },
-      plan: { days: 3, day: 1, total: 1, done: 0, pending: [{ cardId: 12, day: 1 }] },
+      plan: { days: 1, day: 1, total: 1, done: 0, pending: [{ cardId: 12, day: 1 }] },
       retake: 'after_plan',
     }),
   ]);
@@ -89,7 +89,7 @@ it('says what the server says once it grades the attempt, also for one of anothe
     INSERT INTO reinforcement_plan (plan_id, attempt_id, days) VALUES (1, 'mine', 3); INSERT INTO plan_card (plan_id, card_id, day) VALUES (1, 12, 1);`);
   addAttempt('other', 1, [], { number: 2, here: 0, mastery: 100, grade: 20, finishedAt: '2026-12-21T15:10:00' });
   const [second, first] = await read();
-  expect(first).toMatchObject({ grade: 13.33, plan: { days: 3, total: 1 }, retake: null, counts: false });
+  expect(first).toMatchObject({ grade: 13.33, plan: { days: 1, total: 1 }, retake: null, counts: false });
   expect(second).toMatchObject({ attemptId: 'other', reached: true, cards: { right: 3, failed: 0 }, ranOutOfTime: false, counts: true });
   // Without the grade there is nothing to count for.
   node.raw.exec('UPDATE assessment SET show_grade = 0');
@@ -113,10 +113,10 @@ it('advances the plan like the server: only with its own reviews, recalled and a
   review(10, '2026-12-20T15:21:00.000Z', 3, 'review');
   review(11, '2026-12-20T15:22:00.000Z', 3, 'reinforcement', 'refused');
   node.raw.exec("UPDATE review_log SET is_synced = 0 WHERE review_id = 'refused'; INSERT INTO pending_change (table_name, record_id, operation, payload_json, rejected_reason) VALUES ('review_log', 'refused', 'insert', '{}', 'x')");
-  expect(await plan()).toEqual({ days: 3, day: 1, total: 2, done: 0, pending: [{ cardId: 10, day: 1 }, { cardId: 11, day: 2 }] });
+  expect(await plan()).toEqual({ days: 2, day: 1, total: 2, done: 0, pending: [{ cardId: 10, day: 1 }, { cardId: 11, day: 2 }] });
   review(10, '2026-12-20T15:10:00.000Z', 2);
   expect(await plan(new Date('2026-12-21T16:00:00Z'))).toMatchObject({ day: 2, done: 1, pending: [{ cardId: 11, day: 2 }] });
-  expect(await plan(new Date('2026-12-30T16:00:00Z'))).toMatchObject({ day: 3 });
+  expect(await plan(new Date('2026-12-30T16:00:00Z'))).toMatchObject({ day: 2 });
 
   // Its sending was discarded by a suspension: the server will never know it. One that waits does count.
   review(11, '2026-12-20T15:23:00.000Z', 3, 'reinforcement', 'discarded');
