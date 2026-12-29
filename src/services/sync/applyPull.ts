@@ -19,6 +19,7 @@ const ASSESSMENTS = `SELECT assessment_id FROM assessment WHERE deck_id IN (${DE
 const ATTEMPTS = `SELECT attempt_id FROM attempt WHERE student_id = ?2 AND assessment_id IN (${ASSESSMENTS})`;
 const PURGE = [
   `DELETE FROM answer WHERE attempt_id IN (${ATTEMPTS})`,
+  `DELETE FROM failed_question WHERE attempt_id IN (${ATTEMPTS})`,
   `DELETE FROM plan_card WHERE plan_id IN (SELECT plan_id FROM reinforcement_plan WHERE attempt_id IN (${ATTEMPTS}))`,
   `DELETE FROM reinforcement_plan WHERE attempt_id IN (${ATTEMPTS})`,
   `DELETE FROM review_log WHERE student_id = ?2 AND (attempt_id IN (${ATTEMPTS}) OR card_id IN (${CARDS}))`,

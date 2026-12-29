@@ -15,7 +15,7 @@ describe('syncApi', () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { cursor: 'c2', tables: {} }));
     const res = await syncApi.pull('tok', '2026-11-20T12:00:00.000000');
     expect(res.cursor).toBe('c2');
-    expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sync/pull?since=2026-11-20T12%3A00%3A00.000000`, {
+    expect(fetchMock).toHaveBeenCalledWith(`${API_URL}/sync/pull?since=2026-11-20T12%3A00%3A00.000000&failedQuestions=true`, {
       method: 'GET',
       headers: { Accept: 'application/json', 'Cache-Control': 'no-store', Authorization: 'Bearer tok' },
       body: undefined,
@@ -25,7 +25,7 @@ describe('syncApi', () => {
   it('pull without a cursor asks for everything', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { cursor: 'c1', tables: {} }));
     await syncApi.pull('tok', null);
-    expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/sync/pull`);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/sync/pull?failedQuestions=true`);
   });
 
   it('push posts the batch', async () => {

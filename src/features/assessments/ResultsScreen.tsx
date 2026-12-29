@@ -9,9 +9,10 @@ import { Notice } from '../../components/Notice';
 import { READ_ONLY_MESSAGE } from '../../services/sync';
 import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius, typography } from '../../theme';
-import { EmptyState, LoadGate, type Loaded, TeacherFrame } from '../teacher/parts';
-import { decimalText, goalText, percentText, planAction, planProgressText, rejectionText, RETAKE_AFTER_PLAN, timeOutText } from './assessmentTexts';
-import type { AttemptResult } from './attemptResults';
+import { spokenFront } from '../review/cardContent';
+import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
+import { decimalText, goalText, percentText, planAction, planProgressText, FAILED_WAIT, rejectionText, RETAKE_AFTER_PLAN, timeOutText } from './assessmentTexts';
+import type { AttemptResult, FailedQuestion } from './attemptResults';
 
 const NOT_SENT = 'Resultado calculado en el teléfono. Se confirma cuando se envíen tus respuestas.';
 
@@ -29,8 +30,8 @@ export function ResultsScreen({ state, onRetry, onStartPlan, onExit }: Props) {
 }
 
 function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rejection?: Rejection; onStartPlan: () => void }) {
-  const { cards, updatesCards } = result;
-  const timeOut = timeOutText(result);
+  const { cards, updatesCards, failed, failedWait } = result;
+  const timeOut = timeOutText(result.timeOut);
   useEffect(() => {
     if (timeOut) AccessibilityInfo.announceForAccessibility(timeOut);
   }, [timeOut]);
@@ -46,10 +47,15 @@ function Result({ result, rejection, onStartPlan }: { result: AttemptResult; rej
           <Stat value={cards.failed} color={colors.textOnDark} label={failedText(cards.failed, updatesCards)} />
         </View>
       ) : null}
+      {failedWait ? <Text style={styles.note}>{FAILED_WAIT[failedWait]}</Text> : null}
       {updatesCards ? null : <Text style={styles.note}>Esta evaluación no cambia tus tarjetas.</Text>}
       <Next result={result} onStartPlan={onStartPlan} />
       {result.isSuspended ? <Notice message={READ_ONLY_MESSAGE} /> : null}
       {result.grade === null ? null : <Text style={styles.note}>{`Nota de la evaluación: ${decimalText(result.grade)} / 20`}</Text>}
+      {failed.length ? <SectionTitle>Qué fallaste</SectionTitle> : null}
+      {failed.map((question) => (
+        <Failed key={question.questionId} question={question} />
+      ))}
     </>
   );
 }
@@ -61,6 +67,18 @@ function rightText(n: number, updatesCards: boolean) {
 function failedText(n: number, updatesCards: boolean) {
   const failed = n === 1 ? 'respuesta fallada' : 'respuestas falladas';
   return updatesCards ? `${failed}: verás ${n === 1 ? 'esa tarjeta' : 'esas tarjetas'} más seguido` : failed;
+}
+
+/** One failed question, with words and not only with color. */
+function Failed({ question: { position, prompt, chosen, right } }: { question: FailedQuestion }) {
+  return (
+    <View accessible accessibilityLabel={`Pregunta ${position}. ${spokenFront(prompt)}. ${chosen === null ? 'Sin responder' : `Tu respuesta: ${chosen}`}. Respuesta correcta: ${right}`} style={styles.failed}>
+      <Text style={styles.failedNumber}>{`Pregunta ${position}`}</Text>
+      <Text style={styles.failedPrompt}>{prompt}</Text>
+      <Text style={styles.failedText}>{chosen === null ? 'Sin responder' : `Tu respuesta: ${chosen}`}</Text>
+      <Text style={styles.failedRight}>{`Respuesta correcta: ${right}`}</Text>
+    </View>
+  );
 }
 
 /** The number and the texts say everything: the bar is only drawn. */
@@ -165,6 +183,11 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: fonts.display, fontSize: 40 },
   statLabel: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.textSecondaryOnDark },
   note: { ...typography.secondary, fontSize: 14, lineHeight: 19, textAlign: 'center' },
+  failed: { gap: 4, paddingVertical: 14, paddingHorizontal: 16, borderRadius: radius.field, backgroundColor: colors.surface },
+  failedNumber: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.textSecondaryOnDark },
+  failedPrompt: { fontFamily: fonts.bodySemi, fontSize: 16, lineHeight: 22, color: colors.textOnDark },
+  failedText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.textSecondaryOnDark },
+  failedRight: { fontFamily: fonts.bodySemi, fontSize: 14, lineHeight: 20, color: colors.mint },
   next: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
   nextText: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 6 },
   nextLabel: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.textOnLight },

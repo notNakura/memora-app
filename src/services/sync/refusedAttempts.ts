@@ -56,6 +56,7 @@ async function forgetAnswers(db: SyncDatabase, attemptId: string) {
 /** Deletes an attempt with its answers and what was queued of them. */
 export async function discardAttempt(db: SyncDatabase, attemptId: string) {
   await forgetAnswers(db, attemptId);
+  await db.runAsync('DELETE FROM failed_question WHERE attempt_id = ?', [attemptId]);
   await db.runAsync('DELETE FROM attempt WHERE attempt_id = ?', [attemptId]);
 }
 

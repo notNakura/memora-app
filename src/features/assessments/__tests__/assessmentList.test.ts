@@ -92,10 +92,10 @@ it('tells the rules of each assessment as it was set up', async () => {
   expect(rules({})[0]).toBe('Sin límite de tiempo. Responde con calma: no hay reloj.');
   expect(rules({})[2]).not.toContain('el tiempo sigue corriendo');
   expect(rules({ limits: { totalMs: second, questionMs: null } })[0]).toBe(
-    'Tienes 5 minutos. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba, la evaluación termina y lo que falte cuenta como fallado.',
+    'Tienes 5 minutos. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba, la evaluación termina: cuenta la opción que tengas marcada y lo que falte cuenta como fallado.',
   );
   expect(rules({ limits: { totalMs: null, questionMs: 60_000 } })[0]).toBe(
-    'Tienes 1 minuto por pregunta. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba el de una pregunta, cuenta como fallada y pasas a la siguiente.',
+    'Tienes 1 minuto por pregunta. El tiempo empieza a correr al tocar «Empezar ahora». Si se acaba el de una pregunta, cuenta la opción que tengas marcada y pasas a la siguiente. Sin ninguna, cuenta como fallada.',
   );
   expect(rules({ limits: { totalMs: second, questionMs: null } })[2]).toContain('si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo');
   expect(rules({ allowsRetake: false })[3]).toBe('Tienes un solo intento. La meta es 80\u00a0% de aciertos.');

@@ -2,7 +2,7 @@
 
 ## Modelo
 
-- El teléfono tiene una réplica SQLite (`database/memora_sqlite.sql`, 34 tablas) con los datos del usuario:
+- El teléfono tiene una réplica SQLite (`database/memora_sqlite.sql`, 35 tablas) con los datos del usuario:
   sus instituciones y membresías, secciones, mazos, tarjetas, `card_state`, historial, evaluaciones abiertas y
   notificaciones.
 - Toda escritura local se registra también en `pending_change` (tabla, id, operación, JSON).
@@ -166,6 +166,15 @@ repetido por su contenido y su fecha, que se escribe una sola vez en el teléfon
 - **Quién calcula:** el servidor califica al recibir el cierre, actualiza las tarjetas y crea el plan. Mientras tanto el
   teléfono muestra el resultado y el plan que calcula con las mismas reglas (`docs/05_logica_fsrs.md`), sin guardarlos.
   Al sincronizar vale lo del servidor.
+- **Opción marcada:** se guarda en el teléfono al tocarla (`attempt.marked_option_id`) y no se envía. Si se acaba el tiempo, el teléfono
+  la envía como una respuesta más, antes del cierre del intento, y el servidor la califica igual. Terminado el intento, el servidor no
+  acepta más respuestas.
+- **Qué se falló:** la descarga trae en `failed_question` las preguntas falladas y lo que se eligió, solo cuando a la persona ya no le
+  queda intento (`docs/05_logica_fsrs.md`). El teléfono lo pide con `failedQuestions=true` y reemplaza la lista entera en cada
+  descarga, así que se quita sola si se reabre. No lo calcula por su cuenta: sin conexión dice cuántas, y cuáles al sincronizar. Un
+  servidor anterior no manda la tabla y una aplicación anterior no la pide; en los dos casos se dice solo cuántas.
+  Las opciones de las tarjetas, con la correcta, llegan desde antes con el mazo y las preguntas, porque el teléfono califica sin
+  conexión; ninguna pantalla las muestra durante la evaluación.
 - **Avance del plan:** es la suma de lo que dice el servidor (`plan_card.is_completed`) y los repasos del plan hechos en
   este teléfono, enviados o no, salvo los que el servidor rechazó y los que se descartaron por una suspensión.
 - **Segundo intento sin conexión:** el teléfono lo habilita con las mismas condiciones y el servidor las comprueba al

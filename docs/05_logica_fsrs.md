@@ -183,6 +183,9 @@ Lo propone el Planificador, no el estudiante, y se puede dejar para después sin
 - Tiempo efectivo = tiempo configurado × `time_factor` + `assessment_exception.extra_time_sec`. Con límite por
   pregunta, cada una recibe una parte igual del tiempo extra. Lo que dura una pausa no cuenta.
 - Durante el intento no se dice si una respuesta es correcta.
+- **Tiempo agotado:** si había una opción marcada, es la respuesta; sin opción marcada, la pregunta cuenta como fallada. Vale para el
+  tiempo de una pregunta y para el total, también sin conexión y con la aplicación en segundo plano o cerrada. La respuesta queda
+  con el momento exacto en que se acabó el tiempo; una opción tocada después no cuenta. Al volver de una pausa, la opción sigue marcada.
 
 ### Calificación
 
@@ -193,6 +196,19 @@ Lo propone el Planificador, no el estudiante, y se puede dejar para después sin
 - Si `updates_cards`, al terminar el intento cada acierto cuenta como Bien y cada fallo como Otra vez, que devuelve la
   tarjeta a `learning`. El tiempo de respuesta no corrige la calificación ni mueve el promedio de la tarjeta.
 - Con dos intentos, para la nota vale el de mayor dominio y, si empatan, el último.
+
+### Qué se falló
+
+- Resultados dice siempre cuántas preguntas se fallaron. Cuáles fueron, con lo que se respondió y la respuesta correcta, solo se
+  muestra cuando a esa persona ya no le queda ningún intento posible en esa evaluación. Lo decide el servidor:
+  - alcanzó la meta, terminó el segundo intento o la evaluación no tiene segundo intento; o
+  - la evaluación cerró para ella, contando la fecha que le haya dado su profesor.
+- Con un intento en curso no se muestra, aunque ya haya cerrado: todavía se puede terminar.
+- **Si se reabre** (para todos o con otra fecha para esa persona) y vuelve a tener un intento, la lista desaparece en la siguiente
+  sincronización, pero la persona pudo haberla visto. Aun así puede presentarla: es una decisión del profesor, y la
+  aplicación se lo recuerda al reabrir. Al cerrar otra vez, vuelve a mostrarse.
+- Después de mostrarla porque cerró, no se acepta un segundo intento que diga haber empezado antes de ese cierre: se podría haber
+  respondido con la lista a la vista, cambiando el reloj o en otro teléfono.
 
 ### Plan de refuerzo
 

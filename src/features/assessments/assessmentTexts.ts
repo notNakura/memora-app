@@ -3,7 +3,7 @@ import { plural, secondsText } from '../review/reviewTexts';
 import { shortDate } from '../teacher/texts';
 import type { Rejection } from '../../services/sync/refusedAttempts';
 import type { AssessmentSummary } from './assessmentList';
-import type { AttemptResult, ReinforcementPlan } from './attemptResults';
+import type { ReinforcementPlan, TimeOut } from './attemptResults';
 
 /** "6:05 p. m.", which stays on one line. */
 export function hourText(at: Date): string {
@@ -76,8 +76,8 @@ export function rulesOf({ limits: { totalMs, questionMs }, minMastery, closesAt,
   const each = questionMs === null ? null : `${durationText(questionMs)} por pregunta`;
   const time = [
     'El tiempo empieza a correr al tocar «Empezar ahora».',
-    ...(each ? ['Si se acaba el de una pregunta, cuenta como fallada y pasas a la siguiente.'] : []),
-    ...(totalMs === null ? [] : [`Si se acaba${each ? ' el total' : ''}, la evaluación termina y lo que falte cuenta como fallado.`]),
+    ...(each ? ['Si se acaba el de una pregunta, cuenta la opción que tengas marcada y pasas a la siguiente. Sin ninguna, cuenta como fallada.'] : []),
+    ...(totalMs === null ? [] : [`Si se acaba${each ? ' el total' : ''}, la evaluación termina: cuenta la opción que tengas marcada y lo que falte cuenta como fallado.`]),
   ];
   const goal = `La meta es ${minMastery}\u00a0% de aciertos.`;
   const again = [...(createsPlan ? ['al completar tu plan de refuerzo'] : []), ...(closesAt ? ['antes del cierre'] : [])].join(' y ');
@@ -119,12 +119,34 @@ export function rejectionText({ answers, isEnd, reasons }: Rejection): string {
 export const RETAKE_AFTER_PLAN = 'Al completarlo se habilita tu segunda oportunidad.';
 export const retakeAfterSync = (title: string) => `Conéctate a internet para habilitar tu segunda oportunidad en ${title}.`;
 
-/** What the end of the time left without an answer; null when it was not the time. */
-export function timeOutText({ ranOutOfTime, timedOut }: Pick<AttemptResult, 'ranOutOfTime' | 'timedOut'>): string | null {
-  if (ranOutOfTime) return 'Se acabó el tiempo. Las preguntas sin responder cuentan como falladas.';
-  if (timedOut === 0) return null;
-  return `Se acabó el tiempo en ${timedOut === 1 ? '1 pregunta: cuenta como fallada' : `${timedOut} preguntas: cuentan como falladas`}.`;
+const FAILED_WITHOUT_MARK = (n: number) => (n === 1 ? '1 pregunta sin opción marcada: cuenta como fallada' : `${n} preguntas sin opción marcada: cuentan como falladas`);
+
+/** Results: what the end of the time did with the answers; null when it was not the time. */
+export function timeOutText(timeOut: TimeOut | null): string | null {
+  if (!timeOut) return null;
+  const { total, unanswered, failed, marked, lastMarked } = timeOut;
+  if (total) {
+    return ['Se acabó el tiempo.', ...(lastMarked ? ['Contó la opción que tenías marcada.'] : []), ...(unanswered ? ['Las preguntas sin responder cuentan como falladas.'] : [])].join(' ');
+  }
+  return [
+    ...(marked ? [`Se acabó el tiempo en ${marked === 1 ? '1 pregunta: contó la opción que tenías marcada' : `${marked} preguntas: contó la opción que tenías marcada en cada una`}.`] : []),
+    ...(failed ? [`Se acabó el tiempo en ${FAILED_WITHOUT_MARK(failed)}.`] : []),
+  ].join(' ');
 }
+
+/** On the next question: `n` questions ran out of time since the last one seen, and the last of them had an option marked. */
+export function timeOverText(n: number, hadOption: boolean): string {
+  if (n > 1) return `Se acabó el tiempo en ${n} preguntas. Solo cuentan las que tenían una opción marcada.`;
+  return hadOption
+    ? 'Se acabó el tiempo de la pregunta anterior: contó la opción que tenías marcada.'
+    : 'Se acabó el tiempo de la pregunta anterior sin ninguna opción marcada: cuenta como fallada.';
+}
+
+/** Why the failed questions are not shown yet. */
+export const FAILED_WAIT = {
+  attempts: 'Verás cuáles fallaste cuando ya no te quede otro intento.',
+  sync: 'Verás cuáles fallaste cuando se envíen tus respuestas.',
+};
 
 export const planProgressText = ({ done, total }: ReinforcementPlan) => `${done} de ${plural(total, 'tarjeta repasada', 'tarjetas repasadas')}`;
 

@@ -325,6 +325,7 @@ CREATE TABLE attempt (
     extra_time_sec   INT           NOT NULL DEFAULT 0 CHECK (extra_time_sec >= 0),
     paused_at        TEXT,              -- solo en el teléfono: desde cuándo está detenido el reloj (nulo: corre)
     started_here     INTEGER       NOT NULL DEFAULT 0,  -- solo en el teléfono: el intento empezó en este teléfono
+    marked_option_id INT,               -- solo en el teléfono: la opción marcada en la pregunta actual; si se acaba el tiempo, es la respuesta
     UNIQUE (assessment_id, student_id, attempt_number)
 );
 
@@ -334,6 +335,14 @@ CREATE TABLE answer (
     selected_option_id  INT       REFERENCES card_option(option_id),  
     is_correct          INTEGER   NOT NULL,
     response_time_ms    INT       CHECK (response_time_ms >= 0),
+    PRIMARY KEY (attempt_id, question_id)
+);
+
+-- Solo en el teléfono: qué se falló. El servidor lo envía cuando a la persona ya no le queda intento en esa evaluación
+CREATE TABLE failed_question (
+    attempt_id          TEXT      NOT NULL REFERENCES attempt(attempt_id) ON DELETE CASCADE,
+    question_id         INT       NOT NULL REFERENCES question(question_id) ON DELETE CASCADE,
+    selected_option_id  INT,      -- nulo: sin responder
     PRIMARY KEY (attempt_id, question_id)
 );
 
