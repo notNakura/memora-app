@@ -1,6 +1,6 @@
 // Presentar evaluación (13) over the real SQLite schema: only the router, the signed-in user and the network are doubles.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 import { runExclusive } from '../../../services/sync/database';
@@ -10,6 +10,7 @@ import { addAssessment, seedSection } from '../__fixtures__/assessments';
 
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
 let mockAttemptId = '';
+let mockAssessmentId = '';
 const mockRouter = { canGoBack: () => true, back: jest.fn(), push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => jest.requireActual<typeof import('crypto')>('crypto').randomUUID() }));
@@ -22,7 +23,7 @@ jest.mock('expo-haptics', () => ({
 }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ attemptId: mockAttemptId }),
+  useLocalSearchParams: () => ({ attemptId: mockAttemptId, assessmentId: mockAssessmentId }),
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
 }));
 const STUDENT = { institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null };
@@ -31,7 +32,7 @@ jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, ac
 
 import { inProgress } from '../../shell/inProgress';
 import { hourText } from '../assessmentTexts';
-import { AssessRoute, AttemptRoute } from '../routes';
+import { AssessRoute, AttemptRoute, StartRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 let node: Awaited<ReturnType<typeof openNodeDb>>;
@@ -83,16 +84,30 @@ const press = async (name: string, times = 1) => {
 const choose = async (text: string) => {
   await fireEvent.press(screen.getByRole('radio', { name: text }));
 };
-/** Starts from Evaluar, as the person does. */
-async function begin(fields: Parameters<typeof addAssessment>[2]) {
+/** From Evaluar to its rules, as the person does. */
+async function openRules(fields: Parameters<typeof addAssessment>[2]) {
   addAssessment(node.raw, 1, { title: 'Unidad 2', ...fields });
   await show(<AssessRoute />);
   await press('Empezar Unidad 2', 2);
-  expect(mockRouter.push).toHaveBeenCalledTimes(1);
-  mockAttemptId = mockRouter.push.mock.calls[0][0].replace('/attempt/', '');
+  expect(mockRouter.push.mock.calls).toEqual([['/assessment/1']]);
+  mockAssessmentId = '1';
+  await screen.unmount();
+  await show(<StartRoute />);
+}
+/** "Empezar ahora"; the time that the taps of the previous screen are ignored has gone by. */
+async function startNow() {
+  jest.setSystemTime(Date.now() + 1000);
+  await press('Empezar ahora', 2);
+  expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+  mockAttemptId = mockRouter.replace.mock.calls[0][0].replace('/attempt/', '');
   await screen.unmount();
   await show(<AttemptRoute />);
 }
+async function begin(fields: Parameters<typeof addAssessment>[2]) {
+  await openRules(fields);
+  await startNow();
+}
+const attempts = () => node.all<{ paused_at: string | null; extra_time_sec: number }>('SELECT paused_at, extra_time_sec FROM attempt');
 const answers = () => node.all('SELECT question_id AS q, selected_option_id AS o FROM answer ORDER BY question_id');
 
 it('goes from the first question to the end without telling the result, and a double tap answers only one', async () => {
@@ -132,10 +147,12 @@ it('goes from the first question to the end without telling the result, and a do
 
 it('says it is in progress until it ends, also in a pause, so nothing takes the person out without asking', async () => {
   await begin({ totalMin: 15 });
-  expect(inProgress()?.text).toContain('El tiempo no se detiene');
-  await press('Pausar');
-  expect(inProgress()?.title).toBe('Tienes una evaluación en curso');
-  expect(inProgress()?.text).not.toContain('El tiempo');
+  expect(inProgress()).toMatchObject({ title: 'Tienes una evaluación en curso', text: expect.stringMatching(/^Queda en pausa/) });
+  // While it asks, the clock is stopped.
+  await act(async () => inProgress()?.onAsk?.());
+  await settle();
+  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
+  expect(inProgress()).not.toBeNull();
   await press('Continuar');
   for (const [option, next] of [['Opción 10-2', 'Siguiente'], ['Opción 11-1', 'Siguiente'], ['Opción 12-1', 'Terminar']]) {
     expect(inProgress()).not.toBeNull();
@@ -148,7 +165,7 @@ it('says it is in progress until it ends, also in a pause, so nothing takes the 
 
 it('leaving it, it is no longer in progress', async () => {
   await begin({ totalMin: null });
-  expect(inProgress()?.text).not.toContain('El tiempo');
+  expect(inProgress()).not.toBeNull();
   await screen.unmount();
   expect(inProgress()).toBeNull();
 });
@@ -162,42 +179,109 @@ it('moves on when the time of a question runs out, also in the background, and e
   expect(screen.getByText('Se acabó el tiempo de la pregunta anterior.')).toBeTruthy();
   expect(answers()).toEqual([{ q: 101, o: null }]);
 
-  jest.setSystemTime(new Date('2026-12-20T15:00:55.000Z'));
+  jest.setSystemTime(new Date('2026-12-20T15:00:56.000Z'));
   await act(async () => appState('active'));
   await settle();
   expect(screen.getByText('Pregunta 3 de 3')).toBeTruthy();
   expect(screen.getByLabelText('Tiempo restante: 0:05')).toBeTruthy();
   await wait(5000);
   expect(screen.getByText(/^Se acabó el tiempo\. Las preguntas sin responder/)).toBeTruthy();
-  expect(node.all('SELECT finished_at FROM attempt')).toEqual([{ finished_at: '2026-12-20T15:01:00.000Z' }]);
+  expect(node.all('SELECT finished_at FROM attempt')).toEqual([{ finished_at: '2026-12-20T15:01:01.000Z' }]);
 });
 
-it('a pause hides the question and stops the clock, even after leaving; leaving alone does not', async () => {
+it('leaving a question stops the clock and says so, and one touch in Evaluar goes on with it', async () => {
   await begin({ totalMin: 10 });
   await wait(10_000);
-  await press('Pausar');
-  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
-  expect(screen.queryAllByRole('radio')).toEqual([]);
   await press('Salir de la evaluación');
+  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
+  expect(screen.getByText(/^El reloj está detenido .* Si sales, sigue en pausa: podrás continuar desde Evaluar, en este teléfono\.$/)).toBeTruthy();
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  expect(mockRouter.back).not.toHaveBeenCalled();
+  await press('Salir y seguir después');
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
   await screen.unmount();
+  await wait(3_600_000);
   await show(<AssessRoute />);
   expect(screen.getByText(/^En pausa · /)).toBeTruthy();
-  expect(screen.queryByText('El tiempo sigue corriendo.')).toBeNull();
+  expect(screen.getByText('El tiempo está detenido.')).toBeTruthy();
+  mockRouter.push.mockClear();
+  await press('Continuar Unidad 2', 2);
+  expect(mockRouter.push.mock.calls).toEqual([[`/attempt/${mockAttemptId}`]]);
   await screen.unmount();
-
-  await wait(3_600_000);
   await show(<AttemptRoute />);
-  await press('Continuar');
   expect(screen.getByLabelText('Tiempo restante: 9:50')).toBeTruthy();
   expect(node.all('SELECT extra_time_sec FROM attempt')).toEqual([{ extra_time_sec: 3600 }]);
+});
+
+it('the back button of the phone pauses first, and closing the screen any other way pauses too', async () => {
+  const handlers = new Set<Parameters<typeof BackHandler.addEventListener>[1]>();
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_type, handler) => {
+    handlers.add(handler);
+    return { remove: () => void handlers.delete(handler) };
+  });
+  await begin({ totalMin: 10 });
+  expect([...handlers].map((handler) => handler({} as Parameters<typeof handler>[0]))).toEqual([true]);
+  await settle();
+  expect(screen.getByRole('header', { name: 'En pausa' })).toBeTruthy();
+  // Paused, the button leaves as in any other screen.
+  expect(handlers.size).toBe(0);
+  await press('Continuar');
+  expect(attempts()[0].paused_at).toBeNull();
   await screen.unmount();
+  await settle();
+  expect(attempts()[0].paused_at).not.toBeNull();
+});
+
+it('with the application closed instead of leaving, the time goes on and Evaluar says it', async () => {
+  await begin({ totalMin: 10 });
+  await screen.unmount();
+  await settle();
+  // Nothing is saved when the system closes the application.
+  node.raw.exec('UPDATE attempt SET paused_at = NULL');
   await wait(60_000);
   await show(<AssessRoute />);
   expect(screen.getByText('El tiempo sigue corriendo.')).toBeTruthy();
-  expect(button('Continuar Unidad 2')).toBeTruthy();
+  await press('Continuar Unidad 2');
   await screen.unmount();
   await show(<AttemptRoute />);
-  expect(screen.getByLabelText('Tiempo restante: 8:50')).toBeTruthy();
+  expect(screen.getByLabelText('Tiempo restante: 9:00')).toBeTruthy();
+});
+
+it('tells the real rules before the clock starts, and going back does not use the attempt', async () => {
+  await openRules({ totalMin: 15, questionSec: 60 });
+  // The second tap of a double tap on "Empezar".
+  await press('Empezar ahora');
+  expect(screen.getByText('Tienes 15 minutos en total y 1 minuto por pregunta')).toBeTruthy();
+  expect(screen.getByText(/pasas a la siguiente\. Si se acaba el total, la evaluación termina/)).toBeTruthy();
+  expect(screen.getByText('No se vuelve atrás')).toBeTruthy();
+  expect(screen.getByText('Si sales, queda en pausa')).toBeTruthy();
+  expect(screen.getByText('La meta es 80\u00a0% de aciertos. Si no llegas, podrás presentarla una vez más, al completar tu plan de refuerzo y antes del cierre.')).toBeTruthy();
+  await wait(60_000);
+  await press('Volver');
+  expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  expect(attempts()).toEqual([]);
+  await startNow();
+  expect(screen.getByLabelText('Tiempo restante: 15:00')).toBeTruthy();
+});
+
+it('one that closes while its rules are read does not start', async () => {
+  await openRules({ closesAt: '2026-12-20T15:05:00' });
+  await wait(5 * 60_000);
+  expect(screen.queryByRole('button', { name: 'Empezar ahora' })).toBeNull();
+  expect(screen.getByLabelText(/^Ahora no puedes empezarla\. Unidad 2\. Sin presentar · cerró hoy/)).toBeTruthy();
+  expect(attempts()).toEqual([]);
+});
+
+it('says that the time of the last question ran out, also to a screen reader', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  await begin({ totalMin: null, questionSec: 30 });
+  await choose('Opción 10-1');
+  await press('Siguiente');
+  await wait(30_000);
+  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo de la pregunta anterior. Pregunta 3 de 3. Pregunta 12');
+  await wait(30_000);
+  expect(screen.getByText('Se acabó el tiempo en 2 preguntas: cuentan como falladas.')).toBeTruthy();
+  expect(announce).toHaveBeenLastCalledWith('Se acabó el tiempo en 2 preguntas: cuentan como falladas.');
 });
 
 it('keeps the question when saving fails', async () => {
@@ -236,7 +320,7 @@ it('an attempt in progress on another phone is shown, but cannot be continued no
   await act(async () => appState('active'));
   await settle();
   expect(screen.getByText('66,67\u00a0%')).toBeTruthy();
-  expect(screen.getByLabelText('2 tarjetas reforzadas, se alejan en tu calendario')).toBeTruthy();
+  expect(screen.getByLabelText('2 respuestas correctas: verás esas tarjetas menos seguido')).toBeTruthy();
   expect(node.all('SELECT * FROM pending_change')).toEqual([]);
 });
 
@@ -250,8 +334,8 @@ it('shows the results of the phone at once and changes them for the ones of the 
   expect(screen.getByText('66,67\u00a0%')).toBeTruthy();
   expect(screen.getByText('Meta: 80\u00a0%')).toBeTruthy();
   expect(screen.getByText('Te faltan 13,33 puntos para la meta.')).toBeTruthy();
-  expect(screen.getByLabelText('1 tarjeta vuelve a Aprendiendo')).toBeTruthy();
-  expect(screen.getByRole('header', { name: 'Plan de refuerzo de 3 días' })).toBeTruthy();
+  expect(screen.getByLabelText('1 respuesta fallada: verás esa tarjeta más seguido')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Plan de refuerzo' })).toBeTruthy();
   expect(screen.getByText('Nota de la evaluación: 13,33 / 20')).toBeTruthy();
   expect(screen.getByText(/^Resultado calculado en el teléfono/)).toBeTruthy();
 
@@ -259,7 +343,7 @@ it('shows the results of the phone at once and changes them for the ones of the 
   await act(async () => appState('active'));
   await settle();
   expect(screen.getByRole('header', { name: '¡Meta alcanzada!' })).toBeTruthy();
-  expect(screen.getByLabelText('3 tarjetas reforzadas, se alejan en tu calendario')).toBeTruthy();
+  expect(screen.getByLabelText('3 respuestas correctas: verás esas tarjetas menos seguido')).toBeTruthy();
   expect(screen.queryByText(/^Resultado calculado/)).toBeNull();
   await screen.unmount();
 

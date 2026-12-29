@@ -21,14 +21,14 @@ jest.mock('expo-haptics', () => ({
 }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({ attemptId: 'mine' }),
+  useLocalSearchParams: () => ({ attemptId: 'mine', assessmentId: '1' }),
   useFocusEffect: (effect: () => void) => jest.requireActual<typeof import('react')>('react').useEffect(effect, [effect]),
 }));
 const STUDENT = { institutionId: 1, institutionName: 'UNERG', role: 'student', status: 'active', areaId: null };
 let mockUser = { id: 3, memberships: [STUDENT] };
 jest.mock('../../auth/session', () => ({ useSession: () => ({ user: mockUser, activeInstitutionId: 1 }) }));
 
-import { AssessRoute, AttemptRoute, ReinforcementRoute } from '../routes';
+import { AssessRoute, AttemptRoute, ReinforcementRoute, StartRoute } from '../routes';
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 let node: Awaited<ReturnType<typeof openNodeDb>>;
@@ -75,7 +75,7 @@ const press = async (name: string | RegExp) => {
 it('starts from the results with the cards of today, whose reviews count for the plan', async () => {
   await show(<AttemptRoute />);
   expect(screen.getByRole('header', { name: 'Plan de refuerzo de 3 días' })).toBeTruthy();
-  expect(screen.getByText('Repasa poco a poco las 3 tarjetas falladas. Al completarlo se habilita tu segunda oportunidad.')).toBeTruthy();
+  expect(screen.getByText('Repasa poco a poco las 3 tarjetas que fallaste. Al completarlo se habilita tu segunda oportunidad.')).toBeTruthy();
   // The second tap of a double tap on "Terminar".
   await fireEvent.press(screen.getByRole('button', { name: 'Empezar refuerzo' }));
   expect(mockRouter.push).not.toHaveBeenCalled();
@@ -129,8 +129,32 @@ it('shows its progress in Evaluar and, when it is complete, the second attempt',
   expect(screen.queryByText('Plan de refuerzo')).toBeNull();
   mockRouter.push.mockClear();
   await press('Empezar Unidad 2');
-  expect(mockRouter.push).toHaveBeenCalledTimes(1);
+  expect(mockRouter.push.mock.calls).toEqual([['/assessment/1']]);
+  await screen.unmount();
+  await show(<StartRoute />);
+  expect(screen.getByText('Es tu segundo y último intento')).toBeTruthy();
+  await press('Empezar ahora');
   expect(node.all("SELECT attempt_number FROM attempt WHERE attempt_id <> 'mine'")).toEqual([{ attempt_number: 2 }]);
+});
+
+it('a plan of one card does not promise more days, and its count stays the same when a sync brings another card', async () => {
+  node.raw.exec('UPDATE answer SET is_correct = 1 WHERE question_id <> 101');
+  await show(<AttemptRoute />);
+  expect(screen.getByRole('header', { name: 'Plan de refuerzo' })).toBeTruthy();
+  await screen.unmount();
+  await show(<AssessRoute />);
+  expect(screen.queryByText(/^Día/)).toBeNull();
+  await screen.unmount();
+  await show(<ReinforcementRoute />);
+  expect(screen.getByText('1 / 1')).toBeTruthy();
+  await press('Ver respuesta');
+  node.raw.exec('UPDATE answer SET is_correct = 0 WHERE question_id = 102; UPDATE question SET position = 9 WHERE question_id = 101');
+  await press(/^Fácil/);
+  expect(screen.queryByText('2 / 2')).toBeNull();
+  expect(screen.getByRole('header', { name: 'Te quedan tarjetas por hoy' })).toBeTruthy();
+  await press('Seguir con las de hoy');
+  expect(screen.getByText('1 / 1')).toBeTruthy();
+  expect(screen.getByText('Pregunta 11')).toBeTruthy();
 });
 
 /** The review of the only card of today, and the end of the session. */

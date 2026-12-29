@@ -3,7 +3,7 @@ import { plural, secondsText } from '../review/reviewTexts';
 import { shortDate } from '../teacher/texts';
 import type { Rejection } from '../../services/sync/refusedAttempts';
 import type { AssessmentSummary } from './assessmentList';
-import type { ReinforcementPlan } from './attemptResults';
+import type { AttemptResult, ReinforcementPlan } from './attemptResults';
 
 /** "6:05 p. m.", which stays on one line. */
 export function hourText(at: Date): string {
@@ -68,12 +68,43 @@ export function factsText({ questionCount, limits: { totalMs, questionMs }, minM
   ].join(' · ');
 }
 
+export type Rule = { title: string; text: string };
+
+/** What the person should know before the clock starts (docs/05_logica_fsrs.md, Evaluaciones). */
+export function rulesOf({ limits: { totalMs, questionMs }, minMastery, closesAt, isRetake, allowsRetake, createsPlan }: AssessmentSummary): Rule[] {
+  const isTimed = totalMs !== null || questionMs !== null;
+  const each = questionMs === null ? null : `${durationText(questionMs)} por pregunta`;
+  const time = [
+    'El tiempo empieza a correr al tocar «Empezar ahora».',
+    ...(each ? ['Si se acaba el de una pregunta, cuenta como fallada y pasas a la siguiente.'] : []),
+    ...(totalMs === null ? [] : [`Si se acaba${each ? ' el total' : ''}, la evaluación termina y lo que falte cuenta como fallado.`]),
+  ];
+  const goal = `La meta es ${minMastery}\u00a0% de aciertos.`;
+  const again = [...(createsPlan ? ['al completar tu plan de refuerzo'] : []), ...(closesAt ? ['antes del cierre'] : [])].join(' y ');
+  return [
+    isTimed
+      ? { title: totalMs === null ? `Tienes ${each}` : `Tienes ${durationText(totalMs)}${each ? ` en total y ${each}` : ''}`, text: time.join(' ') }
+      : { title: 'Sin límite de tiempo', text: 'Responde con calma: no hay reloj.' },
+    { title: 'No se vuelve atrás', text: 'Eliges una opción para avanzar y ya no puedes cambiarla.' },
+    {
+      title: 'Si sales, queda en pausa',
+      text: `Sigues después en este teléfono, desde la misma pregunta.${isTimed ? ' Pero si cierras la aplicación o abres otra sin salir de la evaluación, el tiempo sigue corriendo.' : ''}`,
+    },
+    isRetake
+      ? { title: 'Es tu segundo y último intento', text: `${goal} Para la nota vale tu mejor intento.` }
+      : allowsRetake
+        ? { title: 'Puedes tener un segundo intento', text: `${goal} Si no llegas, podrás presentarla una vez más${again ? `, ${again}` : ''}.` }
+        : { title: 'Tienes un solo intento', text: goal },
+  ];
+}
+
 export const ADJUSTED = 'La fecha o el tiempo están ajustados para ti.';
 
 export const CLOCK_RUNNING = 'El tiempo sigue corriendo.';
 export const ELSEWHERE =
   'La empezaste en otro teléfono: termínala allí. Si lo perdiste o reinstalaste la aplicación, pide a tu profesor que anule este intento para presentarla otra vez.';
 export const ELSEWHERE_CLOSED = 'Ya cerró: pide también otra fecha de cierre.';
+export const PAUSED = 'El tiempo está detenido.';
 export const VOIDED = 'Lo anularon en tu sección: ya no cuenta y no puedes seguir respondiendo. En Evaluar verás si puedes presentar la evaluación otra vez.';
 export const refusalText = (reason: string) => `Tu intento no se aceptó. ${reason}`;
 /** "No se aceptaron 2 de tus respuestas: cuentan como falladas. Los datos de este cambio no son válidos." */
@@ -87,6 +118,13 @@ export function rejectionText({ answers, isEnd, reasons }: Rejection): string {
 
 export const RETAKE_AFTER_PLAN = 'Al completarlo se habilita tu segunda oportunidad.';
 export const retakeAfterSync = (title: string) => `Conéctate a internet para habilitar tu segunda oportunidad en ${title}.`;
+
+/** What the end of the time left without an answer; null when it was not the time. */
+export function timeOutText({ ranOutOfTime, timedOut }: Pick<AttemptResult, 'ranOutOfTime' | 'timedOut'>): string | null {
+  if (ranOutOfTime) return 'Se acabó el tiempo. Las preguntas sin responder cuentan como falladas.';
+  if (timedOut === 0) return null;
+  return `Se acabó el tiempo en ${timedOut === 1 ? '1 pregunta: cuenta como fallada' : `${timedOut} preguntas: cuentan como falladas`}.`;
+}
 
 export const planProgressText = ({ done, total }: ReinforcementPlan) => `${done} de ${plural(total, 'tarjeta repasada', 'tarjetas repasadas')}`;
 

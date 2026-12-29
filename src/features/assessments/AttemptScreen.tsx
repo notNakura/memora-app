@@ -1,7 +1,8 @@
 // Pantalla 13 · Presentar evaluación (CU-13, RF-19, RF-27).
 // Visual reference: design/pantallas_png/13_Presentar_evaluacion.png. It never tells whether an answer was right.
-import { type ReactNode, useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
@@ -29,15 +30,29 @@ export function AttemptScreen({ session, onExit }: Props) {
   const total = attempt?.total ?? 0;
 
   useEffect(() => {
-    if (question) AccessibilityInfo.announceForAccessibility(`Pregunta ${position} de ${total}. ${spokenFront(question.prompt)}`);
+    if (question) AccessibilityInfo.announceForAccessibility(`${notice ?? ''} Pregunta ${position} de ${total}. ${spokenFront(question.prompt)}`.trim());
     // Once per question, not every time the attempt is read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question?.questionId]);
 
+  // Leaving a question first stops the clock and says so. If that could not be saved, it does not keep the person here.
+  const pausesFirst = question !== null && !error;
+  const leave = () => (pausesFirst ? void pause() : onExit());
+  useFocusEffect(
+    useCallback(() => {
+      if (!pausesFirst) return;
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        void pause();
+        return true;
+      });
+      return () => back.remove();
+    }, [pausesFirst, pause]),
+  );
+
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <IconButton3D accessibilityLabel="Salir de la evaluación" onPress={onExit}>
+        <IconButton3D accessibilityLabel="Salir de la evaluación" onPress={leave}>
           <CloseIcon color={colors.textOnDark} />
         </IconButton3D>
         {question ? <Text style={styles.count}>{`Pregunta ${position} de ${total}`}</Text> : null}
@@ -92,12 +107,12 @@ function Timer({ ms }: { ms: number }) {
   );
 }
 
-/** One mark per question: done, current and to come. The numbers above say the same. */
+/** One mark per question: done, current and to come. The numbers above say the same. Not green: it would look like a right answer. */
 function Steps({ answered, total }: { answered: number; total: number }) {
   return (
     <View aria-hidden style={[styles.steps, { gap: total > 20 ? 2 : 4 }]}>
       {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={[styles.step, { backgroundColor: i < answered ? colors.teal : i === answered ? colors.white : colors.surfaceEdge }]} />
+        <View key={i} style={[styles.step, { backgroundColor: i < answered ? colors.textSecondaryOnDark : i === answered ? colors.white : colors.surfaceEdge }]} />
       ))}
     </View>
   );
@@ -150,9 +165,17 @@ function NoQuestion({ attempt, onResume, onExit }: { attempt: AttemptView; onRes
   if (attempt.refusal !== null) return <Message title="Este intento no cuenta" text={refusalText(attempt.refusal)}>{back}</Message>;
   if (!attempt.startedHere) return <Message title="Evaluación en curso" text={ELSEWHERE}>{back}</Message>;
   if (attempt.isSuspended) return <Message title="Evaluación en curso" text={READ_ONLY_MESSAGE}>{back}</Message>;
+  const isTimed = attempt.clock.limits.totalMs !== null || attempt.clock.limits.questionMs !== null;
+  return <Paused isTimed={isTimed} onResume={onResume} onExit={onExit} />;
+}
+
+function Paused({ isTimed, onResume, onExit }: { isTimed: boolean; onResume: () => void; onExit: () => void }) {
+  const text = `${isTimed ? 'El reloj está detenido y lo que dure la pausa queda registrado como tiempo extra.' : 'Lo que ya respondiste está guardado.'} Si sales, sigue en pausa: podrás continuar desde Evaluar, en este teléfono.`;
+  useEffect(() => AccessibilityInfo.announceForAccessibility(`En pausa. ${text}`), [text]);
   return (
-    <Message title="En pausa" text="El reloj está detenido. Lo que dure la pausa queda registrado como tiempo extra.">
+    <Message title="En pausa" text={text}>
       <Button3D label="Continuar" onPress={onResume} />
+      <Button3D label="Salir y seguir después" size="secondary" tone="dark" onPress={onExit} />
     </Message>
   );
 }
