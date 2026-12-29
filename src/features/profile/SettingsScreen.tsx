@@ -3,7 +3,7 @@
 // streak freeze, sections, help, personal data and sign out. The app has no sound effects.
 // Visual reference: design/pantallas_html/23_Ajustes_y_cuenta.html
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { setVibrationEnabled } from '../../components/feedback';
@@ -49,6 +49,7 @@ type Props = {
 };
 
 const FREEZE_TEXT = 'Usas 1 congelación: si mañana no repasas, no pierdes la racha. Si mañana sí repasas, recuperas la congelación. No se puede deshacer.';
+const PERSONAL_DATA_SAVED = 'Tus datos personales quedaron guardados.';
 
 const sectionLabel = (e: Enrollment) => `${e.subjectName} · ${e.sectionName}`;
 
@@ -62,6 +63,7 @@ export function SettingsScreen(props: Props) {
   const { user, streak, onFreeze, onBack, onSavePreferences, onSavePersonalData, onOpenHelp, onSignOut, countUnsent } = props;
   const { preferences, save, error } = usePreferenceState(user, onSavePreferences);
   const [editingPersonalData, setEditingPersonalData] = useState(false);
+  const [personalDataSaved, setPersonalDataSaved] = useState(false);
   const [confirmingFreeze, setConfirmingFreeze] = useState(false);
   const [leaving, setLeaving] = useState<Enrollment | null>(null);
   /** While it checks, the person can still change their mind; once it is asked to the server, they cannot. */
@@ -86,7 +88,12 @@ export function SettingsScreen(props: Props) {
   const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 
   if (editingPersonalData) {
-    return <PersonalDataEdit user={user} onSave={onSavePersonalData} password={props.password} onDone={() => setEditingPersonalData(false)} />;
+    const close = (saved: boolean) => {
+      if (saved) AccessibilityInfo.announceForAccessibility(PERSONAL_DATA_SAVED);
+      setPersonalDataSaved(saved);
+      setEditingPersonalData(false);
+    };
+    return <PersonalDataEdit user={user} onSave={onSavePersonalData} password={props.password} onDone={close} />;
   }
 
   const changeVibration = (enabled: boolean) => {
@@ -135,6 +142,7 @@ export function SettingsScreen(props: Props) {
         <ScreenHeader title="Ajustes y cuenta" onBack={onBack} />
 
         {error ? <Notice tone="error" message={error} /> : null}
+        {personalDataSaved ? <Notice message={PERSONAL_DATA_SAVED} /> : null}
 
         <RowGroup>
           {isStudent ? <ReminderRow preferences={preferences} save={save} /> : null}

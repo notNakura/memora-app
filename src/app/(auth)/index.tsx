@@ -12,7 +12,7 @@ const PASSWORD_CHANGED = 'Tu contraseña ya cambió. Inicia sesión con la nueva
  * follow the session.
  */
 export default function AccessRoute() {
-  const { signIn, register, requestPasswordReset, resetPassword, lastEmail } = useSession();
+  const { signIn, register, requestPasswordReset, resetPassword, lastEmail, signupChoice } = useSession();
   const ended = useSessionEndedNotice();
   const [recovering, setRecovering] = useState(false);
   const [recovery, setRecovery] = useState<{ email: string; changed: boolean } | null>(null);
@@ -44,6 +44,8 @@ export default function AccessRoute() {
     <AuthScreen
       initialMode={recovery || ended ? 'login' : undefined}
       initialEmail={recovery?.email ?? lastEmail}
+      // Only after "Cambiar correo": the phone may be of someone else after signing out.
+      initialChoice={lastEmail ? signupChoice : null}
       notice={recovery?.changed ? PASSWORD_CHANGED : ended}
       onSignIn={signIn}
       onRegister={register}

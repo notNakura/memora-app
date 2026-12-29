@@ -83,7 +83,7 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
         'Pide el código de 8 caracteres a la institución. Si te unes con el código de una sección, quedas en su institución automáticamente.',
       ),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Registrar mi institución' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Registrar mi institución' })).toBeTruthy();
     expect(screen.getByPlaceholderText('K7M2P9QA')).toBeTruthy();
   });
 
@@ -156,6 +156,12 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
     expect(onJoinInstitution).toHaveBeenCalledWith('K7M2P9QA', 'teacher');
   });
 
+  it('starts with the code written on Unirse a una sección', async () => {
+    const { onPreviewInstitution } = await renderScreen({ initialCode: 'K7M2P9QA' });
+    expect(await screen.findByText('UNEFA Núcleo Guárico')).toBeTruthy();
+    expect(onPreviewInstitution).toHaveBeenCalledTimes(1);
+  });
+
   it('does not ask twice for a role the person already has there', async () => {
     await renderScreen({
       onPreviewInstitution: jest.fn(async (code: string) => ({ ...unefa, code, outcome: 'already' as const })),
@@ -220,14 +226,17 @@ describe('MyInstitutionsScreen (pantalla 22, RF-59, CU-35)', () => {
   it('opens Registrar mi institución (33) and shows Volver only when there is a way back', async () => {
     const onBack = jest.fn();
     const { onRegisterInstitution } = await renderScreen({ onBack });
-    await fireEvent.press(screen.getByRole('button', { name: 'Registrar mi institución' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'Registrar mi institución' }));
     expect(onRegisterInstitution).toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('without memberships it does not show an empty radio group', async () => {
+  it('without memberships it does not talk about an active institution or another one', async () => {
     await renderScreen({ user: { ...user, memberships: [] }, activeInstitutionId: null });
+    expect(screen.getByText('Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.')).toBeTruthy();
+    expect(screen.getByLabelText('Unirme a una institución')).toBeTruthy();
+    expect(screen.queryByText(/activa|otra institución/)).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Volver' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Cerrar sesión' })).toBeNull();

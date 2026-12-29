@@ -1,8 +1,8 @@
 // Pantalla 03 · Completa tus datos, paso 3 de 3 (CU-01, RF-01, RF-56). Completes the profile.
 // Visual reference: design/pantallas_png/03_Completa_tus_datos.png
 // No back button: the email is already verified, so step 2 has nothing left to do.
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button3D } from '../../components/Button3D';
 import { DateField } from '../../components/form/DateField';
@@ -11,6 +11,7 @@ import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { ApiError, type ProfileInput, type Sex, type User } from '../../services/api/client';
 import { colors, fonts, spacing, typography } from '../../theme';
+import { NationalIdField } from './NationalIdField';
 import { validatePersonalData, type FieldErrors } from './validation';
 
 export type PersonalData = ProfileInput;
@@ -46,12 +47,19 @@ export function PersonalDataScreen({ user, onCreateAccount }: Props) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const nationalIdInput = useRef<TextInputInstance>(null);
+  const firstNamesInput = useRef<TextInputInstance>(null);
+  const lastNamesInput = useRef<TextInputInstance>(null);
 
   const submit = async () => {
     const found = validatePersonalData({ nationalId, firstNames, lastNames });
     setErrors(found);
     setFormError(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      // The field to correct may be above, out of the screen: focusing it brings it back.
+      (found.nationalId ? nationalIdInput : found.firstNames ? firstNamesInput : lastNamesInput).current?.focus();
+      return;
+    }
     setBusy(true);
     try {
       await onCreateAccount({ nationalId, firstNames: firstNames.trim(), lastNames: lastNames.trim(), birthDate, sex });
@@ -62,6 +70,7 @@ export function PersonalDataScreen({ user, onCreateAccount }: Props) {
         const short = err.fields.nationalId;
         setErrors({ nationalId: short ?? err.message });
         if (short && short !== err.message) setFormError(err.message);
+        else nationalIdInput.current?.focus();
       } else if (err instanceof ApiError) {
         setErrors(err.fields);
         setFormError(err.message);
@@ -86,16 +95,9 @@ export function PersonalDataScreen({ user, onCreateAccount }: Props) {
           <Notice message={`Tu correo está en la lista de inscritos de la ${roster}: tus datos ya están cargados. Revísalos.`} />
         ) : null}
 
+        <NationalIdField ref={nationalIdInput} value={nationalId} onChange={setNationalId} error={errors.nationalId} />
         <TextField
-          label="Cédula de identidad"
-          value={nationalId}
-          onChangeText={setNationalId}
-          error={errors.nationalId}
-          placeholder="V-20.000.001"
-          autoCapitalize="characters"
-          autoCorrect={false}
-        />
-        <TextField
+          ref={firstNamesInput}
           label="Nombres"
           value={firstNames}
           onChangeText={setFirstNames}
@@ -105,6 +107,7 @@ export function PersonalDataScreen({ user, onCreateAccount }: Props) {
           textContentType="givenName"
         />
         <TextField
+          ref={lastNamesInput}
           label="Apellidos"
           value={lastNames}
           onChangeText={setLastNames}
@@ -131,7 +134,7 @@ export function PersonalDataScreen({ user, onCreateAccount }: Props) {
 
         <View style={styles.footer}>
           {formError ? <Notice tone="error" message={formError} /> : null}
-          <Button3D label={busy ? 'Creando cuenta…' : 'Crear cuenta'} onPress={submit} disabled={busy} />
+          <Button3D label={busy ? 'Guardando…' : 'Guardar y continuar'} onPress={submit} disabled={busy} />
         </View>
       </ScrollView>
     </SafeAreaView>

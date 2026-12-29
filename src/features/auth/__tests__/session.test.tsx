@@ -475,17 +475,18 @@ describe('SessionProvider', () => {
     expect(ctx.lastEmail).toBeNull();
   });
 
-  it('signOut keeping the email remembers it for step 1 (Cambiar correo)', async () => {
+  it('signOut keeping the email remembers it and the choice for step 1 (Cambiar correo)', async () => {
     const store = memoryStore();
     await mount(fakeApi(), store);
     await screen.findByText('signedOut');
-    await act(() => ctx.register('ana@unerg.edu.ve', 'clave-segura', 'student'));
+    await act(() => ctx.register('ana@unerg.edu.ve', 'clave-segura', 'teacher'));
 
     await act(() => ctx.signOut({ keepEmail: true }));
 
     expect(screen.getByText('signedOut')).toBeTruthy();
     expect(store.value).toBeNull();
     expect(ctx.lastEmail).toBe('ana@unerg.edu.ve');
+    expect(ctx.signupChoice).toBe('teacher');
   });
 });
 

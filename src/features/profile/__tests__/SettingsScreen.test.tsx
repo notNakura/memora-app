@@ -363,5 +363,10 @@ describe('SettingsScreen (23)', () => {
 
     expect(props.onSavePersonalData).toHaveBeenCalledWith({ birthDate: '2004-05-09', sex: 'female' });
     expect(screen.getByRole('header', { name: 'Ajustes y cuenta' })).toBeTruthy();
+    expect(screen.getByText('Tus datos personales quedaron guardados.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Datos personales y contraseña' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen.queryByText('Tus datos personales quedaron guardados.')).toBeNull();
   });
 });

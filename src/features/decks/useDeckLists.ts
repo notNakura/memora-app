@@ -6,9 +6,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { type DraftSummary, isSyncing, lastSyncOutcome, listDrafts, onSyncFinished, requestSync } from '../../services/sync';
 import type { SyncDatabase } from '../../services/sync/database';
 import type { Loaded } from '../teacher/parts';
+import { readFormSubjects } from './deckForm';
 import { institutionDownload, readDeckLists, type DeckLists, type DeckRole } from './deckList';
 
-export type MyDecks = DeckLists & { drafts: DraftSummary[] };
+export type MyDecks = DeckLists & {
+  drafts: DraftSummary[];
+  /** False when a student without decks has no subject to create one of: no section, or only archived ones. */
+  canCreate?: boolean;
+};
 
 /** A connection that never answers must not keep the screen loading. */
 export const MAX_WAIT_MS = 20_000;
@@ -35,7 +40,9 @@ export function useDeckLists(userId: number, institutionId: number, role: DeckRo
         return show({ status: 'error', message: serverFailed ? SERVER_FAILED : NOT_DOWNLOADED });
       }
       const lists = await readDeckLists(db, { userId, institutionId, role });
-      show({ status: 'ready', data: { ...lists, drafts: await listDrafts(db, { userId, institutionId }) } });
+      const isEmptyStudent = role === 'student' && lists.mine.length === 0;
+      const canCreate = !isEmptyStudent || (await readFormSubjects(db, { userId, institutionId, role })).length > 0;
+      show({ status: 'ready', data: { ...lists, canCreate, drafts: await listDrafts(db, { userId, institutionId }) } });
     } catch {
       show({ status: 'error', message: NOT_READ });
     }

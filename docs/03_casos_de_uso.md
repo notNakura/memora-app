@@ -71,7 +71,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 5. La persona escribe el código.
 6. La aplicación valida el código, marca el correo como verificado y busca ese correo en las listas de inscritos.
 7. La aplicación muestra Completa tus datos, con los datos precargados si el correo estaba en una lista.
-8. La persona revisa o escribe su cédula, nombres y apellidos y, si lo desea, su fecha de nacimiento y sexo, y toca Crear cuenta.
+8. La persona revisa o escribe su cédula (elige V o E y escribe solo los números), nombres y apellidos y, si lo desea, su fecha de nacimiento y sexo, y toca Guardar y continuar.
 9. La aplicación activa las membresías e inscripciones de las listas donde estaba y muestra la guía de inicio.
 10. Al terminar la guía, la aplicación lleva a la pantalla que corresponde según la elección guardada en el teléfono: al estudiante a Unirse a una sección y al profesor a Mis instituciones, salvo que ya tenga una membresía activa.
 
@@ -359,7 +359,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 
 1. El usuario abre Mis instituciones desde el perfil, o llega a ella al terminar el registro si eligió ser profesor.
 2. La aplicación muestra sus instituciones con su rol en cada una y la institución activa.
-3. El usuario toca Unirme a otra institución y escribe el código de 8 caracteres, abre el enlace o escanea el QR.
+3. El usuario escribe el código de 8 caracteres en Unirme a una institución (o a otra, si ya tiene alguna), abre el enlace o escanea el QR.
 4. La aplicación muestra el nombre y el tipo de la institución.
 5. El usuario confirma.
 6. La aplicación crea la membresía según el modo de ingreso y el rol: activa si corresponde o por confirmar en caso contrario, y avisa a los administradores si hay que revisarla.
@@ -369,6 +369,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 **Flujos alternos y excepciones**
 
 - 3a. Si el código no existe, venció o la institución está suspendida, la aplicación lo indica.
+- 3b. El código de una sección (6 caracteres) y el de una institución (8) sirven tanto en Unirse a una sección como en Mis instituciones: la aplicación reconoce cuál es por su largo y abre la pantalla que corresponde con el código puesto.
 - 6a. Si el usuario se une como profesor, la membresía queda por confirmar aunque el modo sea abierto, salvo que figure como profesor en la lista de inscritos.
 - 6b. Si ya pertenece a la institución con ese rol, la aplicación lo indica y no crea otra membresía.
 
