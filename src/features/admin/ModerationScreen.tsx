@@ -10,15 +10,15 @@ import { Outcome } from '../../components/Outcome';
 import { TextLink } from '../../components/TextLink';
 import type { AuditEntry, ReportedCard, ReportedDeck } from '../../services/api/admin';
 import { colors, fonts } from '../../theme';
-import { CardImage, ZoneList } from '../cardImages/CardImage';
-import { type CardPicture, pictureOf } from '../cardImages/zones';
 import { LoadGate, OutdatedNotice, useLoad } from '../teacher/parts';
-import { AdminFrame, AdminRow, adminStyles, PillButton, SectionHeader } from './AdminFrame';
+import { plural } from '../teacher/texts';
+import { AdminFrame, adminStyles, PillButton, SectionHeader } from './AdminFrame';
 import type { AdminService } from './adminService';
 import { AUDIT_GROUPS, auditDescription, auditDetail } from './adminText';
+import { type DeckGroup, DeckSheet, groupByDeck, ReportedCardView, times } from './ModerationParts';
 import { useAction } from './useAction';
 
-type Service = Pick<AdminService, 'reported' | 'deckAction' | 'cardAction' | 'audit'>;
+type Service = Pick<AdminService, 'reported' | 'moderatedDeck' | 'deckAction' | 'cardAction' | 'audit'>;
 type Props = {
   institutionName: string;
   service: Service;
@@ -48,7 +48,10 @@ async function readLog(service: Pick<AdminService, 'audit'>, group: string, acti
   return { entries, nextBefore: isMore ? entries[entries.length - 1].auditId : null };
 }
 
-const times = (n: number) => (n === 1 ? '1 vez' : `${n} veces`);
+type DeckAct = 'hide' | 'restore' | 'keep';
+const DECK_DONE: Record<DeckAct, string> = { hide: 'Ocultaste', restore: 'Restauraste', keep: 'Mantuviste' };
+const CARD_DONE: Record<DeckAct, string> = { hide: 'Ocultaste la tarjeta.', restore: 'Restauraste la tarjeta.', keep: 'Mantuviste la tarjeta.' };
+
 const deckLine = (d: ReportedDeck) =>
   `${d.visibility === 'institution' ? 'Público para toda la institución' : 'Público para su sección'} · ` +
   `${d.cardCount} ${d.cardCount === 1 ? 'tarjeta' : 'tarjetas'} · ` +
@@ -58,6 +61,7 @@ export function ModerationScreen({ institutionName, service, visits = 0, now = (
   const { busy, result, run, show, clear } = useAction();
   const [group, setGroup] = useState(ALL);
   const [action, setAction] = useState(ALL);
+  const [reading, setReading] = useState<DeckGroup | null>(null);
   const reported = useLoad(() => service.reported(), visits);
   const filter = `${group}/${action}`;
   /** With its filter: the answer may be of one that already changed. What was done in the other tabs is in the log. */
@@ -97,9 +101,11 @@ export function ModerationScreen({ institutionName, service, visits = 0, now = (
     });
     if (worked) show(at, done);
   };
+  const actOnDeck = ({ deckId, name }: DeckGroup, what: DeckAct) =>
+    act(`deck:${deckId}`, `${DECK_DONE[what]} el mazo ${name}.`, () => service.deckAction(deckId, what));
   const itemGone = (data: { decks: ReportedDeck[]; cards: ReportedCard[] }) =>
     /^(deck|card):/.test(result?.at ?? '') &&
-    !data.decks.some((d) => result?.at === `deck:${d.deckId}`) &&
+    ![...data.decks, ...data.cards].some((d) => result?.at === `deck:${d.deckId}`) &&
     !data.cards.some((c) => result?.at === `card:${c.cardId}`);
 
   return (
@@ -112,54 +118,23 @@ export function ModerationScreen({ institutionName, service, visits = 0, now = (
             {decks.length === 0 && cards.length === 0 ? (
               <Text style={adminStyles.muted}>No hay mazos ni tarjetas reportados.</Text>
             ) : null}
-            {decks.map((d) => (
-              <View key={d.deckId} style={styles.list}>
-                <Card3D tone="white">
-                  <View style={styles.deck}>
-                    <Text style={styles.reported}>
-                      {d.isHidden ? 'Oculto por moderación' : `Reportado ${times(d.reportCount)} · contenido inapropiado`}
-                    </Text>
-                    <Text style={styles.deckName}>{d.name}</Text>
-                    <Text style={styles.deckLine}>{deckLine(d)}</Text>
-                    <View style={adminStyles.actions}>
-                      {d.isHidden ? (
-                        <PillButton label="Restaurar mazo" onLight disabled={busy} onPress={() => void act(`deck:${d.deckId}`, `Restauraste el mazo ${d.name}.`, () => service.deckAction(d.deckId, 'restore'))} />
-                      ) : (
-                        <>
-                          <PillButton label="Mantener" onLight disabled={busy} onPress={() => void act(`deck:${d.deckId}`, `Mantuviste el mazo ${d.name}.`, () => service.deckAction(d.deckId, 'keep'))} />
-                          <PillButton label="Ocultar mazo" tone="amber" disabled={busy} onPress={() => void act(`deck:${d.deckId}`, `Ocultaste el mazo ${d.name}.`, () => service.deckAction(d.deckId, 'hide'))} />
-                        </>
-                      )}
-                    </View>
+            {groupByDeck(decks, cards).map((group) => (
+              <View key={group.deckId} style={styles.list}>
+                <DeckPanel group={group} disabled={busy} onOpen={() => setReading(group)} onAct={(what) => void actOnDeck(group, what)} />
+                <Outcome result={result} at={`deck:${group.deckId}`} />
+                {group.cards.map((c) => (
+                  <View key={c.cardId} style={styles.list}>
+                    <ReportedCardView
+                      card={c}
+                      disabled={busy}
+                      onAct={(what) => void act(`card:${c.cardId}`, CARD_DONE[what], () => service.cardAction(c.cardId, what))}
+                    />
+                    <Outcome result={result} at={`card:${c.cardId}`} />
                   </View>
-                </Card3D>
-                <Outcome result={result} at={`deck:${d.deckId}`} />
+                ))}
               </View>
             ))}
-            {cards.map((c) => (
-              <View key={c.cardId} style={styles.list}>
-                <AdminRow
-                  title={c.front}
-                  line={
-                    c.isHidden
-                      ? `Tarjeta oculta de ${c.deckName}`
-                      : `Tarjeta de ${c.deckName} · reportada ${times(c.reportCount)} · contenido inapropiado`
-                  }
-                >
-                  <PillButton
-                    label={c.isHidden ? 'Restaurar tarjeta' : 'Ocultar tarjeta'}
-                    disabled={busy}
-                    onPress={() =>
-                      void act(`card:${c.cardId}`, c.isHidden ? 'Restauraste la tarjeta.' : 'Ocultaste la tarjeta.', () =>
-                        service.cardAction(c.cardId, c.isHidden ? 'restore' : 'hide'),
-                      )
-                    }
-                  />
-                </AdminRow>
-                <Outcome result={result} at={`card:${c.cardId}`} />
-                <ReportedImage picture={pictureOf(c)} front={c.front} />
-              </View>
-            ))}
+            {reading ? <DeckSheet group={reading} service={service} onClose={() => setReading(null)} /> : null}
 
             <SectionHeader title="Bitácora" />
             <View style={styles.filter}>
@@ -208,26 +183,46 @@ export function ModerationScreen({ institutionName, service, visits = 0, now = (
   );
 }
 
-/** Shown only when asked: it uses mobile data, and it was reported as inappropriate. */
-function ReportedImage({ picture, front }: { picture: CardPicture | null; front: string }) {
-  const [isShown, setShown] = useState(false);
-  if (!picture) return null;
-  const label = isShown ? 'Ocultar la imagen' : 'Ver la imagen';
+type PanelProps = { group: DeckGroup; disabled: boolean; onOpen: () => void; onAct: (action: DeckAct) => void };
+
+/** The deck and what can be decided about all of it. */
+function DeckPanel({ group: { name, deck, cards }, disabled, onOpen, onAct }: PanelProps) {
+  const button = (label: string, action: DeckAct, tone?: 'amber') => (
+    <PillButton label={label} accessibilityLabel={`${label}: ${name}`} tone={tone} onLight disabled={disabled} onPress={() => onAct(action)} />
+  );
+  // A server from before does not send the reports and cannot open the deck.
+  const canOpen = cards.every((c) => c.reports);
   return (
-    <>
-      <PillButton label={label} accessibilityLabel={`${label} de ${front}`} onPress={() => setShown((shown) => !shown)} />
-      {isShown ? (
-        <Card3D tone="white" contentStyle={styles.picture}>
-          <CardImage picture={picture} revealed />
-          <ZoneList zones={picture.zones} />
-        </Card3D>
-      ) : null}
-    </>
+    <Card3D tone="white">
+      <View style={styles.deck}>
+        <Text style={styles.reported}>
+          {!deck
+            ? `Con ${plural(cards.length, 'tarjeta oculta', 'tarjetas ocultas')} por moderación`
+            : deck.isHidden
+              ? 'Oculto por moderación'
+              : `Reportado ${times(deck.reportCount)} · contenido inapropiado`}
+        </Text>
+        <Text accessibilityRole="header" style={styles.deckName}>
+          {name}
+        </Text>
+        {deck ? <Text style={styles.deckLine}>{deckLine(deck)}</Text> : null}
+        <View style={adminStyles.actions}>
+          {canOpen ? <PillButton label="Abrir el mazo" accessibilityLabel={`Abrir el mazo: ${name}`} onLight onPress={onOpen} /> : null}
+          {!deck ? null : deck.isHidden ? (
+            button('Restaurar mazo', 'restore')
+          ) : (
+            <>
+              {button('Mantener mazo', 'keep')}
+              {button('Ocultar mazo', 'hide', 'amber')}
+            </>
+          )}
+        </View>
+      </View>
+    </Card3D>
   );
 }
 
 const styles = StyleSheet.create({
-  picture: { gap: 12, padding: 16 },
   list: { gap: 10 },
   /** The field takes the width that is left of a row. */
   filter: { flexDirection: 'row' },

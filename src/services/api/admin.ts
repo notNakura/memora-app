@@ -3,6 +3,7 @@
 // the roster CSV goes as text/csv (it can be larger than the server's JSON limit).
 import { postCsv, request, type MembershipRole } from './client';
 import type { Pictured } from './decks';
+import type { TeacherCard } from './teacher';
 
 export type JoinMode = 'open' | 'approval' | 'roster';
 export type MemberStatus = 'invited' | 'pending' | 'active' | 'rejected' | 'removed';
@@ -97,8 +98,36 @@ export type ReportedDeck = {
   reportCount: number;
   isHidden: boolean;
 };
-/** An image card brings its image while the administrator can see it: until the report is settled. */
-export type ReportedCard = Pictured & { cardId: number; deckId: number; deckName: string; front: string; reportCount: number; isHidden: boolean };
+/** Never who sent it; `reportedAt` is a day (YYYY-MM-DD). */
+export type InappropriateReport = { description: string | null; reportedAt: string; daysAgo: number };
+/**
+ * An image card brings its image while the administrator can see it: until the report is settled. A server from before does
+ * not send `back` nor `reports`, and cannot open the deck nor keep the card.
+ */
+export type ReportedCard = Pictured & {
+  cardId: number;
+  deckId: number;
+  deckName: string;
+  type?: TeacherCard['type'];
+  front: string;
+  back?: string;
+  reportCount: number;
+  reports?: InappropriateReport[];
+  isHidden: boolean;
+};
+export type ModeratedCard = TeacherCard & { reports: InappropriateReport[]; isHidden: boolean };
+export type ModeratedPage = { deck: { deckId: number; name: string }; cards: ModeratedCard[]; nextAfter: number | null };
+
+/** Who or what an action of the log was about. Null: it is not about that, or it no longer exists. */
+export type AuditTarget = {
+  person: string | null;
+  section: { subjectCode: string; name: string } | null;
+  area: string | null;
+  subject: string | null;
+  unit: string | null;
+  deck: string | null;
+  assessment: string | null;
+};
 
 export type AuditEntry = {
   auditId: string;
@@ -110,6 +139,8 @@ export type AuditEntry = {
   recordId: string;
   oldValue: unknown;
   newValue: unknown;
+  /** Missing in a server from before. */
+  target?: AuditTarget;
 };
 export type AuditPage = { entries: AuditEntry[]; nextBefore: string | null };
 export type AuditFilters = { action?: string; from?: string; to?: string; before?: string; limit?: number };
@@ -186,12 +217,15 @@ export const adminApi = {
   // Moderación y bitácora (37)
   reported: (token: string, institutionId: number) =>
     request<{ decks: ReportedDeck[]; cards: ReportedCard[] }>(`${base(institutionId)}/moderation`, { token }),
+  /** `after` is the `nextAfter` of the previous page, null on the first one. */
+  moderatedDeck: (token: string, institutionId: number, deckId: number, after: number | null) =>
+    request<ModeratedPage>(`${base(institutionId)}/moderation/decks/${deckId}${query({ after: after ?? undefined, limit: 100 })}`, { token }),
   deckAction: (token: string, institutionId: number, deckId: number, action: 'hide' | 'restore' | 'keep') =>
     request<{ deck: { deckId: number; isHidden: boolean } }>(`${base(institutionId)}/moderation/decks/${deckId}/${action}`, {
       method: 'POST',
       token,
     }),
-  cardAction: (token: string, institutionId: number, cardId: number, action: 'hide' | 'restore') =>
+  cardAction: (token: string, institutionId: number, cardId: number, action: 'hide' | 'restore' | 'keep') =>
     request<{ card: { cardId: number; isHidden: boolean } }>(`${base(institutionId)}/moderation/cards/${cardId}/${action}`, {
       method: 'POST',
       token,
