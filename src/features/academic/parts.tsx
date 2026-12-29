@@ -1,8 +1,9 @@
 // Small building blocks of Gestión académica (35): pill buttons with their own screen-reader name, and
 // a bottom sheet for forms and confirmations.
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapFeedback } from '../../components/feedback';
+import { RevealScrollView } from '../../components/Reveal';
 import { colors, fonts, radius, sizes, spacing, typography } from '../../theme';
 
 type PillProps = {
@@ -54,9 +55,9 @@ export function Sheet({ visible, title, accessibilityLabel, onClose, children }:
             </Text>
             <PillButton label="Cerrar" tone="outline" onPress={onClose} />
           </View>
-          <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+          <RevealScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
             {children}
-          </ScrollView>
+          </RevealScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

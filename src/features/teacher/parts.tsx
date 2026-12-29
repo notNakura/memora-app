@@ -1,11 +1,12 @@
 // Building blocks shared by the teacher screens 24-28: frame, loading/empty states, bars and the QR.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Button3D } from '../../components/Button3D';
 import { AnimatedMemo } from '../../components/Memo/AnimatedMemo';
 import { Notice } from '../../components/Notice';
+import { RevealScrollView } from '../../components/Reveal';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
@@ -30,7 +31,8 @@ export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children
   const tabBarSpace = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ['top'] : ['top', 'bottom']}>
-      <ScrollView
+      <RevealScrollView
+        covered={inTabs ? tabBarSpace : 0}
         contentContainerStyle={[styles.content, { paddingBottom: inTabs ? tabBarSpace : 28 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -44,7 +46,7 @@ export function TeacherFrame({ title, subtitle, onBack, inTabs, action, children
           </View>
           {children}
         </View>
-      </ScrollView>
+      </RevealScrollView>
     </SafeAreaView>
   );
 }

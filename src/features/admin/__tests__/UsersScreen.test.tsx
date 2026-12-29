@@ -149,17 +149,52 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await fireEvent.press(screen.getByRole('button', { name: 'Confirmar a José Ramírez' }));
     await waitFor(() => expect(service.decide).toHaveBeenCalledWith([41], 'approve'));
     await fireEvent.press(screen.getByRole('button', { name: 'Rechazar a Carla Rojas' }));
+    expect(screen.getByRole('header', { name: '¿Rechazar a Carla Rojas?' })).toBeTruthy();
+    expect(screen.getByText('No entrará a la institución y le avisaremos. Podrá pedirlo otra vez con el código.')).toBeTruthy();
+    expect(service.decide).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, rechazar' }));
     await waitFor(() => expect(service.decide).toHaveBeenCalledWith([42], 'reject'));
     await waitFor(() => expect(service.requests).toHaveBeenCalledTimes(3));
   });
 
-  it('reviews in bulk: approve the ones on the list, reject the others (CU-37 7a)', async () => {
+  it('reviews in bulk, always after confirming who (CU-37 7a)', async () => {
     const service = await renderScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Revisar en bloque' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Aprobar los de la lista' }));
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Revisar en bloque');
+    expect(screen.getByRole('button', { name: 'Aprobar marcados' })).toBeDisabled();
+    await press('Aprobar a 1 de la lista');
+    expect(screen.getByText('Carla Rojas.')).toBeTruthy();
+    expect(service.decide).not.toHaveBeenCalled();
+    await press('Sí, aprobar a 1 persona');
     await waitFor(() => expect(service.decide).toHaveBeenCalledWith([42], 'approve'));
-    await fireEvent.press(screen.getByRole('button', { name: 'Rechazar los demás' }));
+    await press('Rechazar a 1 que no está en la lista');
+    await press('Sí, rechazar a 1 persona');
     await waitFor(() => expect(service.decide).toHaveBeenCalledWith([41], 'reject'));
+    await press('Aprobar a todos (2)');
+    expect(screen.getByText('José Ramírez y Carla Rojas.')).toBeTruthy();
+    await press('Sí, aprobar a 2 personas');
+    await waitFor(() => expect(service.decide).toHaveBeenCalledWith([41, 42], 'approve'));
+  });
+
+  it('sends the list that was confirmed when a request arrives meanwhile', async () => {
+    const service = makeService();
+    const at = (visits: number) => (
+      <SafeAreaProvider initialMetrics={metrics}>
+        <UsersScreen institutionName="UNERG" service={service} canManageMembers visits={visits} now={() => NOW} />
+      </SafeAreaProvider>
+    );
+    const view = await render(at(0));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Revisar en bloque' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Rechazar a 1 que no está en la lista' }));
+    const late = { ...requests[0], membershipId: 43, name: 'Recién Llegada' };
+    service.requests.mockResolvedValue({ requests: [...requests, late] });
+    await view.rerender(at(1));
+    expect(await screen.findByRole('header', { name: 'Por confirmar (3)' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: '¿Rechazar a 1 persona?' })).toBeTruthy();
+    expect(screen.queryByText(/Recién Llegada/)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, rechazar a 1 persona' }));
+    await waitFor(() => expect(service.decide).toHaveBeenCalledWith([41], 'reject'));
+    expect(service.decide).toHaveBeenCalledTimes(1);
   });
 
   it('searches members', async () => {
@@ -173,6 +208,9 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     const service = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Cambiar a estudiante' }));
+    expect(screen.getByText(/^Dejará de ver el panel del profesor y no podrá atender sus secciones/)).toBeTruthy();
+    expect(service.changeRole).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, cambiar el rol' }));
     await waitFor(() => expect(service.changeRole).toHaveBeenCalledWith(31, 'student'));
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Retirar de la institución' }));
@@ -188,7 +226,7 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await press('Opciones de María Hernández');
     await press('Retirar de la institución');
     expect(screen.getByRole('header', { name: '¿Retirar a María Hernández de la institución?' })).toBeTruthy();
-    await press('Cancelar');
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
     expect(screen.queryByRole('button', { name: 'Sí, retirar' })).toBeNull();
     // The question is not carried over to another member.
     await press('Retirar de la institución');

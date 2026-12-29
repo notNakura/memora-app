@@ -6,11 +6,11 @@ import { useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Button3D } from '../../components/Button3D';
 import { Card3D } from '../../components/Card3D';
+import { NewCodeConfirmation } from '../../components/Confirmation';
 import { FieldError } from '../../components/form/FieldError';
 import { TextField } from '../../components/form/TextField';
 import { Notice } from '../../components/Notice';
 import { OptionRow } from '../../components/OptionRow';
-import { TextLink } from '../../components/TextLink';
 import { ApiError } from '../../services/api/client';
 import type { CsvFile } from '../../services/csvFile';
 import type { RosterPreview, SectionHeader } from '../../services/api/teacher';
@@ -288,22 +288,17 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
             ) : null}
 
             {confirmCode ? (
-              <View style={styles.panel}>
-                <Notice message="El código, el enlace y el QR anteriores dejarán de funcionar." />
-                <Button3D
-                  label="Sí, generar código nuevo"
-                  tone="amber"
-                  disabled={busy}
-                  onPress={() =>
-                    run(async () => {
-                      replaceHeader(await client.regenerateCode(sectionId));
-                      setConfirmCode(false);
-                      setInfo('Listo: este es el código nuevo.');
-                    })
-                  }
-                />
-                <TextLink label="Cancelar" onPress={() => setConfirmCode(false)} style={styles.center} />
-              </View>
+              <NewCodeConfirmation
+                busy={busy}
+                onConfirm={() =>
+                  run(async () => {
+                    replaceHeader(await client.regenerateCode(sectionId));
+                    setConfirmCode(false);
+                    setInfo('Listo: este es el código nuevo.');
+                  })
+                }
+                onCancel={() => setConfirmCode(false)}
+              />
             ) : (
               <Button3D label="Generar código nuevo" tone="dark" onPress={() => setConfirmCode(true)} />
             )}
@@ -328,7 +323,6 @@ export function InviteScreen({ client, sectionId, onBack, onShare }: Props) {
 }
 
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', alignSelf: 'center' },
   invitation: { alignItems: 'center' },
   // The whole width, so a long address continues on the next line.
   link: { alignSelf: 'stretch', textAlign: 'center' },
