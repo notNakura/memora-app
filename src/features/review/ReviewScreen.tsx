@@ -13,11 +13,12 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { colors, fonts, spacing } from '../../theme';
 import { pictureLabel } from '../cardImages/zones';
 import { ReportReviewedCard } from '../reports/routes';
-import { spokenFront } from './cardContent';
+import { orderedSteps, spokenFront, type StepPlaces } from './cardContent';
 import { CardFace } from './CardFace';
 import { MasteredView } from './MasteredView';
 import { RatingButtons } from './RatingButtons';
 import type { SessionCard } from './sessionData';
+import { StepOrder } from './StepOrder';
 import { SummaryView } from './SummaryView';
 import type { ReviewSession } from './useReviewSession';
 import { WhyCard } from './WhyCard';
@@ -35,8 +36,12 @@ const PRACTICE: typeof REVIEW = {
 const SAVE_FAILED = 'No pudimos guardar tu respuesta. Elige de nuevo.';
 
 const spokenAnswer = ({ picture, back }: SessionCard) => (picture ? picture.zones.map((z) => z.text).join(', ') : back.replaceAll('|', ', '));
-const spokenQuestion = ({ picture, front }: SessionCard) =>
-  [spokenFront(front), ...(picture ? [pictureLabel(picture.zones.length, false)] : [])].join('. ');
+const spokenQuestion = ({ picture, front, steps }: SessionCard) =>
+  [
+    spokenFront(front),
+    ...(picture ? [pictureLabel(picture.zones.length, false)] : []),
+    ...(steps.length ? [`${steps.length} pasos para tocar en orden`] : []),
+  ].join('. ');
 
 type Props = {
   session: ReviewSession;
@@ -126,8 +131,8 @@ type QuestionProps = { card: SessionCard; onFlip: (answer: string | null) => voi
 
 function Question({ card, onFlip, onSkip, onImageReady }: QuestionProps) {
   const [answer, setAnswer] = useState('');
-  const given = answer.trim();
-  const steps = card.type === 'ordering';
+  const [places, setPlaces] = useState<StepPlaces>(() => card.steps.map(() => null));
+  const given = card.mode === 'order' ? orderedSteps(card.steps, places) : answer.trim() || null;
   return (
     <>
       <CardFace card={card} onSkip={onSkip} onImageReady={onImageReady} />
@@ -138,22 +143,22 @@ function Question({ card, onFlip, onSkip, onImageReady }: QuestionProps) {
           ))}
         </View>
       ) : null}
+      {card.mode === 'order' ? <StepOrder steps={card.steps} places={places} onChange={setPlaces} /> : null}
       {card.mode === 'typing' ? (
         <TextField
-          label={steps ? 'Escribe los pasos en orden, uno por línea' : 'Escribe la respuesta'}
+          label="Escribe la respuesta"
           value={answer}
           onChangeText={setAnswer}
-          multiline={steps}
           autoCorrect={false}
           autoCapitalize="sentences"
-          returnKeyType={steps ? undefined : 'done'}
-          onSubmitEditing={steps ? undefined : () => onFlip(given || null)}
+          returnKeyType="done"
+          onSubmitEditing={() => onFlip(given)}
         />
       ) : null}
       <Button3D
         label={given ? 'Comprobar' : 'Ver respuesta'}
         accessibilityHint={given ? undefined : 'Puedes verla sin responder'}
-        onPress={() => onFlip(given || null)}
+        onPress={() => onFlip(given)}
       />
     </>
   );

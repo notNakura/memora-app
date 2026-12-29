@@ -31,7 +31,7 @@ export type ChallengeView = {
   question: ChallengeQuestion | null;
 };
 export type ChallengeOffer =
-  | { kind: 'new'; cards: number; minutes: number; beforeExam: boolean }
+  | { kind: 'new'; cards: number; minutes: number; secondsPerQuestion: number; beforeExam: boolean }
   /** One left halfway, which can go on for a day. */
   | { kind: 'paused'; left: number };
 
@@ -111,7 +111,8 @@ export const readOffer = (db: SyncDatabase, input: Input): Promise<ChallengeOffe
     const proposal = await propose(db, studentId, (await challengeStore.get(studentId)).postponedAt, now);
     if (!proposal) return null;
     const cards = proposal.cards.length;
-    return { kind: 'new', cards, minutes: Math.max(1, Math.round((cards * (await secondsFor(db, input))) / 60)), beforeExam: proposal.beforeExam };
+    const secondsPerQuestion = await secondsFor(db, input);
+    return { kind: 'new', cards, minutes: Math.max(1, Math.round((cards * secondsPerQuestion) / 60)), secondsPerQuestion, beforeExam: proposal.beforeExam };
   });
 
 /** "Ahora no". One left halfway stays without an end: its answers count, and what was not asked does not. */

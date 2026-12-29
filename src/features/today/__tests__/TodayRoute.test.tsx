@@ -4,6 +4,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, type Sex } from '../../../services/api/client';
 import { recordReview } from '../../../services/review';
 import { syncNow } from '../../../services/sync';
+import { addAssessment, seedSection } from '../../assessments/__fixtures__/assessments';
+import { startAttempt } from '../../assessments/attempts';
 import { openNodeDb, seedTwoInstitutions } from '../../../services/sync/__fixtures__/nodeDb';
 
 let mockDb: Awaited<ReturnType<typeof openNodeDb>>['db'];
@@ -68,7 +70,7 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
   await open();
   expect(await screen.findByLabelText('Repaso de hoy: 2 tarjetas. 2 nuevas')).toBeTruthy();
   expect(screen.getByRole('header', { name: /^Buen(os|as) (días|tardes|noches), Luisa$/ })).toBeTruthy();
-  expect(screen.getByLabelText('Racha de 0 días')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Racha: 0 días' })).toBeTruthy();
 
   expect(screen.getByRole('button', { name: 'Avisos' })).toBeTruthy();
 
@@ -80,7 +82,7 @@ it('shows the review of the day, opens it once on a double tap, and is up to dat
   await recordReview(mockDb, { studentId: 3, cardId: 10, rating: 4, responseTimeMs: 4000, now: new Date() });
   await act(async () => mockFocus());
   expect(await screen.findByLabelText('Repaso de hoy: 1 tarjeta. 1 nueva · cerca de 1 min')).toBeTruthy();
-  expect(screen.getByLabelText('Racha de 1 día')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Racha: 1 día' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Empezar' }));
   expect(mockRouter.push).toHaveBeenCalledTimes(2);
 });
@@ -153,4 +155,68 @@ it.each([
   await open();
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Avisos' })).toBeTruthy();
+});
+
+const iso = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 19);
+/** Section 7 with one assessment that can be presented now, and nothing to review. */
+const withAssessment = () => {
+  seedSection(raw);
+  raw.exec('UPDATE card SET is_active = 0');
+  addAssessment(raw, 1, { title: 'Unidad 2', opensAt: iso(-24), closesAt: iso(48) });
+};
+
+it('the streak opens Progreso', async () => {
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Racha: 0 días' }));
+  expect(mockRouter.push.mock.calls).toEqual([['/progress']]);
+});
+
+it('shows an open assessment and does not say that everything is done while it is not presented', async () => {
+  mockSex = 'male';
+  withAssessment();
+  await open();
+  expect(await screen.findByRole('header', { name: 'Pendiente en Evaluar' })).toBeTruthy();
+  expect(screen.getByText('No tienes más repasos hoy')).toBeTruthy();
+  expect(screen.queryByText('¡Estás listo por hoy!')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Empezar Unidad 2' }));
+  expect(mockRouter.push.mock.calls).toEqual([['/assessment/1']]);
+
+  raw.exec(`UPDATE assessment SET closes_at = '${iso(-1)}'`);
+  await act(async () => mockFocus());
+  expect(await screen.findByText('¡Estás listo por hoy!')).toBeTruthy();
+  expect(screen.queryByText('Pendiente en Evaluar')).toBeNull();
+});
+
+it('goes on with one touch with the assessment that was left halfway', async () => {
+  withAssessment();
+  const started = await startAttempt(mockDb, { studentId: 3, assessmentId: 1, now: new Date() });
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continuar Unidad 2' }));
+  await act(async () => undefined);
+  expect(mockRouter.push.mock.calls).toEqual([[`/attempt/${(started as { attemptId: string }).attemptId}`]]);
+});
+
+it('shows the reinforcement plan with cards left; nothing of a suspended institution', async () => {
+  withAssessment();
+  raw.exec(`UPDATE card SET is_active = 1 WHERE card_id = 12;
+    INSERT INTO attempt (attempt_id, assessment_id, student_id, attempt_number, started_at, finished_at, started_here) VALUES ('mine', 1, 3, 1, '${iso(-2)}', '${iso(-1)}', 1);
+    INSERT INTO card_state (student_id, card_id, status, stability, difficulty, last_review_at, due_at) VALUES (3, 12, 'review', 30, 5, '${iso(-1)}', '${iso(240)}');`);
+  await open();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Empezar refuerzo: Unidad 2' }));
+  expect(mockRouter.push.mock.calls).toEqual([['/reinforcement/mine']]);
+  expect(screen.queryByText('¡Es todo por hoy!')).toBeNull();
+
+  raw.exec("UPDATE institution SET status = 'suspended' WHERE institution_id = 1");
+  await act(async () => mockFocus());
+  await screen.findByText('¡Es todo por hoy!');
+  expect(screen.queryByText('Pendiente en Evaluar')).toBeNull();
+});
+
+it('names the exam date, which is not an assessment', async () => {
+  const day = new Date(Date.now() + 3 * 86_400_000);
+  const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  raw.exec(`UPDATE deck_subscription SET exam_date = '${date}' WHERE deck_id = 1`);
+  await open();
+  expect(await screen.findByText(/^Fecha de examen de .+: en 3 días$/)).toBeTruthy();
+  expect(screen.getByText('Fecha de examen: en 3 días')).toBeTruthy();
 });

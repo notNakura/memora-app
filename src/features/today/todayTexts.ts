@@ -12,6 +12,9 @@ export function greeting(now: Date, firstNames: string | null): string {
 
 export const inDays = (days: number) => (days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`);
 
+/** "Fecha de examen de Inglés 1: en 3 días". It is not an assessment, which has its own card. */
+export const examText = (days: number, subjectName?: string) => `Fecha de examen${subjectName ? ` de ${subjectName}` : ''}: ${inDays(days)}`;
+
 export const streakLabel = (days: number) => plural(days, 'día', 'días');
 
 /** "8 nuevas · 5 difíciles · 12 de repaso · unos 12 min", without the parts that are zero. */
@@ -33,6 +36,8 @@ export const DONE_TITLE = {
   male: '¡Estás listo por hoy!',
   neutral: '¡Es todo por hoy!',
 };
+/** Nothing to review, but there is something else to do. */
+export const NO_MORE_REVIEWS = 'No tienes más repasos hoy';
 export const WELCOME_TITLE = {
   female: '¡Bienvenida!',
   male: '¡Bienvenido!',

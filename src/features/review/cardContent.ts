@@ -31,13 +31,25 @@ export function shuffledSteps(back: string, random?: () => number): string[] {
   return mixed.every((step, i) => step === steps[i]) ? [...mixed.slice(1), ...mixed.slice(0, 1)] : mixed;
 }
 
+/** For each place of the answer, the index of the step the student put there; null while it is empty. */
+export type StepPlaces = (number | null)[];
+
+/** Puts the step in the first empty place, or takes it out of its own: the rest keep theirs, so two can be swapped. */
+export function placeStep(places: StepPlaces, step: number): StepPlaces {
+  const placed = places.indexOf(step);
+  const at = placed === -1 ? places.indexOf(null) : placed;
+  return places.map((current, i) => (i !== at ? current : placed === -1 ? step : null));
+}
+
+/** The steps as the student ordered them, written like the back of the card; null until every place has one. */
+export const orderedSteps = (steps: string[], places: StepPlaces): string | null =>
+  places.every((step) => step !== null) ? places.map((step) => steps[step]).join('|') : null;
+
+/** The student only orders the steps, so here every letter counts: "x + 1" and "x - 1" are different steps. */
+export const sameOrder = (ordered: string, back: string) => stepsOf(ordered).join('|') === stepsOf(back).join('|');
+
 const normalize = (text: string) =>
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** Same answer except for case, accents, punctuation and spaces. Only a hint: the student grades the card. */
-export function sameAnswer(type: CardType, written: string, back: string): boolean {
-  if (type !== 'ordering') return normalize(written) === normalize(back);
-  const lines = written.split(/[\n|]/).map(normalize).filter(Boolean);
-  const steps = stepsOf(back).map(normalize);
-  return lines.length === steps.length && lines.every((line, i) => line === steps[i]);
-}
+export const sameAnswer = (written: string, back: string): boolean => normalize(written) === normalize(back);

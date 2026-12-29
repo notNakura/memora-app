@@ -8,26 +8,36 @@ import { Card3D } from '../../components/Card3D';
 import { tapFeedback } from '../../components/feedback';
 import { PlayIcon, TodayIcon } from '../../components/icons';
 import { Memo, type MemoPose } from '../../components/Memo';
+import { Notice } from '../../components/Notice';
 import { Surface3D } from '../../components/Surface3D';
 import { TextLink } from '../../components/TextLink';
 import type { User } from '../../services/api/client';
 import { forSex } from '../../services/genderedText';
 import { colors, depth, fonts, radius, sizes, spacing, typography } from '../../theme';
+import type { AssessmentSummary } from '../assessments/assessmentList';
+import { CurrentCard, PlanCard } from '../assessments/AssessScreen';
+import type { Pending } from '../assessments/pendingWork';
 import type { ChallengeOffer } from '../challenge/challenge';
 import { OfferCard } from '../challenge/OfferCard';
 import { masteryText } from '../decks/masteryText';
 import { plural } from '../review/reviewTexts';
 import { useTabBarSpace } from '../shell/useTabBarSpace';
-import { LoadGate, type Loaded } from '../teacher/parts';
+import { LoadGate, type Loaded, SectionTitle } from '../teacher/parts';
 import type { TodayData, TodayDeck } from './todayData';
-import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, NO_DECKS_IN_SECTION, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
+import { compositionText, DONE_TITLE, doneText, examText, greeting, NO_DECKS, NO_DECKS_IN_SECTION, NO_MORE_REVIEWS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
 type Props = {
   user: Pick<User, 'firstNames' | 'sex'>;
   /** `at`: when it was read; the greeting follows it. */
-  state: Loaded<TodayData & { at: Date; challenge: ChallengeOffer | null }>;
+  state: Loaded<TodayData & { at: Date; challenge: ChallengeOffer | null; pending: Pending }>;
   onRetry: () => void;
   onStart: () => void;
+  /** Opens its rules, or goes on with it. */
+  onOpenAssessment: (assessment: AssessmentSummary) => void;
+  /** Why the last one could not be opened. */
+  assessmentError: string | null;
+  onStartPlan: (attemptId: string) => void;
+  onOpenProgress: () => void;
   onAcceptChallenge: () => void;
   onPostponeChallenge: () => void;
   onJoinSection: () => void;
@@ -39,45 +49,62 @@ type Props = {
   footer?: ReactNode;
 };
 
-export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, onPostponeChallenge, onJoinSection, onOpenDeck, onOpenDecks, action, footer }: Props) {
+export function TodayScreen(props: Props) {
+  const { user, state, onRetry, onStart, onOpenAssessment, assessmentError, onStartPlan, onOpenProgress, onAcceptChallenge, onPostponeChallenge } = props;
+  const { onJoinSection, onOpenDeck, onOpenDecks, action, footer } = props;
   const paddingBottom = useTabBarSpace();
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom }]}>
         <View style={styles.column}>
           <View style={styles.top}>
-            {state.status === 'ready' ? <StreakChip days={state.data.streakDays} /> : <View />}
+            {state.status === 'ready' ? <StreakChip days={state.data.streakDays} onPress={onOpenProgress} /> : <View />}
             {action}
           </View>
           <LoadGate state={state} onRetry={onRetry}>
-            {({ at, exam, review, summary, decks, hasNoDecks, inSection, challenge }) => (
-              <>
-                <View>
-                  <Header
-                    title={greeting(at, user.firstNames)}
-                    detail={exam ? `Examen de ${exam.subjectName} ${inDays(exam.days)}` : null}
-                    pose={summary && !hasNoDecks ? 'resting' : 'hello'}
-                  />
-                  {summary ? (
-                    <Message
-                      title={forSex(hasNoDecks ? WELCOME_TITLE : DONE_TITLE, user.sex)}
-                      text={!hasNoDecks ? doneText(summary) : inSection ? NO_DECKS_IN_SECTION : NO_DECKS}
-                    >
-                      {!hasNoDecks ? null : inSection ? (
-                        <Button3D label="Ir a Mazos" size="secondary" tone="ink" onPress={onOpenDecks} style={styles.action} />
-                      ) : (
-                        <Button3D label="Unirme a una sección" size="secondary" tone="ink" onPress={onJoinSection} style={styles.action} />
-                      )}
-                    </Message>
-                  ) : (
-                    <ReviewCard review={review} onStart={onStart} />
-                  )}
-                </View>
-                {challenge ? <OfferCard offer={challenge} onAccept={onAcceptChallenge} onPostpone={onPostponeChallenge} /> : null}
-                {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
-                {hasNoDecks ? null : footer}
-              </>
-            )}
+            {({ at, exam, review, summary, decks, hasNoDecks, inSection, challenge, pending }) => {
+              const isPending = pending.assessments.length + pending.results.length > 0;
+              return (
+                <>
+                  <View>
+                    <Header
+                      title={greeting(at, user.firstNames)}
+                      detail={exam ? examText(exam.days, exam.subjectName) : null}
+                      pose={summary && !hasNoDecks && !isPending ? 'resting' : 'hello'}
+                    />
+                    {summary ? (
+                      <Message
+                        title={isPending && !hasNoDecks ? NO_MORE_REVIEWS : forSex(hasNoDecks ? WELCOME_TITLE : DONE_TITLE, user.sex)}
+                        text={!hasNoDecks ? doneText(summary) : inSection ? NO_DECKS_IN_SECTION : NO_DECKS}
+                      >
+                        {!hasNoDecks ? null : inSection ? (
+                          <Button3D label="Ir a Mazos" size="secondary" tone="ink" onPress={onOpenDecks} style={styles.action} />
+                        ) : (
+                          <Button3D label="Unirme a una sección" size="secondary" tone="ink" onPress={onJoinSection} style={styles.action} />
+                        )}
+                      </Message>
+                    ) : (
+                      <ReviewCard review={review} onStart={onStart} />
+                    )}
+                  </View>
+                  {isPending ? (
+                    <View style={styles.pending}>
+                      <SectionTitle>Pendiente en Evaluar</SectionTitle>
+                      {assessmentError ? <Notice tone="error" message={assessmentError} /> : null}
+                      {pending.assessments.map((a) => (
+                        <CurrentCard key={a.assessmentId} assessment={a} now={at} onOpen={() => onOpenAssessment(a)} />
+                      ))}
+                      {pending.results.map((r) => (
+                        <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
+                      ))}
+                    </View>
+                  ) : null}
+                  {challenge ? <OfferCard offer={challenge} onAccept={onAcceptChallenge} onPostpone={onPostponeChallenge} /> : null}
+                  {decks.length ? <Decks decks={decks} onOpen={onOpenDeck} onOpenAll={onOpenDecks} /> : null}
+                  {hasNoDecks ? null : footer}
+                </>
+              );
+            }}
           </LoadGate>
         </View>
       </ScrollView>
@@ -85,14 +112,17 @@ export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, 
   );
 }
 
-function StreakChip({ days }: { days: number }) {
+function StreakChip({ days, onPress }: { days: number; onPress: () => void }) {
+  const text = `Racha: ${streakLabel(days)}`;
   return (
-    <View accessible accessibilityLabel={`Racha de ${streakLabel(days)}`}>
-      <Surface3D tone="dark" depth={depth.button} radius={radius.pill} faceStyle={styles.streak}>
-        <TodayIcon color={colors.amber} size={18} />
-        <Text style={styles.streakText}>{streakLabel(days)}</Text>
-      </Surface3D>
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={text} accessibilityHint="Abre tu progreso" onPressIn={tapFeedback} onPress={onPress}>
+      {({ pressed }) => (
+        <Surface3D tone="dark" depth={depth.button} radius={radius.pill} pressed={pressed} faceStyle={styles.streak}>
+          <TodayIcon color={colors.amber} size={18} />
+          <Text style={styles.streakText}>{text}</Text>
+        </Surface3D>
+      )}
+    </Pressable>
   );
 }
 
@@ -172,7 +202,7 @@ function Decks({ decks, onOpen, onOpenAll }: { decks: TodayDeck[]; onOpen: (deck
 
 function DeckTile({ deck, width, onPress }: { deck: TodayDeck; width: number; onPress: () => void }) {
   const { name, daysToExam, mastery } = deck;
-  const exam = daysToExam === null ? null : `Examen ${inDays(daysToExam)}`;
+  const exam = daysToExam === null ? null : examText(daysToExam);
   return (
     <Pressable
       accessibilityRole="button"
@@ -217,6 +247,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', gap: 4, height: 8, marginTop: 4 },
   messageTitle: { fontFamily: fonts.display, fontSize: 24, color: colors.textOnLight },
   action: { alignSelf: 'flex-start', marginTop: 10 },
+  pending: { gap: 12 },
   decks: { gap: 8 },
   decksHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   decksTitle: { fontFamily: fonts.display, fontSize: 24, color: colors.textOnDark },

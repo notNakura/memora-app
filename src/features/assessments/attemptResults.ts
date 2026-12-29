@@ -4,9 +4,10 @@ import { dayNumber, localDay, parseUtc } from '../../services/review/dates';
 import { runExclusive, type SyncDatabase } from '../../services/sync/database';
 import { isRejected, refusalOf } from '../../services/sync/refusedAttempts';
 import { closingDate, phaseWithoutAttempt } from './assessmentList';
-import { countingAttempt, gradeQuestions, PLAN_DAYS, planDays } from './grading';
+import { countingAttempt, gradeQuestions, planDays } from './grading';
 
 export type ReinforcementPlan = {
+  /** Up to the last day with cards: a plan of one card has one day, not the three of the longest one. */
   days: number;
   /** Day of the plan today, from 1 (the one of the attempt) to `days`. */
   day: number;
@@ -37,6 +38,8 @@ export type AttemptResult = {
   isEstimate: boolean;
   /** Its total time ran out before the last question. */
   ranOutOfTime: boolean;
+  /** Questions whose own time ran out; 0 when another phone has the answers. */
+  timedOut: number;
   /** Right and failed questions; null when only the server knows them. */
   cards: { right: number; failed: number } | null;
   /** The answers change when their cards come back. */
@@ -73,7 +76,7 @@ type AttemptRow = {
   end_rejected: number;
   suspended: number;
 };
-type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; is_active: number };
+type QuestionRow = { card_id: number; points: number; is_right: number; is_answered: number; is_timed_out: number; is_active: number };
 
 // Without the ones the server refused. A diagnostic has its own screen (8). Another phone's attempt always arrives graded.
 const FINISHED = `
@@ -96,7 +99,8 @@ SELECT t.attempt_id, a.assessment_id, a.title, t.attempt_number, t.finished_at, 
 
 // An answer the server rejected is wrong, as it is for the server.
 const QUESTIONS = `
-SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AND NOT ${isRejected('answer', "r.attempt_id || ':' || r.question_id")} AS is_right, r.attempt_id IS NOT NULL AS is_answered, COALESCE(c.is_active, 0) AS is_active
+SELECT q.card_id, q.points, COALESCE(r.is_correct, 0) AND NOT ${isRejected('answer', "r.attempt_id || ':' || r.question_id")} AS is_right, r.attempt_id IS NOT NULL AS is_answered,
+       r.attempt_id IS NOT NULL AND r.selected_option_id IS NULL AS is_timed_out, COALESCE(c.is_active, 0) AS is_active
   FROM attempt t
   JOIN question q ON q.assessment_id = t.assessment_id
   LEFT JOIN card c ON c.card_id = q.card_id
@@ -113,11 +117,11 @@ function countCards(questions: QuestionRow[], ownMastery: number, masteryPct: nu
   return questions.every((q) => q.points === questions[0].points) ? count(Math.round((masteryPct * questions.length) / 100)) : null;
 }
 
-type PlanCard = { days: number; card_id: number; day: number; is_done: number; is_active: number };
+type PlanCard = { card_id: number; day: number; is_done: number; is_active: number };
 
 // `is_active` of a card that is not on the phone counts as active: only the server can say that it was deleted.
 const PLAN_CARDS = `
-SELECT p.days, x.card_id, x.day, x.is_completed OR p.is_completed AS is_done, COALESCE(c.is_active, 1) AS is_active
+SELECT x.card_id, x.day, x.is_completed OR p.is_completed AS is_done, COALESCE(c.is_active, 1) AS is_active
   FROM reinforcement_plan p JOIN plan_card x ON x.plan_id = p.plan_id LEFT JOIN card c ON c.card_id = x.card_id
  WHERE p.attempt_id = ? ORDER BY x.day, x.card_id`;
 
@@ -140,7 +144,7 @@ async function readPlan(db: SyncDatabase, row: AttemptRow, questions: QuestionRo
   else if (row.creates_plan && !reached) {
     const failed = questions.filter((q) => !q.is_right && q.is_active);
     const days = planDays(failed.length);
-    cards = failed.map((q, i) => ({ days: PLAN_DAYS, card_id: q.card_id, day: days[i], is_done: 0, is_active: 1 }));
+    cards = failed.map((q, i) => ({ card_id: q.card_id, day: days[i], is_done: 0, is_active: 1 }));
   }
   if (!cards.length) return null;
   const recalled = new Set((await db.getAllAsync<{ card_id: number }>(RECALLED, [row.attempt_id])).map((r) => r.card_id));
@@ -148,7 +152,7 @@ async function readPlan(db: SyncDatabase, row: AttemptRow, questions: QuestionRo
   const pending = cards.filter((card) => card.is_active && !isDone(card)).map((card) => ({ cardId: card.card_id, day: card.day }));
   const done = cards.filter(isDone).length;
   const gone = dayNumber(localDay(now)) - dayNumber(localDay(parseUtc(row.finished_at)));
-  const { days } = cards[0];
+  const days = Math.max(...cards.filter((card) => card.is_active || isDone(card)).map((card) => card.day), 1);
   return { days, day: Math.min(days, Math.max(0, gone) + 1), total: done + pending.length, done, pending };
 }
 
@@ -177,6 +181,7 @@ async function toResult(db: SyncDatabase, row: AttemptRow, now: Date): Promise<A
     grade: row.show_grade && !(isEstimate && row.end_rejected) ? (isEstimate ? own.grade : row.grade) : null,
     isEstimate,
     ranOutOfTime: row.started_here === 1 && questions.some((q) => !q.is_answered),
+    timedOut: row.started_here === 1 ? questions.filter((q) => q.is_timed_out).length : 0,
     cards: countCards(questions, own.masteryPct, masteryPct),
     updatesCards: row.updates_cards === 1,
     plan,

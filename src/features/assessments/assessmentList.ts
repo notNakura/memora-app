@@ -23,6 +23,9 @@ export type AssessmentSummary = {
   limits: TimeLimits;
   /** 0-100 */
   minMastery: number;
+  /** Whether not reaching the minimum gives a second attempt, and whether a reinforcement plan comes before it. */
+  allowsRetake: boolean;
+  createsPlan: boolean;
   /** The teacher granted this person another date or more time. */
   isAdjusted: boolean;
   /** When the latest attempt ended. */
@@ -50,6 +53,8 @@ type AssessmentRow = {
   extra_time_sec: number | null;
   time_factor: number;
   min_mastery: number;
+  allows_retake: number;
+  creates_plan: number;
   questions: number;
   has_exception: number;
   started_at: string | null;
@@ -64,7 +69,7 @@ const ASSESSMENTS = `
 WITH me (user_id, institution_id) AS (VALUES (?, ?)),
 my_section AS (${MY_SECTIONS.student})
 SELECT a.assessment_id, a.title, t.attempt_id, s.name AS subject_name, a.opens_at, a.closes_at, x.new_closes_at, a.total_time_min,
-       a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, x.assessment_id IS NOT NULL AS has_exception,
+       a.time_per_question_sec, x.extra_time_sec, u.time_factor, a.min_mastery, a.allows_retake, a.creates_plan, x.assessment_id IS NOT NULL AS has_exception,
        (SELECT COUNT(*) FROM question q WHERE q.assessment_id = a.assessment_id) AS questions, t.started_at, t.finished_at,
        t.paused_at, t.started_here,
        (SELECT ${refusalOf('n.attempt_id')} FROM attempt n WHERE n.assessment_id = a.assessment_id AND n.student_id = me.user_id
@@ -110,6 +115,8 @@ function toSummary(row: AssessmentRow, now: Date): AssessmentSummary {
     questionCount: row.questions,
     limits: timeLimits(row, row.questions),
     minMastery: Math.round(row.min_mastery * 100),
+    allowsRetake: row.allows_retake === 1,
+    createsPlan: row.creates_plan === 1,
     isAdjusted: Boolean(row.has_exception),
     finishedAt: parseUtc(row.finished_at),
     isPaused: row.paused_at !== null,

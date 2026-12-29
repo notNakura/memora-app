@@ -8,15 +8,15 @@ import type { Rejection } from '../../services/sync/refusedAttempts';
 import { base3D, colors, fonts, radius } from '../../theme';
 import { EmptyState, LoadGate, type Loaded, SectionTitle, TeacherFrame } from '../teacher/parts';
 import type { AssessmentSummary } from './assessmentList';
-import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, ELSEWHERE_CLOSED, factsText, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
+import { ADJUSTED, CLOCK_RUNNING, decimalText, ELSEWHERE, ELSEWHERE_CLOSED, factsText, PAUSED, percentText, phaseText, planAction, planProgressText, presentedText, refusalText, rejectionText, RETAKE_AFTER_PLAN, retakeAfterSync } from './assessmentTexts';
 import type { AttemptResult } from './attemptResults';
 
 type Props = {
   /** `at`: when it was read; the dates are told from it. */
   state: Loaded<{ assessments: AssessmentSummary[]; results: AttemptResult[]; rejections: Map<string, Rejection>; at: Date }>;
   onRetry: () => void;
-  /** Starts the assessment, or goes on with the attempt in progress. */
-  onOpen: (assessmentId: number) => void;
+  /** Opens its rules, or goes on with the attempt in progress. */
+  onOpen: (assessment: AssessmentSummary) => void;
   onOpenResult: (attemptId: string) => void;
   onStartPlan: (attemptId: string) => void;
   /** Why the last one could not be opened. */
@@ -42,7 +42,7 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
                 />
               ) : null}
               {current.map((a) => (
-                <CurrentCard key={a.assessmentId} assessment={a} rejection={a.phase === 'in_progress' ? rejections.get(a.attemptId!) : undefined} now={at} onOpen={() => onOpen(a.assessmentId)} />
+                <CurrentCard key={a.assessmentId} assessment={a} rejection={a.phase === 'in_progress' ? rejections.get(a.attemptId!) : undefined} now={at} onOpen={() => onOpen(a)} />
               ))}
               {plans.map((r) => (
                 <PlanCard key={r.attemptId} result={r} onStart={() => onStartPlan(r.attemptId)} />
@@ -69,10 +69,10 @@ export function AssessScreen({ state, onRetry, onOpen, onOpenResult, onStartPlan
 type CardProps = { assessment: AssessmentSummary; now: Date };
 
 /** Teal when it can be presented now; dark while it has not opened or when it goes on in another phone. */
-function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejection?: Rejection; onOpen: () => void }) {
+export function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejection?: Rejection; onOpen: () => void }) {
   const { isElsewhere } = assessment;
   const waiting = assessment.phase === 'upcoming' || isElsewhere;
-  const running = assessment.phase === 'in_progress' && !isElsewhere && !assessment.isPaused && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
+  const isTimed = assessment.phase === 'in_progress' && !isElsewhere && (assessment.limits.totalMs ?? assessment.limits.questionMs) !== null;
   const text = { color: waiting ? colors.textOnDark : colors.textOnLight };
   return (
     <Card3D tone={waiting ? 'dark' : 'teal'} contentStyle={styles.card}>
@@ -87,7 +87,7 @@ function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejec
       {rejection ? <Text style={[styles.phase, text]}>{rejectionText(rejection)}</Text> : null}
       {isElsewhere ? <Text style={[styles.phase, text]}>{ELSEWHERE}</Text> : null}
       {isElsewhere && assessment.closesAt && assessment.closesAt <= now ? <Text style={[styles.phase, text]}>{ELSEWHERE_CLOSED}</Text> : null}
-      {running ? <Text style={[styles.phase, text]}>{CLOCK_RUNNING}</Text> : null}
+      {isTimed ? <Text style={[styles.phase, text]}>{assessment.isPaused ? PAUSED : CLOCK_RUNNING}</Text> : null}
       {waiting ? null : (
         <Button3D
           label={assessment.phase === 'open' ? 'Empezar' : 'Continuar'}
@@ -102,7 +102,7 @@ function CurrentCard({ assessment, rejection, now, onOpen }: CardProps & { rejec
 }
 
 /** Progress of a reinforcement plan (RF-32). The bar repeats the numbers. */
-function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { result: AttemptResult; onStart: () => void }) {
+export function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { result: AttemptResult; onStart: () => void }) {
   if (!plan) return null;
   const { label, note } = planAction(plan);
   return (
@@ -111,7 +111,7 @@ function PlanCard({ result: { title, plan, retake, isSuspended }, onStart }: { r
         <Text accessibilityRole="header" style={styles.planTitle}>
           Plan de refuerzo
         </Text>
-        <Text style={styles.planDay}>{`Día ${plan.day} de ${plan.days}`}</Text>
+        {plan.days > 1 ? <Text style={styles.planDay}>{`Día ${plan.day} de ${plan.days}`}</Text> : null}
       </View>
       <Text style={styles.planText}>{`${title} · ${planProgressText(plan)}`}</Text>
       <View style={styles.track} aria-hidden>
