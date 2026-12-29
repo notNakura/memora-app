@@ -11,7 +11,8 @@ let mockFixture: Awaited<ReturnType<typeof openNodeDb>>;
 let mockEnded: { userId: number | null } | null;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockFixture.db }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
-jest.mock('../session', () => ({ useSession: () => ({ lastEmail: null, ended: mockEnded }) }));
+let mockLastEmail: string | null = null;
+jest.mock('../session', () => ({ useSession: () => ({ lastEmail: mockLastEmail, signupChoice: 'teacher', ended: mockEnded }) }));
 
 import AccessRoute from '../../../app/(auth)/index';
 import { SESSION_ENDED, unsentText } from '../useSessionEndedNotice';
@@ -35,6 +36,17 @@ const show = async () => {
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
   });
 };
+
+it('after «Cambiar correo» the use chosen is still chosen; after signing out it is not', async () => {
+  mockEnded = null;
+  mockLastEmail = 'ana@example.com';
+  await show();
+  expect(screen.getByRole('radio', { name: /^Soy profesor/ })).toBeChecked();
+  await screen.unmount();
+  mockLastEmail = null;
+  await show();
+  expect(screen.getByRole('radio', { name: /^Soy estudiante/ })).toBeChecked();
+});
 
 it('says that what that account had not sent will be sent when it comes back', async () => {
   mockEnded = { userId: LUIS };

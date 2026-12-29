@@ -5,23 +5,16 @@
 // Visual reference: design/pantallas_png/22_Mis_instituciones.png
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button3D } from '../../components/Button3D';
 import { OptionRow } from '../../components/OptionRow';
 import { TextLink } from '../../components/TextLink';
 import type { Membership, MembershipRole, User } from '../../services/api/client';
 import type { InstitutionPreview, JoinOutcome, JoinRole } from '../../services/api/onboarding';
 import type { SignupChoice } from '../../services/signupChoiceStore';
-import { colors, fonts, spacing } from '../../theme';
+import { colors, fonts, spacing, typography } from '../../theme';
 import { PendingList } from '../onboarding/PendingList';
+import { pendingRequests, ROLE_LABELS } from '../onboarding/pendingRequests';
 import { ScreenHeader } from '../onboarding/ScreenHeader';
 import { INSTITUTION_TYPE_LABELS, JoinInstitution } from './JoinInstitution';
-
-export const ROLE_LABELS: Record<MembershipRole, string> = {
-  student: 'Estudiante',
-  teacher: 'Profesor',
-  area_admin: 'Administrador de área',
-  institution_admin: 'Administrador',
-};
 
 /** Widest scope first, like the start routing. */
 const ROLE_ORDER: MembershipRole[] = ['institution_admin', 'area_admin', 'teacher', 'student'];
@@ -77,6 +70,8 @@ type Props = {
   onSelect: (institutionId: number, role?: MembershipRole) => Promise<void>;
   onPreviewInstitution: (code: string, role: JoinRole) => Promise<InstitutionPreview>;
   onJoinInstitution: (code: string, role: JoinRole) => Promise<JoinOutcome>;
+  /** Code that another screen already has (8 characters typed on screen 5). */
+  initialCode?: string;
   /** A 6-character code belongs to a section: screen 5 opens with it. */
   onSectionCode: (code: string) => void;
   onRegisterInstitution: () => void;
@@ -93,6 +88,7 @@ export function MyInstitutionsScreen({
   onSelect,
   onPreviewInstitution,
   onJoinInstitution,
+  initialCode,
   onSectionCode,
   onRegisterInstitution,
   onSignOut,
@@ -107,25 +103,19 @@ export function MyInstitutionsScreen({
   const chosenRoleIsActive = rows.some((row) => row.id === openId && row.role === activeRole);
   const isSelected = (row: InstitutionRow) =>
     row.id === openId && (chosenRoleIsActive ? row.role === activeRole : row.widest);
-  const pending = [
-    ...user.memberships
-      .filter((m) => m.status === 'pending')
-      .map((m) => ({ key: `m-${m.institutionId}-${m.role}`, label: `${m.institutionName} · ${ROLE_LABELS[m.role]}` })),
-    ...(user.enrollments ?? [])
-      .filter((e) => e.status === 'pending')
-      .map((e) => ({ key: `e-${e.sectionId}`, label: `${e.subjectName} · ${e.sectionName}` })),
-  ];
+  const hasInstitution = rows.length > 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Mis instituciones" onBack={onBack} fontSize={28} />
         <Text style={styles.lead}>
-          Tu repaso del día reúne las tarjetas de todas. Elige la institución activa para ver sus secciones, mazos y
-          evaluaciones.
+          {hasInstitution
+            ? 'Tu repaso del día reúne las tarjetas de todas. Elige la institución activa para ver sus secciones, mazos y evaluaciones.'
+            : 'Aún no estás en ninguna. Entra con el código que te dio tu institución o tu profesor.'}
         </Text>
 
-        {rows.length > 0 ? (
+        {hasInstitution ? (
           <View accessibilityRole="radiogroup" accessibilityLabel="Institución activa" style={styles.rows}>
             {rows.map((row) => (
               <OptionRow
@@ -139,9 +129,11 @@ export function MyInstitutionsScreen({
           </View>
         ) : null}
 
-        <PendingList items={pending} />
+        <PendingList items={pendingRequests(user)} />
 
         <JoinInstitution
+          label={hasInstitution ? 'Unirme a otra institución' : 'Unirme a una institución'}
+          initialCode={initialCode}
           initialRole={signupChoice === 'teacher' ? 'teacher' : 'student'}
           onPreview={onPreviewInstitution}
           onJoin={onJoinInstitution}
@@ -149,7 +141,10 @@ export function MyInstitutionsScreen({
         />
 
         <View style={styles.footer}>
-          <Button3D label="Registrar mi institución" tone="dark" onPress={onRegisterInstitution} />
+          <View>
+            <Text style={[typography.secondary, styles.centered]}>¿Coordinas una universidad, un instituto o un curso?</Text>
+            <TextLink label="Registrar mi institución" tone="primary" onPress={onRegisterInstitution} style={styles.center} />
+          </View>
           {onSignOut ? <TextLink label="Cerrar sesión" onPress={onSignOut} style={styles.center} /> : null}
         </View>
       </ScrollView>
@@ -163,5 +158,6 @@ const styles = StyleSheet.create({
   lead: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.textSecondaryOnDark },
   rows: { gap: 10 },
   footer: { marginTop: 'auto', gap: 8 },
+  centered: { textAlign: 'center' },
   center: { alignSelf: 'center' },
 });

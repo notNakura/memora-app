@@ -352,6 +352,17 @@ describe('without an active membership there is always a way out', () => {
     expect(tokenValue).toBeNull();
   });
 
+  it('an institution code written on Unirme a una sección opens Mis instituciones with it, and the session can end there', async () => {
+    const router = await start('student');
+    await act(async () => fireEvent.changeText(await screen.findByLabelText('Código de tu sección o institución'), 'K7M2P9QA'));
+    await press(screen.getByRole('button', { name: 'Unirme' }));
+    expect(router.getPathname()).toBe('/institutions');
+    expect(screen.getByLabelText('Unirme a una institución').props.value).toBe('K7M2P9QA');
+    await press(screen.getByRole('button', { name: 'Volver' }));
+    await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
+    expect(tokenValue).toBeNull();
+  });
+
   it('a teacher waiting to be confirmed can end the session', async () => {
     await start('teacher', [{ ...membership('teacher'), status: 'pending' }]);
     expect(await screen.findByText('UNERG · Profesor')).toBeTruthy();

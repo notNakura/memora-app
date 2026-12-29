@@ -32,7 +32,10 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 
 - **Registrar una institución:** 1 → 2 → 3 → 33. La institución exige una cuenta verificada (`created_by`).
   Cuando 33 es la pantalla de inicio ofrece unirse con un código (22), volver a elegir cómo usar Memora o cerrar sesión.
-  Quien no tiene una membresía activa también puede cerrar sesión desde 22.
+  Quien no tiene una membresía activa también puede cerrar sesión desde 5 y 22.
+- **Códigos:** el de una sección (6 caracteres) y el de una institución (8) sirven en 5 y en 22. Con uno de institución, 5 abre
+  22 con el código puesto; con uno de sección, 22 abre 5. En los dos casos se confirma con Unirme.
+- **Estudiante sin sección:** en Mazos (17), Míos ofrece Unirme a una sección (5), igual que el botón + mientras no haya materias.
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Practicar (CU-20):** Detalle del mazo (18) → Practicar ahora pregunta si todo el mazo o una unidad y abre las tarjetas como en
   la Sesión de repaso (9), con el aviso de que no cambia los próximos repasos. Al terminar o salir vuelve al Detalle. No tiene
