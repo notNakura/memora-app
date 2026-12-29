@@ -48,15 +48,13 @@ type Props = {
   onOpenInstitutions: () => void;
   /** An 8-character code belongs to an institution: screen 22 opens with it. */
   onInstitutionCode: (code: string) => void;
-  /** Only while the person has no other screen to do it from (Ajustes y cuenta needs an active membership). */
-  onSignOut?: () => void;
   /** Only when the screen was opened from another one. */
   onBack?: () => void;
   onJoined?: (outcome: JoinOutcome) => void;
 };
 
 export function JoinSectionScreen(props: Props) {
-  const { user, initialCode, onPreview, onJoin, onOpenInstitutions, onInstitutionCode, onSignOut, onBack, onJoined } = props;
+  const { user, initialCode, onPreview, onJoin, onOpenInstitutions, onInstitutionCode, onBack, onJoined } = props;
   const [code, setCode] = useState('');
   const [preview, setPreview] = useState<SectionPreview | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -209,7 +207,7 @@ export function JoinSectionScreen(props: Props) {
             </Text>
             <Text style={typography.secondary}>
               Pídeselo a tu profesor: cada sección tiene el suyo. Con él verás aquí los mazos de la sección, tu repaso de cada
-              día y las evaluaciones.
+              día y las evaluaciones. Mientras tanto, puedes estudiar con mazos hechos por ti.
             </Text>
           </View>
         ) : null}
@@ -220,7 +218,6 @@ export function JoinSectionScreen(props: Props) {
           <Button3D label="Unirme" onPress={join} disabled={busy} />
           <View style={styles.links}>
             <TextLink label="Mis instituciones" tone="primary" onPress={onOpenInstitutions} />
-            {onSignOut ? <TextLink label="Cerrar sesión" onPress={onSignOut} /> : null}
           </View>
         </View>
       </ScrollView>

@@ -73,7 +73,7 @@ Diagramas UML por actor en `diagramas_casos_de_uso/` (fuente PlantUML `.puml`).
 7. La aplicación muestra Completa tus datos, con los datos precargados si el correo estaba en una lista.
 8. La persona revisa o escribe su cédula (elige V o E y escribe solo los números), nombres y apellidos y, si lo desea, su fecha de nacimiento y sexo, y toca Guardar y continuar.
 9. La aplicación activa las membresías e inscripciones de las listas donde estaba y muestra la guía de inicio.
-10. Al terminar la guía, la aplicación lleva a la pantalla que corresponde según la elección guardada en el teléfono: al estudiante a Unirse a una sección y al profesor a Mis instituciones, salvo que ya tenga una membresía activa.
+10. Al terminar la guía, la aplicación lleva a la pantalla que corresponde según la elección guardada en el teléfono: al estudiante a su inicio, donde puede hacer mazos propios o unirse a una sección, y al profesor a Mis instituciones, salvo que ya tenga una membresía activa.
 
 **Flujos alternos y excepciones**
 

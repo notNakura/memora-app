@@ -169,7 +169,7 @@ export async function readHiddenDeckIds(db: SyncDatabase): Promise<Set<number>> 
 }
 
 /**
- * Whether this phone already has the data of the institution: 'waiting' until the first sync that includes it
+ * Whether this phone already has the data of the institution, or the person's own ones without it: 'waiting' until the first sync that includes it
  * ends (first sign-in, institution just joined), 'failed' when the last sync could not download it.
  */
 export async function institutionDownload(
@@ -177,11 +177,14 @@ export async function institutionDownload(
   { userId, institutionId }: Pick<Scope, 'userId' | 'institutionId'>,
   syncing: boolean,
 ): Promise<'ready' | 'waiting' | 'failed'> {
-  const member = await db.getFirstAsync(
-    "SELECT 1 FROM membership WHERE user_id = ? AND institution_id = ? AND status = 'active' LIMIT 1",
-    [userId, institutionId],
-  );
-  if (member) return 'ready';
+  const found =
+    institutionId === null
+      ? await db.getFirstAsync('SELECT 1 FROM app_user WHERE user_id = ?', [userId])
+      : await db.getFirstAsync("SELECT 1 FROM membership WHERE user_id = ? AND institution_id = ? AND status = 'active' LIMIT 1", [
+          userId,
+          institutionId,
+        ]);
+  if (found) return 'ready';
   if (syncing) return 'waiting';
   const last = await db.getFirstAsync<{ cursor: string | null }>(
     'SELECT cursor FROM sync_log WHERE user_id = ? ORDER BY sync_id DESC LIMIT 1',
@@ -189,5 +192,6 @@ export async function institutionDownload(
   );
   if (!last) return 'waiting';
   // A run that could not receive the server's data has no cursor.
-  return last.cursor === null ? 'failed' : 'ready';
+  // Every download brings the person: without it, their data went when another account used this phone.
+  return last.cursor === null || institutionId === null ? 'failed' : 'ready';
 }

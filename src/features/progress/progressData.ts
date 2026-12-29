@@ -15,6 +15,8 @@ export type Badges = { unitMastered: boolean; sevenDays: boolean; firstChallenge
 export type ProgressData = {
   /** Null once the person is no longer in it: the next sync takes it, with its cards, off the phone. */
   institution: { name: string; isSuspended: boolean } | null;
+  /** They study without an institution. */
+  isAlone: boolean;
   /** They have cards in personal decks, which count here whatever the institution is. */
   hasPersonal: boolean;
   /** Of the active institution and the personal decks, like everything down to `goal`. */
@@ -89,6 +91,7 @@ async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMaste
   };
   return {
     institution: institution && { name: institution.name, isSuspended: institution.status === 'suspended' },
+    isAlone: institutionId === null,
     hasPersonal: units.some((u) => u.institutionId === null),
     total,
     counts: { mastered, review, learning, fresh: total - mastered - review - learning },

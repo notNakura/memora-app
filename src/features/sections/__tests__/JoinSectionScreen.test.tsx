@@ -249,13 +249,11 @@ describe('JoinSectionScreen (pantalla 05, RF-04, CU-35)', () => {
     expect(onInstitutionCode).toHaveBeenCalledTimes(2);
   });
 
-  it('without a code it says who has it, and lets the person sign out when there is no other way', async () => {
-    const onSignOut = jest.fn();
-    await renderScreen({ onSignOut });
+  it('without a code it says who has it, and that they can study meanwhile', async () => {
+    await renderScreen();
     expect(screen.getByRole('header', { name: '¿No tienes un código?' })).toBeTruthy();
     expect(screen.getByText(/^Pídeselo a tu profesor/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('link', { name: 'Cerrar sesión' }));
-    expect(onSignOut).toHaveBeenCalled();
+    expect(screen.getByText(/Mientras tanto, puedes estudiar con mazos hechos por ti\.$/)).toBeTruthy();
   });
 
   it('Unirme for a section the person already belongs to says so (CU-35 6b)', async () => {

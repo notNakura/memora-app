@@ -9,8 +9,11 @@ export type ActiveInstitutionStore = {
   get(): Promise<number | null>;
   /** Role chosen with the active institution, or null (the widest role decides). */
   getRole(): Promise<MembershipRole | null>;
-  /** Saves the institution and its role; without a role, a previously stored role is forgotten. */
-  set(institutionId: number, role?: MembershipRole | null): Promise<void>;
+  /**
+   * Saves the institution and its role; without a role, a previously stored role is forgotten. Without an institution and
+   * as a student, the person studies on their own.
+   */
+  set(institutionId: number | null, role?: MembershipRole | null): Promise<void>;
   clear(): Promise<void>;
 };
 
@@ -30,7 +33,7 @@ export const activeInstitutionStore: ActiveInstitutionStore = {
     return isRole(value) ? value : null;
   },
   set: async (institutionId, role) => {
-    await item.set(String(institutionId));
+    await (institutionId === null ? item.clear() : item.set(String(institutionId)));
     await (role ? roleItem.set(role) : roleItem.clear());
   },
   clear: async () => {

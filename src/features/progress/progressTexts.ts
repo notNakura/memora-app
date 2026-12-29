@@ -28,7 +28,10 @@ export function scopeText({ institution, hasPersonal }: Pick<ProgressData, 'inst
 }
 
 /** What to do when there is nothing to measure yet; null when there is. */
-export function emptyTexts({ institution, total, mastery }: ProgressData): { title: string; text: string; action: 'decks' | 'review' | null } | null {
+export function emptyTexts({ institution, isAlone, total, mastery }: ProgressData): { title: string; text: string; action: 'decks' | 'review' | null } | null {
+  if (isAlone && total === 0) {
+    return { title: 'Todavía no tienes tarjetas', text: 'Aquí verás cuánto dominas. Haz un mazo con tus propias tarjetas en Mazos.', action: 'decks' };
+  }
   // The personal decks are still studied without the institution.
   if (!institution && total === 0) {
     return { title: 'Ya no estás en esta institución', text: 'Sus tarjetas ya no cuentan aquí. Tu racha y tus insignias se conservan.', action: null };

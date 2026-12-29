@@ -7,7 +7,7 @@ const NOTICES = {
   /** Only for the person, who did not publish it. */
   private: 'Tu mazo quedó guardado. Solo tú lo ves.',
   queued: 'Aún no pudimos publicar tu mazo. Quedó guardado en este teléfono y se publicará solo cuando haya conexión.',
-  queuedPrivate: 'Tu mazo quedó guardado en este teléfono. Se guardará también en tu cuenta cuando haya conexión.',
+  queuedPrivate: 'Tu mazo quedó guardado en este teléfono. Se guardará también en tu cuenta cuando haya conexión, y entonces podrás usarlo.',
   draft: 'Tu borrador quedó guardado en este teléfono. No se publica hasta que lo pidas.',
   deleted: 'Tu mazo quedó eliminado.',
 };

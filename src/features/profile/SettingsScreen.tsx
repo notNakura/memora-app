@@ -27,6 +27,8 @@ import { errorMessage, usePreferenceState } from './usePreferenceState';
 
 type Props = {
   user: User;
+  /** They study without an institution. */
+  isAlone?: boolean;
   /** Null until the first review. */
   streak: Streak | null;
   /** Freezes tomorrow, once confirmed; the button is only shown when there is a streak to protect and a freeze to spend. */
@@ -83,7 +85,7 @@ export function SettingsScreen(props: Props) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const sections = user.enrollments ?? [];
   // The reminder is about Hoy and the reinforcement plan, which only students have.
-  const isStudent = user.memberships.some((m) => m.role === 'student' && m.status === 'active');
+  const isStudent = props.isAlone || user.memberships.some((m) => m.role === 'student' && m.status === 'active');
   const streakTexts = streakText(streak);
   const canFreeze = streak !== null && streak.currentDays > 0 && streak.freezesAvailable > 0 && !streak.tomorrowFrozen && onFreeze !== undefined;
 

@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSession } from '../auth/session';
 import { hasActiveMembership } from '../auth/startRoute';
 import { MyInstitutionsScreen } from '../institutions/MyInstitutionsScreen';
+import { useStudyAlone } from '../institutions/useStudyAlone';
 import { ProfilePlaceholder } from './ProfilePlaceholder';
 import { ShellPlaceholder } from './ShellPlaceholder';
 import { SHELL_TABS, type ShellName } from './shells';
@@ -50,6 +51,10 @@ export function InstitutionsRoute() {
     useSession();
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code?: string }>();
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+  };
+  const studyAlone = useStudyAlone(goBack);
   if (!user) return null;
   return (
     <MyInstitutionsScreen
@@ -59,13 +64,14 @@ export function InstitutionsRoute() {
       signupChoice={signupChoice}
       onSelect={async (institutionId, role) => {
         await setActiveInstitution(institutionId, role);
-        if (router.canGoBack()) router.back();
+        goBack();
       }}
       onPreviewInstitution={previewInstitution}
       onJoinInstitution={joinInstitution}
       initialCode={typeof code === 'string' ? code : undefined}
       onSectionCode={(code) => router.push(joinSectionHref(code))}
       onRegisterInstitution={() => router.push(REGISTER_INSTITUTION)}
+      studyAlone={studyAlone}
       onSignOut={hasActiveMembership(user) ? undefined : () => void signOut()}
       onBack={() => router.back()}
     />

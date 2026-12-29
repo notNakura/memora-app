@@ -28,7 +28,7 @@ it.each(['student', 'teacher'])('a %s removed from their only institution keeps 
   expect(result.current).toEqual(opened);
 });
 
-it('follows the active institution, and is null for who has none', async () => {
+it('follows the active institution, and is null for a teacher who has none', async () => {
   mockShell = 'student';
   mockSession = session([member(1, 'student'), member(2, 'student')]);
   const { result, rerender, unmount } = await renderHook(() => useDeckScope());
@@ -36,7 +36,18 @@ it('follows the active institution, and is null for who has none', async () => {
   await rerender({});
   expect(result.current?.institutionId).toBe(2);
   await unmount();
-  mockShell = null;
+  mockShell = 'teacher';
   mockSession = session([]);
   expect((await renderHook(() => useDeckScope())).result.current).toBeNull();
+});
+
+it('who opened it without an institution keeps what they are writing as their own when a section lets them in', async () => {
+  mockShell = 'student';
+  mockSession = session([]);
+  const { result, rerender } = await renderHook(() => useDeckScope());
+  const alone = { userId: 3, institutionId: null, role: 'student' };
+  expect(result.current).toEqual(alone);
+  mockSession = session([member(1, 'student')]);
+  await rerender({});
+  expect(result.current).toEqual(alone);
 });

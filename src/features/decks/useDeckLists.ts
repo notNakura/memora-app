@@ -21,7 +21,7 @@ export const NOT_DOWNLOADED = 'No pudimos descargar tus mazos. Revisa tu conexi√
 export const SERVER_FAILED = 'No pudimos descargar tus mazos: el servidor de Memora tuvo un problema. Intenta de nuevo en unos minutos.';
 const NOT_READ = 'No pudimos leer tus mazos. Intenta de nuevo.';
 
-export function useDeckLists(userId: number, institutionId: number, role: DeckRole) {
+export function useDeckLists(userId: number, institutionId: number | null, role: DeckRole) {
   const db: SyncDatabase = useSQLiteContext();
   const [state, setState] = useState<Loaded<MyDecks>>({ status: 'loading' });
   const latest = useRef(0);

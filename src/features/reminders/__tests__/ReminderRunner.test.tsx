@@ -36,7 +36,7 @@ jest.mock('../../auth/session', () => ({
       mockUsers.add(again);
       return () => void mockUsers.delete(again);
     }, []);
-    return { ...mockSession, activeInstitutionId: 1, activeRole: 'student', setActiveInstitution: mockSetActive };
+    return { ...mockSession, activeInstitutionId: 1, activeRole: 'student', signupChoice: null, setActiveInstitution: mockSetActive };
   },
 }));
 
@@ -129,6 +129,20 @@ it('says nothing about the person or their cards', async () => {
   await open(inside(luis));
   const words = JSON.stringify(phone.list().map(({ content: { title, body } }) => [title, body]));
   expect(words).not.toMatch(/Luis|SI3|UNERG|sistema/i);
+});
+
+it('reminds who studies without an institution of their own cards, not a teacher', async () => {
+  const alone = { id: 3, emailVerified: true, profileComplete: true, onboardingCompleted: true, memberships: [] } as unknown as User;
+  node.raw.exec('DELETE FROM deck_subscription; DELETE FROM membership');
+  await open(inside(alone));
+  expect(phone.list()).toEqual([]);
+  node.raw.exec(`INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (9, 3, NULL, 'Inglés');
+    INSERT INTO card (card_id, deck_id, front, back) VALUES (901, 9, 'house', 'casa');
+    INSERT INTO deck_subscription (student_id, deck_id) VALUES (3, 9)`);
+  await leaveApp();
+  expect(phone.list()).toHaveLength(14);
+  await become(inside({ ...alone, memberships: [member(1, 'teacher')] } as User));
+  expect(phone.list()).toEqual([]);
 });
 
 it('without the permission schedules nothing, and does it as soon as there is one', async () => {

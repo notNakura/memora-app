@@ -37,7 +37,7 @@ import {
 import { savedUserStore as defaultUserStore, type SavedUserStore } from '../../services/savedUserStore';
 import { requestSync } from '../../services/sync/requestSync';
 import { tokenStore as defaultTokenStore, type TokenStore } from '../../services/tokenStore';
-import { hasActiveMembership } from './startRoute';
+import { hasActiveMembership, isOnTheirOwn } from './startRoute';
 
 type SessionState =
   | { status: 'loading'; user: null }
@@ -82,6 +82,8 @@ type SessionContextValue = SessionState & {
   activeRole: MembershipRole | null;
   /** Makes the institution active; `role` picks one of its roles (one row per role on screen 22). */
   setActiveInstitution(institutionId: number, role?: MembershipRole): Promise<void>;
+  /** Opens the student's screens without an institution, to study with their own decks (see isOnTheirOwn). */
+  studyOnTheirOwn(): Promise<void>;
   /** Finishing or skipping the guide (screen 4, RF-53). */
   completeOnboarding(): Promise<void>;
   previewSection(code: string): Promise<SectionPreview>;
@@ -197,12 +199,27 @@ export function SessionProvider({
   );
 
   const chooseActiveInstitution = useCallback(
-    async (institutionId: number, role?: MembershipRole) => {
+    async (institutionId: number | null, role?: MembershipRole) => {
       await quietly(() => activeStore.set(institutionId, role ?? null), undefined);
       setActiveInstitutionId(institutionId);
       setActiveRole(role ?? null);
     },
     [activeStore],
+  );
+
+  const forgetActiveInstitution = useCallback(async () => {
+    await quietly(() => activeStore.clear(), undefined);
+    setActiveInstitutionId(null);
+    setActiveRole(null);
+  }, [activeStore]);
+
+  /** After writing an email and a password: who studied on their own here may have been someone else, whose session expired. */
+  const enter = useCallback(
+    async (session: Session) => {
+      if (isOnTheirOwn(activeInstitutionId, activeRole)) await forgetActiveInstitution();
+      await start(session);
+    },
+    [activeInstitutionId, activeRole, forgetActiveInstitution, start],
   );
 
   /** `byItself`: the person did not ask for it. */
@@ -334,12 +351,12 @@ export function SessionProvider({
       register: async (email, password, choice) => {
         await choiceStore.set(choice);
         setSignupChoice(choice);
-        await start(await api.register({ email: email.trim(), password }));
+        await enter(await api.register({ email: email.trim(), password }));
       },
       verifyEmail: async (code) => keepSession(await withAccess((token) => api.verifyEmail(token, code))),
       resendCode: async () => withAccess((token) => api.resendCode(token)),
       completeProfile: async (data) => keepSession(await withAccess((token) => api.updateProfile(token, data))),
-      signIn: async (email, password) => start(await api.login(email.trim(), password)),
+      signIn: async (email, password) => enter(await api.login(email.trim(), password)),
       requestPasswordReset: (email) => api.forgotPassword(email.trim()),
       resetPassword: (email, code, password) => api.resetPassword(email.trim(), code, password),
       changePassword: async (code, password) => {
@@ -363,14 +380,14 @@ export function SessionProvider({
       signOut: async (options) => {
         const email = options?.keepEmail ? (state.user?.email ?? null) : null;
         await endSession(false);
-        await quietly(() => activeStore.clear(), undefined);
-        setActiveInstitutionId(null);
-        setActiveRole(null);
+        await forgetActiveInstitution();
         setLastEmail(email);
       },
       activeInstitutionId,
       activeRole,
       setActiveInstitution: chooseActiveInstitution,
+      // Who is waiting to be let in goes on to the screens of their role once they are.
+      studyOnTheirOwn: () => (state.user && hasActiveMembership(state.user) ? chooseActiveInstitution(null, 'student') : chooseSignup('student')),
       completeOnboarding: async () => {
         const { user } = await withAccess((token) => onboardingApi.completeOnboarding(token));
         await applyUser(user);
@@ -409,9 +426,9 @@ export function SessionProvider({
       activeRole,
       api,
       choiceStore,
-      activeStore,
       onboardingApi,
-      start,
+      enter,
+      forgetActiveInstitution,
       keepSession,
       applyUser,
       chooseSignup,

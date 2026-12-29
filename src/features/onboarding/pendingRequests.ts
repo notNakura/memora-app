@@ -11,7 +11,7 @@ export const ROLE_LABELS: Record<MembershipRole, string> = {
 export type PendingRequest = { key: string; label: string };
 
 /** Asking to join a section also asks to enter its institution as a student: that is one request, the one of the section. */
-export function pendingRequests(user: User): PendingRequest[] {
+export function pendingRequests(user: Pick<User, 'memberships' | 'enrollments'>): PendingRequest[] {
   const sections = (user.enrollments ?? []).filter((e) => e.status === 'pending');
   const comesWithSection = (institutionId: number, role: MembershipRole) =>
     role === 'student' && sections.some((e) => e.institutionId === institutionId);

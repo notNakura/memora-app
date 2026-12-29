@@ -9,7 +9,8 @@ Imagen: `docs/diagramas_navegacion/navegacion.png` (también en SVG). Los númer
 | Sin sesión | Ingreso (1) |
 | Sesión con correo sin verificar | Verifica tu correo (2) |
 | Correo verificado sin datos personales | Completa tus datos (3) |
-| Sin ninguna membresía activa | Unirse a una sección (5) o Mis instituciones (22), según la elección guardada en el teléfono (por defecto 5, con enlace a 22) |
+| Sin ninguna membresía activa | Según la elección guardada en el teléfono: Inicio del estudiante (6) para el estudiante y por defecto, Mis instituciones (22) para el profesor y Registrar mi institución (33) para quien la coordina |
+| Eligió «Estudiar por mi cuenta» en Mis instituciones (22) | Inicio del estudiante (6), sin institución |
 | Institución activa con rol de estudiante | Inicio del estudiante (6) |
 | Institución activa con rol de profesor | Panel docente (24) |
 | Institución activa con rol de administrador de la institución | Áreas y administradores (34) |
@@ -32,11 +33,15 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
 
 - **Registrar una institución:** 1 → 2 → 3 → 33. La institución exige una cuenta verificada (`created_by`).
   Cuando 33 es la pantalla de inicio ofrece unirse con un código (22), volver a elegir cómo usar Memora o cerrar sesión.
-  Quien no tiene una membresía activa también puede cerrar sesión desde 5 y 22.
+  Quien no tiene una membresía activa también puede cerrar sesión desde 22.
 - **Códigos:** el de una sección (6 caracteres) y el de una institución (8) sirven en 5 y en 22. Con uno de institución, 5 abre
   22 con el código puesto; con uno de sección, 22 abre 5. En los dos casos se confirma con Unirme.
-- **Estudiante sin sección:** en Mazos (17), Mis mazos ofrece hacer el primer mazo, que será propio, y mantiene a la vista Unirme a
-  una sección (5). El botón + abre Subir mazo (19) sin materia.
+- **Estudiante sin sección o sin institución:** entra a sus pestañas y estudia con mazos propios, también sin conexión y mientras una
+  solicitud está por confirmar. Hoy (6) ofrece hacer el primer mazo, que abre Subir mazo (19) sin materia; Hoy, Mazos (17) y Evaluar
+  (12) mantienen a la vista Unirme a una sección (5), y Hoy y Evaluar también sus solicitudes por confirmar. Evaluar explica que
+  necesita una sección. Cuando lo admiten, sus mazos propios siguen igual.
+- **Estudiar por mi cuenta (22):** quien no es estudiante en ninguna institución (un profesor, un administrador o quien espera que lo
+  confirmen) abre con esa opción las pestañas del estudiante sin institución, y vuelve a su rol desde el mismo lugar.
 - **Mazo propio:** su detalle (18) no tiene Copiar, Asignar ni reportes; se practica, se edita y se elimina como los demás. Sale en
   Mis mazos, Hoy (6) y Progreso (15) con cualquier institución activa.
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
@@ -99,7 +104,8 @@ flowchart TB
     P1["1 Ingreso y registro"]:::com --> P2["2 Verifica tu correo"]:::com --> P3["3 Completa tus datos"]:::com --> P4["4 Guía de inicio"]:::com
   end
 
-  P4 -->|"Soy estudiante, sin membresía"| P5
+  P4 -->|"Soy estudiante"| HOY
+  HOY -->|"sin sección"| P5
   P4 -->|"Soy profesor, sin membresía"| P22
   P4 -->|"ya pertenece por la lista"| HOY
   P3 -->|"si coordina una institución"| P33

@@ -48,19 +48,20 @@ export function useOpenOnce() {
 export function DecksRoute({ role }: { role: DeckRole }) {
   const { user, activeInstitutionId } = useSession();
   const institutionId = user ? institutionForRole(user.memberships, role, activeInstitutionId) : null;
-  if (!user || institutionId === null) return null;
+  // A student also uses it without an institution.
+  if (!user || (institutionId === null && role === 'teacher')) return null;
   // The key drops the previous institution's decks at once when the active institution changes.
   return <InstitutionDecks key={institutionId} userId={user.id} institutionId={institutionId} role={role} />;
 }
 
-function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number; role: DeckRole }) {
+function InstitutionDecks({ userId, institutionId, role }: { userId: number; institutionId: number | null; role: DeckRole }) {
   const open = useOpenOnce();
   const { withAccess } = useSession();
   const db = useSQLiteContext();
   const saved = savedDeck(useLocalSearchParams());
   const { state, retry, reload } = useDeckLists(userId, institutionId, role);
-  const loadCatalog: LoadCatalog = async (query) => {
-    const page = await withDeadline(withAccess((token) => decksApi.list(token, institutionId, query)));
+  const loadCatalog = (from: number): LoadCatalog => async (query) => {
+    const page = await withDeadline(withAccess((token) => decksApi.list(token, from, query)));
     const hidden = await readHiddenDeckIds(db);
     // The server also lists the private ones to their author; they are in Mis mazos.
     return { ...page, decks: page.decks.filter((deck) => deck.visibility !== 'private' && !hidden.has(deck.deckId)) };
@@ -70,7 +71,7 @@ function InstitutionDecks({ userId, institutionId, role }: { userId: number; ins
       role={role}
       state={state}
       onRetry={retry}
-      loadCatalog={loadCatalog}
+      loadCatalog={institutionId === null ? null : loadCatalog(institutionId)}
       onOpenDeck={(deckId) => open(deckHref(deckId))}
       onNewDeck={() => open(NEW_DECK)}
       onReports={() => open('/reports' as Href)}

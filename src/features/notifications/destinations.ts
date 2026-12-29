@@ -29,7 +29,7 @@ export const REFUSED = {
   unknown: 'Esta versión de la aplicación todavía no puede abrir este aviso.',
 };
 
-type Input = { userId: number; notice: Pick<NoticeItem, 'link' | 'body'>; current: View | null };
+type Input = { userId: number; notice: Pick<NoticeItem, 'link' | 'body'>; current: View | null; /** A student without an institution. */ isAlone?: boolean };
 type Section = { section_id: number; institution_id: number; place: string; teaches: number; attends: number };
 
 const idOf = (value: string | undefined) => (value && /^[1-9]\d{0,9}$/.test(value) ? Number(value) : null);
@@ -161,6 +161,7 @@ export async function destinationOf(db: SyncDatabase, input: Input): Promise<Des
     case 'inicio':
       return home(db, input, givenId);
     case 'repaso':
+      if (input.isAlone) return { href: '/student' as Href, view: null, isTab: true };
       return studentTab(db, userId, '/student', current?.institutionId);
     case 'instituciones':
       return { href: '/institutions' as Href, view: null, isTab: false };

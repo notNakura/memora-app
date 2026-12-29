@@ -129,8 +129,11 @@ it.each([
   await act(async () => mockFocus());
   expect(await screen.findByText(welcome)).toBeTruthy();
   expect(screen.queryByText('Tus mazos')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección' }));
-  expect(mockRouter.push).toHaveBeenCalledWith('/join-section');
+  await fireEvent.press(screen.getByRole('button', { name: 'Hacer mi primer mazo' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/deck/new');
+  await act(async () => mockFocus());
+  await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/join-section');
 });
 
 it('who is already in a section without decks is not told to join one', async () => {
@@ -140,7 +143,7 @@ it('who is already in a section without decks is not told to join one', async ()
   await open();
   expect(await screen.findByText(/^Ya estás en una sección, pero todavía no tiene mazos\./)).toBeTruthy();
   expect(screen.queryByText(/Únete a tu sección/)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Unirme a una sección' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Unirme a una sección/ })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Ir a Mazos' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith('/student/decks');
 });

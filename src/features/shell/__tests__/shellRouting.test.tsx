@@ -41,8 +41,8 @@ jest.mock('../../../services/sync/SyncRunner', () => ({ SyncRunner: () => null }
 // Mazos (17) reads its deck rows from mockDeckRows.
 let mockDeckRows: Record<string, unknown>[] = [];
 const mockGetAll = jest.fn(async (_sql: string, _params: unknown[]) => mockDeckRows);
-// The person's memberships are already on the phone, so Mazos does not wait for a sync.
-const mockGetFirst = async (sql: string) => (sql.includes('FROM membership') ? {} : null);
+// The person and their memberships are already on the phone, so Mazos does not wait for a sync.
+const mockGetFirst = async (sql: string) => (/FROM (membership|app_user)/.test(sql) ? {} : null);
 const mockEmptyDb = { getFirstAsync: mockGetFirst, getAllAsync: mockGetAll };
 const mockSyncListeners = new Set<() => void>();
 const mockFinishSync = () => mockSyncListeners.forEach((listener) => listener());
@@ -321,9 +321,9 @@ describe('without an active membership there is always a way out', () => {
     await press(await screen.findByRole('link', { name: 'Volver a elegir cómo usar Memora' }));
     await press(screen.getByRole('radio', { name: /^Soy estudiante/ }));
     await press(screen.getByRole('button', { name: 'Continuar' }));
-    expect(await screen.findByRole('header', { name: 'Unirme a una sección' })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Hoy' })).toBeSelected();
     expect(choice).toBe('student');
-    expect(router.getPathname()).toBe('/');
+    expect(router.getPathname()).toBe('/student');
   });
 
   it('33 keeps what was written when they look at the choice and go back, or choose the same', async () => {
@@ -354,13 +354,41 @@ describe('without an active membership there is always a way out', () => {
 
   it('an institution code written on Unirme a una sección opens Mis instituciones with it, and the session can end there', async () => {
     const router = await start('student');
+    await press(await screen.findByRole('tab', { name: 'Evaluar' }));
+    await press(await screen.findByRole('button', { name: 'Unirme a una sección con código' }));
     await act(async () => fireEvent.changeText(await screen.findByLabelText('Código de tu sección o institución'), 'K7M2P9QA'));
     await press(screen.getByRole('button', { name: 'Unirme' }));
     expect(router.getPathname()).toBe('/institutions');
     expect(screen.getByLabelText('Unirme a una institución').props.value).toBe('K7M2P9QA');
-    await press(screen.getByRole('button', { name: 'Volver' }));
     await press(screen.getByRole('link', { name: 'Cerrar sesión' }));
     expect(tokenValue).toBeNull();
+  });
+
+  it('a teacher waiting to be confirmed can study with their own decks, and goes to their panel once confirmed', async () => {
+    const router = await start('teacher', [{ ...membership('teacher'), status: 'pending' }]);
+    await press(await screen.findByRole('button', { name: 'Estudiar por mi cuenta' }));
+    expect(await screen.findByRole('tab', { name: 'Hoy' })).toBeSelected();
+    expect(router.getPathname()).toBe('/student');
+    expect(active).toMatchObject({ value: null, role: null });
+    await press(screen.getByRole('tab', { name: 'Perfil' }));
+    expect(screen.getByText('Estudias por tu cuenta')).toBeTruthy();
+  });
+
+  it('a teacher opens their own decks and comes back to their institution from Mis instituciones', async () => {
+    const router = await start('teacher', [membership('teacher')]);
+    await press(await screen.findByRole('tab', { name: 'Perfil' }));
+    await press(screen.getByRole('button', { name: 'Mis instituciones' }));
+    expect(screen.getByRole('radio', { name: /^UNERG/ })).toBeChecked();
+    await press(screen.getByRole('radio', { name: /^Estudiar por mi cuenta/ }));
+    expect(await screen.findByRole('tab', { name: 'Hoy' })).toBeTruthy();
+    expect(router.getPathname()).toBe('/student');
+    expect(active).toMatchObject({ value: null, role: 'student' });
+    await press(screen.getByRole('tab', { name: 'Perfil' }));
+    await press(screen.getByRole('button', { name: 'Mis instituciones' }));
+    expect(screen.getByRole('radio', { name: /^Estudiar por mi cuenta/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^UNERG/ })).not.toBeChecked();
+    await press(screen.getByRole('radio', { name: /^UNERG/ }));
+    await screen.findByLabelText('Navegación docente');
   });
 
   it('a teacher waiting to be confirmed can end the session', async () => {

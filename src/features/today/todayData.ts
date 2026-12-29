@@ -2,6 +2,7 @@
 import { getDailyQueue, getStreak, type QueueCard, studiesSomeDeck } from '../../services/review';
 import type { SyncDatabase } from '../../services/sync/database';
 import { type DeckSummary, readDeckLists } from '../decks/deckList';
+import { isInSection } from '../sections/inSection';
 import { type DaySummary, loadDaySummary } from '../review/sessionData';
 
 /** FSRS difficulty goes from 1 to 10: these started with Otra vez or Difícil, or were forgotten later. */
@@ -42,9 +43,6 @@ function estimatedMinutes(cards: QueueCard[], averageMs: number | null): number 
   return Math.max(1, Math.round(total / 60_000));
 }
 
-const IN_SECTION = `SELECT 1 FROM enrollment e JOIN section s ON s.section_id = e.section_id
-  WHERE e.student_id = ? AND e.status = 'active' AND NOT s.is_archived LIMIT 1`;
-
 /** `activeInstitutionId` is null for who is in none. */
 type Input = { userId: number; institutionIds: number[]; activeInstitutionId: number | null; now: Date };
 
@@ -76,6 +74,6 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
     exam: all[0] && all[0].daysToExam !== null ? { subjectName: all[0].subjectName ?? all[0].name, days: all[0].daysToExam } : null,
     decks: (byInstitution.get(activeInstitutionId) ?? []).sort(nearestExamFirst).slice(0, DECKS_SHOWN),
     hasNoDecks: all.length === 0 && !(await studiesSomeDeck(db, userId)),
-    inSection: (await db.getFirstAsync(IN_SECTION, [userId])) !== null,
+    inSection: await isInSection(db, userId),
   };
 }

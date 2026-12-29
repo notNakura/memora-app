@@ -24,7 +24,8 @@ deben romper; el detalle está en `docs/`, `design/` y `database/`.
    tiene consecuencias** (cambia el estado de las tarjetas, genera plan de refuerzo y segunda oportunidad).
 
 8. **Varias instituciones.** Toda consulta se filtra por la institución activa del usuario y el alcance de su
-   rol (`membership`). El rol nunca se guarda en `app_user` (única excepción: `is_platform_admin`, el equipo de Memora). La elección
+   rol (`membership`). Única excepción: los mazos propios (`deck.subject_id` nulo), que no son de ninguna institución y solo ve su
+   autor. El rol nunca se guarda en `app_user` (única excepción: `is_platform_admin`, el equipo de Memora). La elección
    "Soy estudiante / Soy profesor / Coordino una institución" del registro solo decide la pantalla siguiente; un profesor siempre queda
    por confirmar salvo que esté en la lista de inscritos. Todo registro verifica el correo con un código antes de
    entregar datos precargados o activar membresías de la lista (ver `docs/01_producto.md`, Registro). Una institución nunca se queda sin administrador.

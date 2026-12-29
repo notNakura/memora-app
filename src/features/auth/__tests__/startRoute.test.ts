@@ -44,19 +44,16 @@ describe('startRoute', () => {
     expect(startRoute(user({ profileComplete: false }), null)).toEqual({ name: 'completeProfile', screen: 3 });
   });
 
-  it('Sin membresía activa y elección estudiante → Unirse a una sección (5)', () => {
-    expect(startRoute(user({ memberships: [membership('student', 'pending')] }), 'student')).toEqual({
-      name: 'joinSection',
-      screen: 5,
-    });
+  it('Sin membresía activa y elección estudiante → Inicio del estudiante (6), con sus mazos propios', () => {
+    expect(startRoute(user({ memberships: [membership('student', 'pending')] }), 'student')).toEqual({ name: 'studentHome', screen: 6 });
   });
 
   it('Sin membresía activa y elección profesor → Mis instituciones (22)', () => {
     expect(startRoute(user(), 'teacher')).toEqual({ name: 'myInstitutions', screen: 22 });
   });
 
-  it('Sin membresía activa ni elección guardada → Unirse a una sección (5) por defecto', () => {
-    expect(startRoute(user(), null)).toEqual({ name: 'joinSection', screen: 5 });
+  it('Sin membresía activa ni elección guardada → Inicio del estudiante (6) por defecto', () => {
+    expect(startRoute(user(), null)).toEqual({ name: 'studentHome', screen: 6 });
   });
 
   it('Rol de estudiante → Inicio del estudiante (6)', () => {
@@ -110,7 +107,7 @@ describe('appStartRoute', () => {
   });
 
   it('after the guide it gives the same screen as startRoute', () => {
-    expect(appStartRoute(done(), 'student')).toEqual({ name: 'joinSection', screen: 5 });
+    expect(appStartRoute(done(), 'student')).toEqual({ name: 'studentHome', screen: 6 });
     expect(appStartRoute(done(), 'teacher')).toEqual({ name: 'myInstitutions', screen: 22 });
     expect(appStartRoute(done({ memberships: [membership('teacher')] }), null)).toEqual({ name: 'teacherDashboard', screen: 24 });
   });
@@ -129,6 +126,13 @@ describe('appStartRoute', () => {
     expect(appStartRoute(done({ memberships }), null, 2)).toEqual({ name: 'studentHome', screen: 6 });
     expect(startRoute(done({ memberships }), null, 2)).toEqual({ name: 'studentHome', screen: 6 });
     expect(appStartRoute(done({ memberships }), null, 1)).toEqual({ name: 'institutionAdmin', screen: 34 });
+  });
+
+  it('«Estudiar por mi cuenta» en 22 → Inicio del estudiante (6), con cualquier elección o rol, después de la guía', () => {
+    expect(appStartRoute(user(), 'teacher', null, 'student')).toEqual({ name: 'guide', screen: 4 });
+    expect(appStartRoute(done(), 'teacher', null, 'student')).toEqual({ name: 'studentHome', screen: 6 });
+    expect(appStartRoute(done(), 'institution', null, 'student')).toEqual({ name: 'studentHome', screen: 6 });
+    expect(appStartRoute(done({ memberships: [membership('teacher')] }), null, null, 'student')).toEqual({ name: 'studentHome', screen: 6 });
   });
 
   it('a stored institution without an active membership falls back to the widest role', () => {

@@ -50,6 +50,6 @@ export function doneText({ reviewed, tomorrow }: DaySummary): string {
 }
 
 export const NO_DECKS =
-  'Para empezar a repasar necesitas un mazo. Únete a tu sección con el código que te dieron y aquí verás los mazos que asignen.';
+  'Para empezar a repasar necesitas un mazo. Haz uno con tus propias tarjetas, solo para ti, o únete a tu sección con el código que te dieron.';
 export const NO_DECKS_IN_SECTION =
   'Ya estás en una sección, pero todavía no tiene mazos. Cuando asignen uno, aparecerá aquí. Mientras tanto, puedes crear o agregar uno en Mazos.';
