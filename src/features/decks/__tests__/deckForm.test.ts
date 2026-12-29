@@ -25,15 +25,16 @@ describe('what is missing in a card, with the rules of the server', () => {
 });
 
 it('what is missing in the deck', () => {
-  expect(checkDeck({ name: ' ', subjectId: null, visibility: 'private', cards: [] })).toEqual({
+  expect(checkDeck({ name: ' ', subjectId: null, isPersonal: false, visibility: 'private', cards: [] })).toEqual({
     name: 'Escribe el nombre del mazo.',
     subjectId: 'Elige una materia.',
     cards: 'Agrega al menos una tarjeta.',
   });
+  expect(checkDeck({ name: 'Inglés', subjectId: null, isPersonal: true, visibility: 'private', cards: [card()] })).toEqual({});
 });
 
 it('the request has no screen data, and each error of the server goes to its card', () => {
-  const form = { name: ' Resumen ', subjectId: 1, visibility: 'section' as const, cards: [card(), card({ key: 'k2', unitId: 11 })] };
+  const form = { name: ' Resumen ', subjectId: 1, isPersonal: false, visibility: 'section' as const, cards: [card(), card({ key: 'k2', unitId: 11 })] };
   expect(toDraft(form)).toEqual({
     subjectId: 1,
     name: 'Resumen',
@@ -66,7 +67,7 @@ it('subjects: only those of the person’s active sections in the institution, f
 });
 
 describe('editing', () => {
-  const form = (...cards: FormCard[]): DeckForm => ({ name: 'Resumen', subjectId: 1, visibility: 'private', cards });
+  const form = (...cards: FormCard[]): DeckForm => ({ name: 'Resumen', subjectId: 1, isPersonal: false, visibility: 'private', cards });
   const [one, two] = [card({ key: 'a', cardId: 1 }), card({ key: 'b', cardId: 2, front: 'Dos' })];
 
   it('sends only what changed, each changed card whole', () => {

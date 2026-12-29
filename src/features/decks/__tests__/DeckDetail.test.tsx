@@ -459,3 +459,38 @@ it('a deck with a single unit is practiced at once', async () => {
   await press('Practicar ahora');
   expect(onPractice.mock.calls).toEqual([['all']]);
 });
+
+describe('a personal deck', () => {
+  beforeEach(() =>
+    fixture.raw.exec(`INSERT INTO deck (deck_id, author_id, subject_id, name) VALUES (7, ${STUDENT}, NULL, 'Inglés');
+      INSERT INTO card (card_id, deck_id, front, back) VALUES (70, 7, 'house', 'casa')`),
+  );
+
+  it('is shown whole from the phone, without asking the server, and is practised, corrected and deleted, but neither copied nor reported', async () => {
+    await show(7);
+    expect(client.detail).not.toHaveBeenCalled();
+    expect(screen.getByText('Hecho por ti · Mazo propio · 1 tarjeta')).toBeTruthy();
+    expect(screen.getByText(/Tu profesor no ve este mazo; sí ve cuánto repasas en total\./)).toBeTruthy();
+    expect(screen.queryByText('Unidades')).toBeNull();
+    expect(button('Copiar')).toBeNull();
+    expect(button('Editar')).toBeTruthy();
+    await press('house');
+    expect(screen.queryByText('Reportar 70')).toBeNull();
+    await press('Practicar ahora');
+    expect(onPractice).toHaveBeenCalledWith('all');
+
+    await press('Eliminar');
+    expect(screen.getByText('Dejará de aparecer en tus mazos. No se puede deshacer.')).toBeTruthy();
+    // The download after deleting it no longer brings it.
+    await press('Eliminar mazo');
+    expect(client.delete).toHaveBeenCalledWith(7, true);
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(new RegExp(DETAIL_TEXTS.personalGone))).toBeNull();
+  });
+
+  it('deleted from another phone, it says so with the next download', async () => {
+    await show(7);
+    await settle(() => syncAfterChange({ db: fixture.db, api: syncApi, call: (fn) => fn('tok'), userId: STUDENT, device: 'Web' }));
+    expect(screen.getByLabelText(`Este mazo ya no está disponible. ${DETAIL_TEXTS.personalGone}`)).toBeTruthy();
+  });
+});

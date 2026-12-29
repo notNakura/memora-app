@@ -155,13 +155,21 @@ describe('Mazos (17)', () => {
     expect(screen.getByText('Aún no tienes mazos')).toBeTruthy();
   });
 
-  it('Mis mazos of a student without a section does not send them to the +, but to join one', async () => {
-    const { onJoinSection } = await show('student', ready({ canCreate: false }));
+  it('Mis mazos of a student without a section offers to make one only for them, with the way to join in view', async () => {
+    const { onJoinSection, onNewDeck } = await show('student', ready({ inSection: false }));
     await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
-    expect(screen.queryByText(/botón \+/)).toBeNull();
-    expect(screen.getByText(/^Para crear uno necesitas una sección/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección' }));
+    expect(screen.getByText(/No necesitas una sección/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Hacer mi primer mazo' }));
+    expect(onNewDeck).toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Unirme a una sección con código' }));
     expect(onJoinSection).toHaveBeenCalled();
+  });
+
+  it('a personal deck says so in the place of the subject, and has no reports', async () => {
+    await show('student', ready({ mine: [deck({ isOwn: true, subjectName: null })] }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis mazos' }));
+    expect(screen.getByRole('button', { name: /Mazo propio/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reportes de mis tarjetas' })).toBeNull();
   });
 
   it('a failed read offers Reintentar', async () => {

@@ -2,6 +2,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef } from 'react';
+import { ApiError } from '../../services/api/client';
 import { decksApi, withDeadline } from '../../services/api/decks';
 import { deleteDraft } from '../../services/sync';
 import { useSession } from '../auth/session';
@@ -11,13 +12,13 @@ import { ReportCard } from '../reports/routes';
 import { bindTeacherApi } from '../teacher/teacherClient';
 import { DeckAssignments } from './DeckAssignments';
 import { DeckDetailScreen } from './DeckDetailScreen';
-import type { DeckScope } from './deckDetail';
+import { type DeckScope, isPersonal } from './deckDetail';
 import { DecksScreen } from './DecksScreen';
 import type { PracticeUnit } from './PracticeButton';
 import { readHiddenDeckIds, type DeckRole } from './deckList';
 import { savedDeck, savedDeckHref } from './savedDeck';
 import type { LoadCatalog } from './useCatalog';
-import { useDeckDetail, type DeckClient } from './useDeckDetail';
+import { DETAIL_TEXTS, useDeckDetail, type DeckClient } from './useDeckDetail';
 import { useDeckLists } from './useDeckLists';
 import { useDeckScope } from './useDeckScope';
 
@@ -95,12 +96,22 @@ function Deck(scope: DeckScope) {
   const { withAccess } = useSession();
   const router = useRouter();
   const open = useOpenOnce();
+  /** Without an institution there are only personal decks, and the phone has them. */
+  const institution = () => {
+    if (institutionId === null) throw new ApiError(404, 'DECK_NOT_FOUND', DETAIL_TEXTS.gone);
+    return institutionId;
+  };
   const client: DeckClient = {
-    detail: async (id) => (await withDeadline(withAccess((token) => decksApi.detail(token, institutionId, id)))).deck,
-    copy: async (id, clientId) =>
-      (await withDeadline(withAccess((token) => decksApi.copy(token, institutionId, id, clientId)))).deck.deckId,
+    detail: async (id) => {
+      const from = institution();
+      return (await withDeadline(withAccess((token) => decksApi.detail(token, from, id)))).deck;
+    },
+    copy: async (id, clientId) => {
+      const from = institution();
+      return (await withDeadline(withAccess((token) => decksApi.copy(token, from, id, clientId)))).deck.deckId;
+    },
     rename: (id, name) => withDeadline(withAccess((token) => decksApi.update(token, institutionId, id, { name }))),
-    delete: (id) => withDeadline(withAccess((token) => decksApi.delete(token, institutionId, id))),
+    delete: (id, personal) => withDeadline(withAccess((token) => decksApi.delete(token, personal ? null : institutionId, id))),
   };
   const db = useSQLiteContext();
   const deck = useDeckDetail(db, scope, client);
@@ -129,13 +140,13 @@ function Deck(scope: DeckScope) {
         ) : null
       }
       diagnosticPending={offer !== null}
-      report={(card, { name }) => <ReportCard card={{ ...card, topic: name, institutionId }} />}
+      report={(card, { name }) => (institutionId === null ? null : <ReportCard card={{ ...card, topic: name, institutionId }} />)}
       assignments={
-        role === 'teacher' && view.status === 'ready' ? (
+        role === 'teacher' && view.status === 'ready' && view.content.subjectId !== null && institutionId !== null ? (
           <DeckAssignments
             db={db}
             scope={scope}
-            deck={view.content}
+            deck={{ ...view.content, subjectId: view.content.subjectId }}
             client={bindTeacherApi(withAccess, institutionId)}
             onDeckChanged={() => void retry()}
           />

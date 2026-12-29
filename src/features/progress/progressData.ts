@@ -15,7 +15,9 @@ export type Badges = { unitMastered: boolean; sevenDays: boolean; firstChallenge
 export type ProgressData = {
   /** Null once the person is no longer in it: the next sync takes it, with its cards, off the phone. */
   institution: { name: string; isSuspended: boolean } | null;
-  /** Of the active institution, like everything down to `goal`. */
+  /** They have cards in personal decks, which count here whatever the institution is. */
+  hasPersonal: boolean;
+  /** Of the active institution and the personal decks, like everything down to `goal`. */
   total: number;
   counts: CardCounts;
   /** 0-100; null while no card has been reviewed. */
@@ -53,7 +55,7 @@ function startOfWeek(now: Date): Date {
 }
 
 /** `hasSeenMastered`: this phone already showed Unidad dominada (16) to the person. */
-type Input = { userId: number; institutionId: number; now: Date; hasSeenMastered?: boolean };
+type Input = { userId: number; institutionId: number | null; now: Date; hasSeenMastered?: boolean };
 
 /** Waits for a pull that is being written, so it never mixes old and new data. */
 export const loadProgress = (db: SyncDatabase, input: Input): Promise<ProgressData> => runExclusive(db, () => read(db, input));
@@ -61,7 +63,7 @@ export const loadProgress = (db: SyncDatabase, input: Input): Promise<ProgressDa
 async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMastered = false }: Input): Promise<ProgressData> {
   const institution = await db.getFirstAsync<{ name: string; status: string }>('SELECT name, status FROM institution WHERE institution_id = ?', [institutionId]);
   const everywhere = await readStudiedUnits(db, userId, startOfWeek(now));
-  const units = everywhere.filter((u) => u.institutionId === institutionId);
+  const units = everywhere.filter((u) => u.institutionId === institutionId || u.institutionId === null);
   const sum = (key: 'total' | 'mastered' | 'review' | 'learning' | 'recent') => units.reduce((n, u) => n + u[key], 0);
   const [total, mastered, review, learning] = [sum('total'), sum('mastered'), sum('review'), sum('learning')];
 
@@ -87,6 +89,7 @@ async function read(db: SyncDatabase, { userId, institutionId, now, hasSeenMaste
   };
   return {
     institution: institution && { name: institution.name, isSuspended: institution.status === 'suspended' },
+    hasPersonal: units.some((u) => u.institutionId === null),
     total,
     counts: { mastered, review, learning, fresh: total - mastered - review - learning },
     mastery: mastered + review + learning === 0 ? null : masteryPercent(mastered, total),

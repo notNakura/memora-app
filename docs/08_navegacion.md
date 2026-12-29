@@ -35,7 +35,10 @@ el de mayor alcance y cambia de vista desde Mis instituciones (22).
   Quien no tiene una membresía activa también puede cerrar sesión desde 5 y 22.
 - **Códigos:** el de una sección (6 caracteres) y el de una institución (8) sirven en 5 y en 22. Con uno de institución, 5 abre
   22 con el código puesto; con uno de sección, 22 abre 5. En los dos casos se confirma con Unirme.
-- **Estudiante sin sección:** en Mazos (17), Mis mazos ofrece Unirme a una sección (5), igual que el botón + mientras no haya materias.
+- **Estudiante sin sección:** en Mazos (17), Mis mazos ofrece hacer el primer mazo, que será propio, y mantiene a la vista Unirme a
+  una sección (5). El botón + abre Subir mazo (19) sin materia.
+- **Mazo propio:** su detalle (18) no tiene Copiar, Asignar ni reportes; se practica, se edita y se elimina como los demás. Sale en
+  Mis mazos, Hoy (6) y Progreso (15) con cualquier institución activa.
 - **Editar un mazo (CU-22):** Detalle del mazo (18) → Editar abre Subir mazo (19) con los datos cargados.
 - **Practicar (CU-20):** Detalle del mazo (18) → Practicar ahora pregunta si todo el mazo o una unidad y abre las tarjetas como en
   la Sesión de repaso (9), con el aviso de que no cambia los próximos repasos. Al terminar o salir vuelve al Detalle. No tiene

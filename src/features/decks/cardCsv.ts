@@ -14,7 +14,8 @@ export const CSV_TEXTS = {
   subject: 'El archivo indica unidades. Vuelve al mazo, elige la materia y luego importa el archivo.',
 };
 
-type Units = FormSubject['units'];
+/** Null while the subject is not chosen; 'none' in a personal deck, where the units of the file do not count. */
+export type CsvUnits = FormSubject['units'] | 'none' | null;
 /** `row` is the one the person sees in a spreadsheet: the names of the columns are row 1. */
 export type ImportedCard = { row: number; card: FormCard };
 export type RowProblem = { row: number; front: string; reason: string };
@@ -98,17 +99,17 @@ const HINTS: Record<string, string> = {
   [FEW_STEPS]: ' Van en el reverso, separados por | y sin dejar ninguno vacío.',
 };
 
-/** The card of a row, or why it cannot be one. `units` are those of the subject; null when it is not chosen yet. */
-function toCard(cell: (column: string) => string, units: Units | null): FormCard | string {
+/** The card of a row, or why it cannot be one. `units` are those of the subject. */
+function toCard(cell: (column: string) => string, units: CsvUnits): FormCard | string {
   const type = TYPES.get(nameOf(cell('tipo')));
   if (!type) return `El tipo «${shorten(cell('tipo'))}» no es válido: usa pregunta, completar u ordenar.`;
   const front = cell('anverso');
   if (!front) return 'Falta el anverso.';
   if (!cell('reverso')) return 'Falta el reverso.';
 
-  const number = cell('unidad');
+  const number = units === 'none' ? '' : cell('unidad');
   if (number && !units) throw new CsvFileError(CSV_TEXTS.subject);
-  const unit = /^\d+$/.test(number) ? units?.find((u) => u.number === Number(number)) : undefined;
+  const unit = /^\d+$/.test(number) && units !== 'none' ? units?.find((u) => u.number === Number(number)) : undefined;
   if (number && !unit) return `La unidad «${shorten(number)}» no existe en la materia.`;
 
   const wrong = WRONG.map(cell).filter(Boolean);
@@ -125,7 +126,7 @@ function toCard(cell: (column: string) => string, units: Units | null): FormCard
 }
 
 /** Throws a CsvFileError when nothing of the file can be used. */
-export function readCardFile(text: string, units: Units | null): CardFile {
+export function readCardFile(text: string, units: CsvUnits): CardFile {
   const { records, openRow } = splitRecords(text, separatorOf(text));
   if (openRow !== null) throw new CsvFileError(CSV_TEXTS.quotes(openRow));
   const rows = records.map((record, i) => ({ record, row: i + 1 })).filter(({ record }) => !isBlank(record));
