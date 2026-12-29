@@ -131,6 +131,7 @@ function PersonRow({ person, marked, onToggle }: { person: WaitingPerson; marked
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: marked }}
+      aria-checked={marked}
       accessibilityLabel={`${name}. ${detail}. ${tag}`}
       onPressIn={tapFeedback}
       onPress={onToggle}
