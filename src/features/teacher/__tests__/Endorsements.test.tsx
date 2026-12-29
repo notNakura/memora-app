@@ -26,6 +26,11 @@ afterEach(() => unregister());
 
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 
+const endorse = async () => {
+  await press('Avalar');
+  await press('Sí, avalar mazo');
+};
+
 describe('Mazos por avalar', () => {
   const renderList = async (client = fakeClient()) => {
     const onOpenDeck = jest.fn();
@@ -90,9 +95,19 @@ describe('Revisar mazo', () => {
     expect(await screen.findByRole('image', { name: 'Imagen con 1 zona destapada' })).toBeTruthy();
   });
 
-  it('endorses in one step; a double tap sends it once', async () => {
+  it('asks before endorsing, and can go back', async () => {
     const client = await renderDeck();
-    const button = screen.getByRole('button', { name: 'Avalar' });
+    await press('Avalar');
+    expect(screen.getByText('La sección verá «Normalización» como avalado por ti.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: 'Cancelar' }));
+    expect(screen.getByRole('button', { name: 'Avalar' })).toBeTruthy();
+    expect(client.decideEndorsement).not.toHaveBeenCalled();
+  });
+
+  it('endorses once with a double tap', async () => {
+    const client = await renderDeck();
+    await press('Avalar');
+    const button = screen.getByRole('button', { name: 'Sí, avalar mazo' });
     await act(async () => {
       button.props.onClick();
       button.props.onClick();
@@ -105,11 +120,11 @@ describe('Revisar mazo', () => {
   it('does not endorse cards the teacher has not read', async () => {
     const deckCards = jest.fn().mockResolvedValueOnce([teacherCard(1)]).mockResolvedValue([teacherCard(1, { back: 'Otra' })]);
     const client = await renderDeck({ deckCards });
-    await press('Avalar');
+    await endorse();
     expect(await screen.findByText(REVIEW_TEXTS.changed)).toBeTruthy();
     expect(screen.getByText('Otra')).toBeTruthy();
     expect(client.decideEndorsement).not.toHaveBeenCalled();
-    await press('Avalar');
+    await endorse();
     expect(client.decideEndorsement).toHaveBeenCalledTimes(1);
   });
 
@@ -132,21 +147,21 @@ describe('Revisar mazo', () => {
 
   it('explains that somebody else decided, or that the lost answer was a yes', async () => {
     await renderDeck({ decideEndorsement: jest.fn().mockRejectedValue(notPending()) });
-    await press('Avalar');
+    await endorse();
     expect(await screen.findByText(REVIEW_TEXTS.gone)).toBeTruthy();
     expect(sync).toHaveBeenCalled();
     await screen.unmount();
 
     await renderDeck({ decideEndorsement: jest.fn().mockRejectedValueOnce(offline()).mockRejectedValue(notPending()) });
-    await press('Avalar');
-    await press('Avalar');
+    await endorse();
+    await endorse();
     expect(await screen.findByText(REVIEW_TEXTS.maybeSent)).toBeTruthy();
   });
 
   it('shows the reason of the server, and a deck that is no longer in the list', async () => {
     const invalid = new ApiError(400, 'VALIDATION', 'Revisa los datos marcados.', { comment: 'El comentario no es válido.' });
     await renderDeck({ decideEndorsement: jest.fn().mockRejectedValue(invalid) });
-    await press('Avalar');
+    await endorse();
     expect(await screen.findByText('El comentario no es válido.')).toBeTruthy();
     await screen.unmount();
     await renderDeck({ pendingEndorsements: jest.fn(async () => []) });

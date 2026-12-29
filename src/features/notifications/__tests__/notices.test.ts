@@ -26,6 +26,15 @@ it('lists the notices of one account, the newest first, and marks only its own',
   expect(await unread(4)).toEqual([4]);
 });
 
+it('gives something to open to the approval of an institution, which comes without a link', async () => {
+  const { db, raw } = await openNodeDb();
+  addNotice(raw, 1, { body: 'Tu solicitud para unirte a UNERG como profesor fue aprobada.' });
+  addNotice(raw, 2, { body: 'Tu solicitud para unirte a UNERG como profesor fue rechazada.' });
+  addNotice(raw, 3, { body: 'Ya estás en SI III · A.', link: 'inicio/institucion/1' });
+  const links = new Map((await readNotices(db, 3)).map((n) => [n.id, n.link]));
+  expect([links.get(1), links.get(2), links.get(3)]).toEqual(['aprobada', null, 'inicio/institucion/1']);
+});
+
 it('a sync does not mark a read notice as new again', async () => {
   const { db, raw } = await openNodeDb();
   seedTwoInstitutions(raw);

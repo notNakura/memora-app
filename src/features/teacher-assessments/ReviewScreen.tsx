@@ -130,6 +130,11 @@ export function ReviewScreen({ assessment, review, outdated, onRefresh, loadCard
                 ) : null}
               </View>
             )}
+            {questions.length > 0 ? (
+              <Text style={typography.secondary}>
+                Estas son las opciones que verán tus estudiantes, a cada uno en un orden distinto y sin marcar la correcta.
+              </Text>
+            ) : null}
             {canEdit ? null : (
               <Text style={typography.secondary}>
                 {phase === 'closed' ? 'Ya cerró. Reábrela con otra fecha de cierre para cambiar sus datos.' : 'Ya abrió: sus preguntas no se pueden cambiar.'}
