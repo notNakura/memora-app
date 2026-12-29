@@ -30,6 +30,8 @@ export type TodayData = {
   decks: TodayDeck[];
   /** No deck to study in any institution. Mazos leaves out the ones of archived sections, but they are still reviewed. */
   hasNoDecks: boolean;
+  /** They are in some section that is not archived, in any institution. */
+  inSection: boolean;
 };
 
 const isDifficult = ({ memory }: QueueCard) => memory.isLeech || (memory.difficulty ?? 0) >= DIFFICULT_FROM;
@@ -39,6 +41,9 @@ function estimatedMinutes(cards: QueueCard[], averageMs: number | null): number 
   const total = cards.reduce((sum, { memory }) => sum + (memory.avgResponseMs ?? averageMs), 0);
   return Math.max(1, Math.round(total / 60_000));
 }
+
+const IN_SECTION = `SELECT 1 FROM enrollment e JOIN section s ON s.section_id = e.section_id
+  WHERE e.student_id = ? AND e.status = 'active' AND NOT s.is_archived LIMIT 1`;
 
 type Input = { userId: number; institutionIds: number[]; activeInstitutionId: number; now: Date };
 
@@ -70,5 +75,6 @@ export async function loadToday(db: SyncDatabase, { userId, institutionIds, acti
     exam: all[0] && all[0].daysToExam !== null ? { subjectName: all[0].subjectName, days: all[0].daysToExam } : null,
     decks: (byInstitution.get(activeInstitutionId) ?? []).sort(nearestExamFirst).slice(0, DECKS_SHOWN),
     hasNoDecks: all.length === 0 && !(await studiesSomeDeck(db, userId)),
+    inSection: (await db.getFirstAsync(IN_SECTION, [userId])) !== null,
   };
 }

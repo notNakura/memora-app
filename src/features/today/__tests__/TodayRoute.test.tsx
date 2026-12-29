@@ -131,6 +131,18 @@ it.each([
   expect(mockRouter.push).toHaveBeenCalledWith('/join-section');
 });
 
+it('who is already in a section without decks is not told to join one', async () => {
+  raw.exec(`UPDATE card SET is_active = 0; DELETE FROM deck_subscription;
+    INSERT INTO section (section_id, subject_id, term_id, name, join_code) VALUES (7, 1, 1, 'Sección 1', 'AAAAAA');
+    INSERT INTO enrollment (section_id, student_id, status) VALUES (7, 3, 'active');`);
+  await open();
+  expect(await screen.findByText(/^Ya estás en una sección, pero todavía no tiene mazos\./)).toBeTruthy();
+  expect(screen.queryByText(/Únete a tu sección/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Unirme a una sección' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Ir a Mazos' }));
+  expect(mockRouter.navigate).toHaveBeenCalledWith('/student/decks');
+});
+
 it.each([
   ['there is no connection', new ApiError(0, 'NETWORK', 'x'), /Revisa tu conexión/],
   ['the server fails', new ApiError(500, 'INTERNAL', 'x'), /el servidor de Memora tuvo un problema/],

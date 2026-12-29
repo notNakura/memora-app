@@ -286,7 +286,7 @@ describe('Solicitudes de ingreso (27)', () => {
 
 describe('Desempeño del estudiante (28)', () => {
   const onExtraTime = jest.fn();
-  const onRemoved = jest.fn();
+  const onRemoved = jest.fn(() => true);
   const renderStudent = async (client = fakeClient()) => {
     await renderWithSafeArea(<StudentScreen client={client} sectionId={1} studentId={4} onBack={jest.fn()} onExtraTime={onExtraTime} onRemoved={onRemoved} />);
     return client;
@@ -368,8 +368,10 @@ describe('Desempeño del estudiante (28)', () => {
     await renderStudent(fakeClient({ removeStudent: () => new Promise<void>((resolve) => (removed = resolve)) }));
     await fireEvent.press(await screen.findByText('RETIRAR DE LA SECCIÓN'));
     expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Desbloquear unidad' })).toBeEnabled();
     await fireEvent.press(screen.getByText('SÍ, RETIRAR DE LA SECCIÓN'));
     expect(screen.getByRole('button', { name: 'Dar tiempo extra' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Desbloquear unidad' })).toBeDisabled();
     await fireEvent.press(screen.getByText('DAR TIEMPO EXTRA'));
     expect(onExtraTime).not.toHaveBeenCalled();
     // The screen is still mounted while it closes.

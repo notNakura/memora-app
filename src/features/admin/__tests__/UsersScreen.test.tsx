@@ -176,9 +176,28 @@ describe('UsersScreen (pantalla 36, CU-02, CU-37, RF-02, RF-48, RF-50, RF-64)', 
     await waitFor(() => expect(service.changeRole).toHaveBeenCalledWith(31, 'student'));
     await fireEvent.press(screen.getByRole('button', { name: 'Opciones de María Hernández' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Retirar de la institución' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sí, retirar' }));
     await waitFor(() => expect(service.removeMember).toHaveBeenCalledWith(31));
     await fireEvent.press(screen.getByRole('button', { name: 'Reincorporar a Tomás Vera' }));
     await waitFor(() => expect(service.reinstateMember).toHaveBeenCalledWith(33));
+  });
+
+  it('removes a member only after confirming', async () => {
+    const service = await renderScreen();
+    const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+    await press('Opciones de María Hernández');
+    await press('Retirar de la institución');
+    expect(screen.getByRole('header', { name: '¿Retirar a María Hernández de la institución?' })).toBeTruthy();
+    await press('Cancelar');
+    expect(screen.queryByRole('button', { name: 'Sí, retirar' })).toBeNull();
+    // The question is not carried over to another member.
+    await press('Retirar de la institución');
+    await press('Opciones de Luis Pérez');
+    expect(screen.queryByRole('button', { name: 'Sí, retirar' })).toBeNull();
+    expect(service.removeMember).not.toHaveBeenCalled();
+    await press('Retirar de la institución');
+    await press('Sí, retirar');
+    await waitFor(() => expect(service.removeMember).toHaveBeenCalledWith(32));
   });
 
   it('resets a password only after confirming, and says where the code went (RF-50)', async () => {

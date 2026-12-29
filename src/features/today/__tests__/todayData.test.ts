@@ -94,6 +94,16 @@ it('a deck of an archived section is still reviewed, so finishing it is not havi
   expect(await loadToday(db, input)).toMatchObject({ hasNoDecks: true });
 });
 
+it('says whether they are in a section, which may have no decks yet', async () => {
+  const { raw, db } = await openStudy();
+  raw.exec('DELETE FROM deck_subscription; DELETE FROM deck_assignment');
+  expect(await loadToday(db, input)).toMatchObject({ hasNoDecks: true, inSection: true });
+  raw.exec('UPDATE section SET is_archived = 1');
+  expect(await loadToday(db, input)).toMatchObject({ inSection: false });
+  raw.exec("UPDATE section SET is_archived = 0; UPDATE enrollment SET status = 'pending'");
+  expect(await loadToday(db, input)).toMatchObject({ inSection: false });
+});
+
 it('writes the greeting, the composition and what to do next', () => {
   const at = (hour: number) => new Date(2026, 11, 20, hour);
   expect([4, 5, 12, 19].map((h) => greeting(at(h), 'Luis Alberto'))).toEqual([

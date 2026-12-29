@@ -20,7 +20,7 @@ import { useTabBarSpace } from '../shell/useTabBarSpace';
 import { LoadGate, type Loaded } from '../teacher/parts';
 import { percentLabel, percentText } from '../teacher/texts';
 import type { TodayData, TodayDeck } from './todayData';
-import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
+import { compositionText, DONE_TITLE, doneText, greeting, inDays, NO_DECKS, NO_DECKS_IN_SECTION, streakLabel, WELCOME_TITLE, withoutBreaks } from './todayTexts';
 
 type Props = {
   user: Pick<User, 'firstNames' | 'sex'>;
@@ -50,7 +50,7 @@ export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, 
             {action}
           </View>
           <LoadGate state={state} onRetry={onRetry}>
-            {({ at, exam, review, summary, decks, hasNoDecks, challenge }) => (
+            {({ at, exam, review, summary, decks, hasNoDecks, inSection, challenge }) => (
               <>
                 <View>
                   <Header
@@ -61,9 +61,13 @@ export function TodayScreen({ user, state, onRetry, onStart, onAcceptChallenge, 
                   {summary ? (
                     <Message
                       title={forSex(hasNoDecks ? WELCOME_TITLE : DONE_TITLE, user.sex)}
-                      text={hasNoDecks ? NO_DECKS : doneText(summary)}
+                      text={!hasNoDecks ? doneText(summary) : inSection ? NO_DECKS_IN_SECTION : NO_DECKS}
                     >
-                      {hasNoDecks ? <Button3D label="Unirme a una sección" size="secondary" tone="ink" onPress={onJoinSection} style={styles.action} /> : null}
+                      {!hasNoDecks ? null : inSection ? (
+                        <Button3D label="Ir a Mazos" size="secondary" tone="ink" onPress={onOpenDecks} style={styles.action} />
+                      ) : (
+                        <Button3D label="Unirme a una sección" size="secondary" tone="ink" onPress={onJoinSection} style={styles.action} />
+                      )}
                     </Message>
                   ) : (
                     <ReviewCard review={review} onStart={onStart} />

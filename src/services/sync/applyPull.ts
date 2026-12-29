@@ -150,6 +150,11 @@ async function applyStreak(db: SyncDatabase, server: StreakRow) {
   );
 }
 
+/** A notice that holds only while the institution is suspended, or while the person is out of it. */
+export type AccessNotice = { message: string; kind: 'suspended' | 'removed'; institutionId: number };
+/** What the server says of the institutions of the person: which ones accept changes, and in which ones they are active. */
+export type Access = { active: readonly number[]; joined: readonly number[] };
+
 type PendingRow = { change_id: number; table_name: string; record_id: string; operation: string; payload_json: string; institution_id: number | null; of_sent_attempt: number };
 
 /** Applies what the server sent to `userId`. What other accounts of this phone have not sent is not touched. */
@@ -157,7 +162,7 @@ export async function applyPull(
   db: SyncDatabase,
   pull: PullResponse,
   userId: number,
-): Promise<{ received: number; notices: string[]; voidedAttempts: string[] }> {
+): Promise<{ received: number; notices: string[]; accessNotices: AccessNotice[]; access: Access; voidedAttempts: string[] }> {
   const tables = pull.tables ?? {};
   const before = new Map(
     (await db.getAllAsync<{ institution_id: number; name: string; status: string }>(
@@ -173,9 +178,12 @@ export async function applyPull(
       .map((m) => m.institution_id)
       .filter((id) => !memberships.some((m) => m.institution_id === id && m.status === 'active')),
   );
-  const suspended = ((tables.institution ?? []) as { institution_id: number; name: string; status: string }[]).filter(
-    (i) => i.status === 'suspended',
-  );
+  const institutions = (tables.institution ?? []) as { institution_id: number; name: string; status: string }[];
+  const suspended = institutions.filter((i) => i.status === 'suspended');
+  const access: Access = {
+    active: institutions.filter((i) => i.status === 'active').map((i) => i.institution_id),
+    joined: memberships.filter((m) => m.status === 'active').map((m) => m.institution_id),
+  };
   const affected = new Set([...removed, ...suspended.map((i) => i.institution_id)]);
 
   return withForeignKeysOff(db, async () => {
@@ -200,16 +208,25 @@ export async function applyPull(
       for (const id of neverStarted) await discardAttempt(db, id);
     }
     const result: string[] = [];
+    const accessNotices: AccessNotice[] = [];
+    const tell = (notice: AccessNotice) => {
+      accessNotices.push(notice);
+      result.push(notice.message);
+    };
     for (const id of removed) {
       await purgeInstitution(db, id, userId);
       const local = before.get(id);
       // Its name is no longer here when another account used the phone since.
-      if (local || discarded.has(id)) result.push(notices.removed(local?.name ?? 'una de tus instituciones', discarded.get(id) ?? 0));
+      if (local || discarded.has(id)) {
+        const message = notices.removed(local?.name ?? 'una de tus instituciones', discarded.get(id) ?? 0);
+        tell({ message, kind: 'removed', institutionId: id });
+      }
     }
     for (const inst of suspended) {
       // Another account may have downloaded the suspension first: this one still hears what it lost.
       if (before.get(inst.institution_id)?.status !== 'suspended' || discarded.has(inst.institution_id)) {
-        result.push(notices.suspended(inst.name, discarded.get(inst.institution_id) ?? 0));
+        const message = notices.suspended(inst.name, discarded.get(inst.institution_id) ?? 0);
+        tell({ message, kind: 'suspended', institutionId: inst.institution_id });
       }
     }
 
@@ -264,6 +281,6 @@ export async function applyPull(
       }
       if (SNAPSHOT_TABLES.has(table)) await dropMissing(db, table, rows, stillPending, table === 'question' ? unsent : undefined);
     }
-    return { received, notices: result, voidedAttempts };
+    return { received, notices: result, accessNotices, access, voidedAttempts };
   });
 }

@@ -186,6 +186,26 @@ describe('syncNow', () => {
     expect(outcome.notices).toEqual(['UNERG está suspendida: puedes consultar sus datos, pero no hacer cambios.']);
   });
 
+  it.each([
+    ['suspended', 'reactivated', { status: 'suspended' }, {}],
+    ['removed', 'reinstated', {}, { status: 'removed' }],
+  ])('says that the access is back: %s, then %s', async (kind, _back, institutionNow, membershipNow) => {
+    const { raw, db } = await openNodeDb();
+    seedTwoInstitutions(raw);
+    const institution = { institution_id: 1, name: 'UNERG', type: 'university', join_code: 'UNERGK26', join_mode: 'approval', status: 'active', created_by: 1, created_at: '2026-09-14T08:00:00', code_expires_at: null };
+    const membership = { membership_id: 5, user_id: 3, institution_id: 1, area_id: null, role: 'student', status: 'active', approved_by: null, created_at: '2026-09-14T08:00:00' };
+    const { api } = fakeApi({
+      pulls: [
+        emptyPull('c1', { institution: kind === 'removed' ? [] : [{ ...institution, ...institutionNow }], membership: [{ ...membership, ...membershipNow }] }),
+        emptyPull('c2', { institution: [institution], membership: [membership] }),
+      ],
+    });
+    const lost = await syncNow(deps(db, api));
+    expect(lost.accessNotices).toEqual([{ message: lost.notices[0], kind, institutionId: 1 }]);
+    expect(lost.access?.[kind === 'removed' ? 'joined' : 'active']).toEqual([]);
+    expect(await syncNow(deps(db, api))).toMatchObject({ notices: [], accessNotices: [], access: { active: [1], joined: [1] } });
+  });
+
   it('when a membership comes back removed, deletes that institution data, discards its pending changes and tells the user', async () => {
     const { raw, db, all } = await openNodeDb();
     seedTwoInstitutions(raw);

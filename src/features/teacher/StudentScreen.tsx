@@ -23,8 +23,8 @@ type Props = {
   studentId: number;
   onBack: () => void;
   onExtraTime: () => void;
-  /** The student is no longer in the section. */
-  onRemoved: () => void;
+  /** The student is no longer in the section. Returns whether the screen closes: not while another one is over it. */
+  onRemoved: () => boolean;
 };
 
 function subtitleOf(p: StudentPerformance) {
@@ -39,6 +39,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
   const [error, setError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [unitId, setUnitId] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ unit?: string; reason?: string }>({});
@@ -89,8 +90,10 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
     setInfo(null);
     try {
       await client.removeStudent(sectionId, studentId);
-      // Still busy while the screen closes: the student is already out.
-      leave(onRemoved);
+      // Still busy from here on: the student is already out.
+      if (!open.current) return;
+      open.current = !onRemoved();
+      if (open.current) setRemoved(true);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -204,7 +207,7 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                   size="secondary"
                   tone="amber"
                   onPress={() => setUnlocking((v) => !v)}
-                  disabled={locked.length === 0}
+                  disabled={busy || locked.length === 0}
                   style={t.grow}
                 />
               </View>
@@ -232,7 +235,9 @@ export function StudentScreen({ client, sectionId, studentId, onBack, onExtraTim
                 </View>
               ) : null}
 
-              {removing ? (
+              {removed ? (
+                <Notice message={`${p.student.name} ya no está en la sección.`} />
+              ) : removing ? (
                 <View style={styles.panel}>
                   <Notice
                     message={`${p.student.name} dejará de ver esta sección, sus mazos y sus evaluaciones. Lo que ya hizo se conserva.`}
