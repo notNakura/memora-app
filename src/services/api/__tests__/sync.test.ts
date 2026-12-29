@@ -28,6 +28,18 @@ describe('syncApi', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${API_URL}/sync/pull`);
   });
 
+  it('asks for the personal decks only when it is told to', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { cursor: 'c1', tables: {} }));
+    await syncApi.pull('tok', null, { personalDecks: true });
+    await syncApi.pull('tok', 'c1', { personalDecks: true });
+    await syncApi.pull('tok', 'c1', { personalDecks: false });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${API_URL}/sync/pull?personalDecks=true`,
+      `${API_URL}/sync/pull?since=c1&personalDecks=true`,
+      `${API_URL}/sync/pull?since=c1`,
+    ]);
+  });
+
   it('push posts the batch', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { results: [], conflicts: 0 }));
     const body = { device: 'Android', changes: [] };

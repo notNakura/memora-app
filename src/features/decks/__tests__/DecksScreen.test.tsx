@@ -98,7 +98,7 @@ describe('Mazos (17)', () => {
   });
 
   it('Mis mazos shows first the decks not published yet, with their state and what can be done', async () => {
-    const draft = { subjectName: null, cardCount: 2, reason: null, isPrivate: false };
+    const draft = { subjectName: null, isPersonal: false, cardCount: 2, reason: null, isPrivate: false };
     const { onOpenDraft, onDeleteDraft } = await show('student', ready({
       drafts: [
         { ...draft, draftId: 'a', name: '', status: 'draft' },
@@ -142,7 +142,7 @@ describe('Mazos (17)', () => {
         <DecksScreen role="student" state={ready(lists)} saved={saved} loadCatalog={jest.fn()} onRetry={jest.fn()} onOpenDeck={jest.fn()} onNewDeck={jest.fn()} onOpenDraft={jest.fn()} onDeleteDraft={jest.fn()} onReports={jest.fn()} />
       </SafeAreaProvider>
     );
-    const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, cardCount: 1, reason: null, isPrivate: false, status: 'queued' }] }));
+    const view = await render(screenWith({ drafts: [{ draftId: 'a', name: 'Redes', subjectName: null, isPersonal: false, cardCount: 1, reason: null, isPrivate: false, status: 'queued' }] }));
     expect(screen.getByText('Se publicará solo.')).toBeTruthy();
     await view.rerender(screenWith({ mine: [deck({ name: 'Redes' })] }));
     expect(screen.queryByText('Se publicará solo.')).toBeNull();

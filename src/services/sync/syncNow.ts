@@ -4,7 +4,7 @@ import { ApiError } from '../api/client';
 import type { OutgoingChange, SyncApi } from '../api/sync';
 import { type Access, type AccessNotice, applyPull } from './applyPull';
 import { publishDrafts } from './deckDrafts';
-import { type SyncDatabase, withForeignKeysOff } from './database';
+import { admitsPersonalDecks, type SyncDatabase, withForeignKeysOff } from './database';
 import { hasHeld, type PendingRow, readUnsent } from './pending';
 import { UPLOAD_TABLES } from './tables';
 
@@ -195,7 +195,8 @@ async function run(deps: SyncDeps): Promise<SyncOutcome> {
 
     const receive = async () => {
       const since = cursor ?? (await lastCursor(db, userId));
-      const pull = await call((token) => api.pull(token, since), userId);
+      const personalDecks = await admitsPersonalDecks(db);
+      const pull = await call((token) => api.pull(token, since, { personalDecks }), userId);
       const applied = await applyPull(db, pull, userId);
       outcome.received += applied.received;
       applied.notices.forEach((notice) => notices.add(notice));

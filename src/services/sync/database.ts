@@ -34,6 +34,12 @@ export async function tableColumns(db: SyncDatabase, table: string): Promise<Set
   return columns;
 }
 
+/** Whether this database keeps decks without a subject (version 9 of db/migrate.ts). With an older table a single one would undo the whole download. */
+export async function admitsPersonalDecks(db: SyncDatabase): Promise<boolean> {
+  const columns = await db.getAllAsync<{ name: string; notnull: number }>('PRAGMA table_info(deck)', []);
+  return columns.some((c) => c.name === 'subject_id' && c.notnull === 0);
+}
+
 const lastExclusive = new WeakMap<SyncDatabase, Promise<unknown>>();
 
 /**
